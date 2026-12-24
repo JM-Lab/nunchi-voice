@@ -1,0 +1,51 @@
+# Development
+
+How the code is put together, what the real providers do, and how to run and check it. The short version is in the [README](../README.md#how-it-works).
+
+## Structure
+
+Two layers, both in the browser and both without a server. The **engine** side (adapters, session, transports) is one client for several voice APIs. The **screen** side (the component) is the inspector and playground drawn on top of it. The screen never knows which company it is talking to.
+
+- **Component** (`src/nunchi-voice.js`, `src/playground/`, `src/ui/`) knows no company. `mountPlayground` puts small parts together (the frame, the session bar, the key flow, the preset shelf, the history drawer and the session runner in `src/playground/`), builds the shell in a Shadow DOM, draws the settings form from each adapter's `fields`, and draws the conversation, metrics, waveforms and voice mode from normalized events. `src/auto.js` is the short page host: one script tag that mounts it and keeps the presets you save in this browser.
+- **Adapters** (`src/adapters/`) hold everything company-specific: the capability table, the session config, mapping raw events to normalized ones, and the cost estimate. A new engine is a new adapter, and a new model is a line of data; one contract test asks every registered engine the same questions. The steps are in [docs/adding-an-engine.md](adding-an-engine.md).
+- **Session** (`src/lib/session.js`) joins an adapter to a transport, keeps the raw log, handles interruptions and live setting changes.
+- **Settings** (`src/lib/common-settings.js`, `src/lib/presets.js`) keep the shared values once and each engine's own apart, and build what an engine actually gets from both. Presets use the same two parts, so one preset fits every engine.
+- **Transports** move raw events. The demo one plays a script. The live ones talk to the API directly from the browser: WebRTC for OpenAI (`src/transports/openai-webrtc.js`), WebSocket for Gemini (`src/transports/gemini-websocket.js`, your microphone sent as 16 kHz PCM).
+- **Audio** (`src/audio/`) plays model audio and feeds the waveforms, level meters and voice mode.
+
+Pure ES modules, no runtime dependencies, esbuild as the only dev dependency. The build is a single `dist/` folder with relative paths, so it can be hosted under any path.
+
+## Engine notes
+
+What the real providers do, checked in Chrome with real keys.
+
+- **Gemini Live** (speech and typed text, 2026-11-25). Google ends each connection after about 10 minutes, and the session resumes on a new one by itself. A session left silent for 2 minutes is closed with a note saying why. Both were checked on 2026-12-14.
+- **OpenAI Realtime** (speech and typed text, 2026-12-23). Checked with a key typed into the page and with a host that exchanges the SDP on its server.
+- **OpenAI GPT-Live** (speech and typed text, 2026-12-23). Checked the same two ways.
+  - It does not report when you stop speaking, so its reply delay is measured for typed messages only.
+  - It has no short-lived token. A typed key is used for one request that creates the session (`POST /v1/live/sessions`), and the conversation then runs over WebRTC without it.
+  - OpenAI refuses a wrong key here in a way a web page cannot read, so a wrong key shows as "could not reach the provider" with a hint to check the key.
+
+## Develop
+
+```bash
+git clone https://github.com/JM-Lab/nunchi-voice.git
+cd nunchi-voice
+npm install
+npm run build
+npm run serve   # http://localhost:4173/tools/nunchi-voice/
+```
+
+Checks:
+
+```bash
+npm test                # units, every engine against stand-in servers, and the whole screen on a small fake DOM; no browser needed
+npm run check           # style check
+npm run check:browser   # the built page in headless Chrome: four screen sizes, a phone turned sideways and back, the key dialog, voice mode, an embedded copy, the parts on their own, and every engine over real WebRTC and a real microphone worklet against a stand-in provider inside the page
+npm run check:live      # one short conversation per engine with the real providers, for the keys in GEMINI_API_KEY and OPENAI_API_KEY
+npm run screenshots     # retakes the images in the README
+```
+
+`check:browser`, `check:live` and `screenshots` use the Chrome installed on your machine (set `CHROME_PATH` if it is somewhere unusual). The animation also needs ImageMagick.
+
+`check:live` speaks a recorded sentence into a scripted microphone, waits for the transcript and an audible answer, types a message, stops, and checks that no key or token was kept. By default the key stays in a small local server that hands the browser a one-use token or the SDP answer, the way a host page would; add `-- --key-in-browser` to type it into the key dialog like a visitor. Without a key it only checks that the browser can reach each provider.
