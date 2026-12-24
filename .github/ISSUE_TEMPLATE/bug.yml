@@ -1,0 +1,41 @@
+name: Bug report
+description: Something does not work
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Never paste an API key.
+        Ideas and questions go to [Discussions](https://github.com/JM-Lab/nunchi-voice/discussions).
+        Pull requests are not accepted (see CONTRIBUTING.md).
+  - type: input
+    id: engine
+    attributes:
+      label: Engine and model
+      placeholder: OpenAI Realtime, gpt-realtime-2.1
+    validations:
+      required: true
+  - type: input
+    id: env
+    attributes:
+      label: Browser and OS
+      placeholder: Safari 26 on iOS 26
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected vs actual
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Raw event log (remove secrets)
+      render: json
