@@ -1,0 +1,14 @@
+html,
+body {
+  margin: 0;
+  height: 100%;
+  color-scheme: light dark;
+  background: light-dark(#f6f7f9, #111418);
+}
+
+.playground {
+  box-sizing: border-box;
+  height: 100vh;
+  height: 100dvh;
+  padding-inline: env(safe-area-inset-left) env(safe-area-inset-right);
+}
