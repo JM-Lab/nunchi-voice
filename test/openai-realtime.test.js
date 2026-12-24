@@ -1,0 +1,190 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { buildRealtimeSessionConfig, openaiRealtimeAdapter } from '../src/adapters/openai-realtime.js';
+import { MODEL_PRICES } from '../src/data/engines.js';
+import { defaultSettings } from '../src/lib/fields.js';
+import { createMetrics } from '../src/lib/metrics.js';
+
+const DEFAULTS = defaultSettings(openaiRealtimeAdapter.fields);
+
+test('server vad settings become the documented turn_detection shape', () => {
+  const config = buildRealtimeSessionConfig({ ...DEFAULTS, idleTimeoutMs: 8000, noiseReduction: 'far_field' });
+  assert.deepEqual(config.audio.input.turn_detection, {
+    type: 'server_vad', threshold: 0.5, prefix_padding_ms: 300, silence_duration_ms: 500,
+    create_response: true, interrupt_response: true, idle_timeout_ms: 8000,
+  });
+  assert.deepEqual(config.audio.input.noise_reduction, { type: 'far_field' });
+  assert.deepEqual(config.output_modalities, ['audio']);
+  assert.equal(config.max_output_tokens, 'inf', 'no limit is sent as inf, the documented default');
+  assert.equal(buildRealtimeSessionConfig({ ...DEFAULTS, maxOutputTokens: 900 }).max_output_tokens, 900);
+});
+
+test('the transcript language goes in the shape each transcription model takes', () => {
+  const transcription = (settings) => buildRealtimeSessionConfig({ ...DEFAULTS, ...settings }).audio.input.transcription;
+  assert.deepEqual(transcription({}), { model: 'gpt-transcribe' });
+  assert.deepEqual(transcription({ language: 'ko' }), { model: 'gpt-transcribe', languages: ['ko'] });
+  assert.deepEqual(transcription({ language: 'en-GB' }), { model: 'gpt-transcribe', languages: ['en'] }, 'only the language part of a locale is sent');
+  assert.deepEqual(transcription({ language: 'ko', transcriptionModel: 'gpt-realtime-whisper' }), { model: 'gpt-realtime-whisper', language: 'ko' });
+  assert.deepEqual(transcription({ language: 'ko', transcriptionModel: 'whisper-1' }), { model: 'whisper-1', language: 'ko' });
+});
+
+test('semantic vad carries eagerness and turning detection off sends null', () => {
+  const semantic = buildRealtimeSessionConfig({ ...DEFAULTS, turnDetection: 'semantic_vad', eagerness: 'high' });
+  assert.deepEqual(semantic.audio.input.turn_detection, { type: 'semantic_vad', eagerness: 'high', create_response: true, interrupt_response: true });
+  assert.equal(buildRealtimeSessionConfig({ ...DEFAULTS, turnDetection: 'none' }).audio.input.turn_detection, null);
+  assert.equal(buildRealtimeSessionConfig({ ...DEFAULTS, noiseReduction: 'off' }).audio.input.noise_reduction, null);
+});
+
+test('a live update leaves the model out and opening asks for a client secret', () => {
+  const [update] = openaiRealtimeAdapter.updateMessages(DEFAULTS);
+  assert.equal(update.type, 'session.update');
+  assert.equal('model' in update.session, false);
+  assert.equal('voice' in update.session.audio.output, false, 'the voice cannot change once the model has spoken');
+  assert.equal(update.session.audio.output.speed, 1);
+  const request = openaiRealtimeAdapter.openRequest(DEFAULTS);
+  assert.equal(request.path, '/v1/realtime/client_secrets');
+  assert.equal(request.body.session.model, 'gpt-realtime-2.1');
+});
+
+test('server events become normalized events and audio start is reported once per response', () => {
+  const state = openaiRealtimeAdapter.createState();
+  const normalize = (message) => openaiRealtimeAdapter.normalize(message, state);
+  assert.deepEqual(normalize({ type: 'session.created' }), [{ type: 'state', state: 'connected' }, { type: 'state', state: 'ready' }]);
+  assert.deepEqual(normalize({ type: 'input_audio_buffer.speech_started', item_id: 'item_1' }), [{ type: 'vad.start', turnId: 'item_1' }]);
+  assert.deepEqual(normalize({ type: 'conversation.item.input_audio_transcription.completed', item_id: 'item_1', transcript: 'hello' }), [
+    { type: 'user.final', turnId: 'item_1', text: 'hello' },
+  ]);
+  const audioDelta = { type: 'response.output_audio.delta', response_id: 'resp_1', item_id: 'item_2', delta: 'AAAA' };
+  assert.deepEqual(normalize(audioDelta), [{ type: 'audio.out.start', turnId: 'resp_1', itemId: 'item_2' }]);
+  assert.deepEqual(normalize(audioDelta), []);
+  assert.deepEqual(normalize({ type: 'unknown.event' }), []);
+});
+
+test('a cancelled response closes the audio and the bubble and still reports usage', () => {
+  const state = openaiRealtimeAdapter.createState();
+  const usage = { input_token_details: { audio_tokens: 30 }, output_token_details: { audio_tokens: 50 } };
+  const events = openaiRealtimeAdapter.normalize({ type: 'response.done', response: { id: 'resp_9', status: 'cancelled', usage } }, state);
+  assert.deepEqual(events.map((event) => event.type), ['audio.out.end', 'bot.final', 'usage']);
+  assert.equal(events[2].usage.outputAudioTokens, 50);
+});
+
+test('a failed response and a failed transcription show the reason without ending the session', () => {
+  const state = openaiRealtimeAdapter.createState();
+  const failed = { id: 'resp_3', status: 'failed', status_details: { type: 'failed', error: { code: 'server_error', message: 'The model is overloaded.' } } };
+  const events = openaiRealtimeAdapter.normalize({ type: 'response.done', response: failed }, state);
+  assert.deepEqual(events.map((event) => event.type), ['error', 'usage']);
+  assert.equal(events[0].message, 'The model is overloaded.');
+  const transcription = { type: 'conversation.item.input_audio_transcription.failed', item_id: 'item_1', error: { code: 'audio_unintelligible', message: 'The audio could not be transcribed.' } };
+  assert.deepEqual(openaiRealtimeAdapter.normalize(transcription, state), [{ type: 'error', message: 'The audio could not be transcribed.' }]);
+  assert.deepEqual(openaiRealtimeAdapter.normalize({ type: 'error' }, state), [{ type: 'error', message: 'error.unknown' }]);
+  assert.deepEqual(openaiRealtimeAdapter.normalize({ type: 'error', error: { message: '' } }, state), [{ type: 'error', message: 'error.unknown' }]);
+});
+
+test('typed text becomes a user message and a request for a response, and a truncate carries the played time', () => {
+  assert.deepEqual(openaiRealtimeAdapter.textMessages('hello'), [
+    { type: 'conversation.item.create', item: { type: 'message', role: 'user', content: [{ type: 'input_text', text: 'hello' }] } },
+    { type: 'response.create' },
+  ]);
+  assert.deepEqual(openaiRealtimeAdapter.interruptMessages({ itemId: 'item_2', playedMs: 1234.6 }), [
+    { type: 'conversation.item.truncate', item_id: 'item_2', content_index: 0, audio_end_ms: 1235 },
+  ]);
+  assert.equal(openaiRealtimeAdapter.interruptMessages({ itemId: 'item_2', playedMs: -5 })[0].audio_end_ms, 0);
+});
+
+test('the transcript events fill the bubbles, with typed output as text', () => {
+  const state = openaiRealtimeAdapter.createState();
+  const normalize = (message) => openaiRealtimeAdapter.normalize(message, state);
+  assert.deepEqual(normalize({ type: 'session.updated' }), [{ type: 'state', state: 'ready' }]);
+  assert.deepEqual(normalize({ type: 'input_audio_buffer.speech_stopped', item_id: 'item_1' }), [{ type: 'vad.stop', turnId: 'item_1' }]);
+  assert.deepEqual(normalize({ type: 'conversation.item.input_audio_transcription.delta', item_id: 'item_1', delta: 'hel' }), [{ type: 'user.partial', turnId: 'item_1', delta: 'hel' }]);
+  assert.deepEqual(normalize({ type: 'response.output_text.delta', response_id: 'resp_1', delta: 'Hi' }), [{ type: 'bot.partial', turnId: 'resp_1', delta: 'Hi' }]);
+  assert.deepEqual(normalize({ type: 'response.output_text.done', response_id: 'resp_1', text: 'Hi there' }), [{ type: 'bot.final', turnId: 'resp_1', text: 'Hi there' }]);
+  assert.deepEqual(normalize({ type: 'response.output_audio_transcript.done', response_id: 'resp_2', transcript: 'Spoken' }), [{ type: 'bot.final', turnId: 'resp_2', text: 'Spoken' }]);
+  assert.equal(openaiRealtimeAdapter.audioChunk({ type: 'response.output_audio.delta', delta: 'AAAA' }), 'AAAA');
+  assert.equal(openaiRealtimeAdapter.audioChunk({ type: 'response.done' }), null);
+});
+
+test('cost counts audio and text tokens at the model price, cached input at its lower price', () => {
+  const totals = openaiRealtimeAdapter.accumulateUsage({ inputAudioTokens: 500_000 }, { inputAudioTokens: 500_000, outputAudioTokens: 1_000_000 });
+  assert.equal(openaiRealtimeAdapter.estimateCost(totals, MODEL_PRICES[DEFAULTS.model]), 32 + 64);
+  assert.equal(openaiRealtimeAdapter.estimateCost(totals, { audioInputPerMillion: 1, audioOutputPerMillion: 2 }), 1 + 2, 'an injected price wins');
+  assert.equal(openaiRealtimeAdapter.estimateCost(totals, null), null);
+  const usage = {
+    input_token_details: { audio_tokens: 1_000_000, text_tokens: 1_000_000, cached_tokens: 1_000_000, cached_tokens_details: { audio_tokens: 500_000, text_tokens: 500_000 } },
+    output_token_details: { audio_tokens: 1_000_000, text_tokens: 1_000_000 },
+  };
+  const [event] = openaiRealtimeAdapter.normalize({ type: 'response.done', response: { id: 'resp_1', status: 'completed', usage } }, openaiRealtimeAdapter.createState());
+  const mixed = openaiRealtimeAdapter.accumulateUsage({}, event.usage);
+  const mini = MODEL_PRICES['gpt-realtime-2.1-mini'];
+  const expected = 0.5 * 10 + 0.5 * 0.3 + 0.5 * 0.6 + 0.5 * 0.06 + 20 + 2.4;
+  assert.ok(Math.abs(openaiRealtimeAdapter.estimateCost(mixed, mini) - expected) < 1e-9);
+  const audioOnly = openaiRealtimeAdapter.estimateCost(mixed, { audioInputPerMillion: 10, audioOutputPerMillion: 20 });
+  assert.equal(audioOnly, 10 + 20, 'without text or cached prices, text is free and cached audio costs the full price');
+});
+
+test('the browser mints a client secret with the key and sends the offer with the secret', async () => {
+  const posts = [];
+  const answers = [{ value: 'ek_secret' }, 'v=0 answer'];
+  const http = { post: async (call) => { posts.push(call); return answers.shift(); } };
+  const request = openaiRealtimeAdapter.openRequest(DEFAULTS);
+  const answer = await openaiRealtimeAdapter.webrtc.exchangeSdp({ http, credential: { apiKey: 'sk-test' }, request, offerSdp: 'v=0 offer', sendLogged: () => assert.fail('no update with a key') });
+  assert.equal(answer, 'v=0 answer');
+  assert.deepEqual(posts.map((call) => [call.path, call.bearer]), [['/v1/realtime/client_secrets', 'sk-test'], ['/v1/realtime/calls', 'ek_secret']]);
+  assert.equal(openaiRealtimeAdapter.webrtc.waitForIceGathering, false);
+  const noSecret = { post: async () => ({}) };
+  await assert.rejects(openaiRealtimeAdapter.webrtc.exchangeSdp({ http: noSecret, credential: { apiKey: 'sk-test' }, request, offerSdp: 'v=0 offer' }), /error.noClientSecret/);
+  const jsonAnswer = { post: async () => ({ unexpected: true }) };
+  await assert.rejects(openaiRealtimeAdapter.webrtc.exchangeSdp({ http: jsonAnswer, credential: { token: 'ek_host' }, request, offerSdp: 'v=0 offer', sendLogged: () => {} }), /error.noSdpAnswer/);
+});
+
+test('in webrtc the playback buffer, not the transcript, marks when the answer starts and stops', () => {
+  const state = openaiRealtimeAdapter.createState();
+  const types = (message) => openaiRealtimeAdapter.normalize(message, state).map((event) => event.type);
+  assert.deepEqual(types({ type: 'response.output_audio_transcript.delta', response_id: 'resp_1', delta: 'Hi' }), ['bot.partial'], 'the words arrive before the sound');
+  assert.deepEqual(types({ type: 'output_audio_buffer.started', response_id: 'resp_1' }), ['audio.out.start']);
+  assert.deepEqual(types({ type: 'output_audio_buffer.started', response_id: 'resp_1' }), []);
+  assert.deepEqual(types({ type: 'response.output_audio.done', response_id: 'resp_1' }), [], 'the sound was generated, and is still playing');
+  assert.deepEqual(types({ type: 'output_audio_buffer.stopped', response_id: 'resp_1' }), ['audio.out.end']);
+  assert.deepEqual(types({ type: 'output_audio_buffer.stopped', response_id: 'resp_1' }), []);
+  assert.deepEqual(types({ type: 'output_audio_buffer.cleared' }), []);
+});
+
+test('a one word answer whose sound is generated before playback begins still starts and stops once', () => {
+  const state = openaiRealtimeAdapter.createState();
+  const types = (message) => openaiRealtimeAdapter.normalize(message, state).map((event) => event.type);
+  assert.deepEqual(types({ type: 'response.output_audio_transcript.delta', response_id: 'resp_1', delta: 'pong' }), ['bot.partial']);
+  assert.deepEqual(types({ type: 'response.output_audio.done', response_id: 'resp_1' }), []);
+  assert.deepEqual(types({ type: 'output_audio_buffer.started', response_id: 'resp_1' }), ['audio.out.start']);
+  assert.deepEqual(types({ type: 'output_audio_buffer.stopped', response_id: 'resp_1' }), ['audio.out.end']);
+});
+
+test('sound that arrives as chunks ends when the last chunk is announced', () => {
+  const state = openaiRealtimeAdapter.createState();
+  const types = (message) => openaiRealtimeAdapter.normalize(message, state).map((event) => event.type);
+  assert.deepEqual(types({ type: 'response.output_audio.delta', response_id: 'resp_1', item_id: 'item_1', delta: 'AAAA' }), ['audio.out.start']);
+  assert.deepEqual(types({ type: 'response.output_audio.done', response_id: 'resp_1' }), ['audio.out.end']);
+});
+
+test('a spoken exchange in the order the real server sends it is timed from the end of speech to the first sound', () => {
+  const state = openaiRealtimeAdapter.createState();
+  const metrics = createMetrics();
+  const heard = [];
+  const receive = (message, at) => {
+    for (const event of openaiRealtimeAdapter.normalize(message, state)) {
+      heard.push(event.type);
+      metrics.record({ ...event, at });
+    }
+  };
+  receive({ type: 'input_audio_buffer.speech_started', item_id: 'item_user', audio_start_ms: 180 }, 2022);
+  receive({ type: 'input_audio_buffer.speech_stopped', item_id: 'item_user', audio_end_ms: 8064 }, 9597);
+  receive({ type: 'response.created', response: { id: 'resp_1', status: 'in_progress' } }, 9603);
+  receive({ type: 'response.output_audio_transcript.delta', response_id: 'resp_1', item_id: 'item_bot', delta: 'I can hear you' }, 10002);
+  receive({ type: 'output_audio_buffer.started', response_id: 'resp_1' }, 10165);
+  receive({ type: 'conversation.item.input_audio_transcription.completed', item_id: 'item_user', transcript: 'Sure.' }, 10317);
+  receive({ type: 'response.output_audio.done', response_id: 'resp_1', item_id: 'item_bot' }, 10753);
+  receive({ type: 'response.output_audio_transcript.done', response_id: 'resp_1', item_id: 'item_bot', transcript: 'I can hear you clearly.' }, 10754);
+  receive({ type: 'response.done', response: { id: 'resp_1', status: 'completed', usage: { input_token_details: { audio_tokens: 78, text_tokens: 28 }, output_token_details: { audio_tokens: 78, text_tokens: 44 } } } }, 10758);
+  receive({ type: 'output_audio_buffer.stopped', response_id: 'resp_1' }, 13863);
+  assert.deepEqual(heard, ['vad.start', 'vad.stop', 'bot.partial', 'audio.out.start', 'user.final', 'bot.final', 'usage', 'audio.out.end']);
+  assert.deepEqual(metrics.summary().latencyByTurn, { resp_1: 568 });
+});
