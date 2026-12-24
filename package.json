@@ -1,0 +1,87 @@
+{
+  "name": "nunchi-voice",
+  "version": "0.1.0",
+  "description": "Voice AI. Bring your own key. What else? The inspector and playground for voice agents: talk to Gemini Live, OpenAI Realtime and GPT-Live in a browser tab and see every event. No server.",
+  "keywords": [
+    "voice-agent",
+    "voice-ai",
+    "realtime",
+    "speech-to-speech",
+    "gemini-live",
+    "openai-realtime",
+    "inspector",
+    "playground",
+    "byok",
+    "webrtc"
+  ],
+  "license": "MIT",
+  "author": "Jemin Huh",
+  "homepage": "https://aljal.kr/nunchi",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/JM-Lab/nunchi-voice.git"
+  },
+  "bugs": {
+    "url": "https://github.com/JM-Lab/nunchi-voice/issues"
+  },
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/nunchi-voice.d.ts",
+      "default": "./dist/nunchi-voice.js"
+    },
+    "./engine": {
+      "types": "./dist/engine.d.ts",
+      "default": "./dist/engine.js"
+    },
+    "./audio": {
+      "types": "./dist/audio.d.ts",
+      "default": "./dist/audio.js"
+    },
+    "./components": {
+      "types": "./dist/components.d.ts",
+      "default": "./dist/components.js"
+    },
+    "./auto": {
+      "types": "./dist/auto.d.ts",
+      "default": "./dist/auto.js"
+    },
+    "./dist/*": "./dist/*"
+  },
+  "types": "dist/nunchi-voice.d.ts",
+  "unpkg": "dist/nunchi-voice.js",
+  "jsdelivr": "dist/nunchi-voice.js",
+  "bin": {
+    "nunchi-voice": "bin/nunchi-voice.js"
+  },
+  "sideEffects": [
+    "./dist/auto.js"
+  ],
+  "files": [
+    "dist",
+    "bin",
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "node scripts/build.js",
+    "watch": "node scripts/build.js --watch",
+    "serve": "node scripts/serve.js",
+    "test": "node --test \"test/**/*.test.js\"",
+    "check": "node scripts/check-style.js",
+    "check:browser": "node scripts/build.js && node scripts/browser-check.js",
+    "check:live": "node scripts/live-check.js",
+    "screenshots": "node scripts/build.js && node scripts/capture-screenshots.js",
+    "prepublishOnly": "npm run check && npm test && npm run build"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}
