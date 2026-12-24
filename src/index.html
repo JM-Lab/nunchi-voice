@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://api.openai.com https://generativelanguage.googleapis.com wss://generativelanguage.googleapis.com; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="description" content="The inspector and playground for voice agents. Talk to realtime voice models in your browser with your own key, and see every event, waveform and delay.">
+  <meta name="color-scheme" content="light dark">
+  <link rel="icon" href="./favicon.svg" type="image/svg+xml">
+  <link rel="preload" href="./style.css" as="style">
+  <link rel="stylesheet" href="./page.css">
+  <title>Nunchi Voice</title>
+</head>
+<body>
+  <div id="nunchi-voice" class="playground"></div>
+  <script type="module" src="./auto.js"></script>
+</body>
+</html>

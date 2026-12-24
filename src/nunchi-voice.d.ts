@@ -1,0 +1,85 @@
+import type { Credential, CredentialRequest } from './engine.js';
+
+export type { Credential, CredentialRequest };
+
+export interface CommonSettings {
+  instructions?: string;
+  language?: string;
+  prefixPaddingMs?: number | null;
+  silenceDurationMs?: number | null;
+}
+
+export interface SettingsSnapshot {
+  platformId: string;
+  adapterId: string;
+  model: string;
+  common: CommonSettings;
+  engines: Record<string, Record<string, unknown>>;
+  settings: Record<string, unknown>;
+  microphone: Record<string, unknown>;
+}
+
+export type SettingsInput = Partial<SettingsSnapshot>;
+
+export interface Preset extends SettingsInput {
+  id?: string;
+  name: string;
+}
+
+export interface NamedSettings extends SettingsSnapshot {
+  name: string;
+}
+
+export type CredentialSource = string | Credential | null | ((request: CredentialRequest) => string | Credential | null | Promise<string | Credential | null>);
+
+export interface FieldOverride {
+  options?: unknown[];
+  default?: unknown;
+  min?: number;
+  max?: number;
+  step?: number;
+  hidden?: boolean;
+  locked?: boolean;
+}
+
+export interface Catalog {
+  platforms?: string[];
+  models?: Record<string, Array<string | { id: string; adapterId: string }>>;
+  prices?: Record<string, Record<string, number>>;
+  pricesDate?: string;
+}
+
+export interface StorageLike {
+  getItem(key: string): string | null;
+  setItem(key: string, value: string): void;
+  removeItem(key: string): void;
+}
+
+export interface PlaygroundOptions {
+  language?: string | null;
+  strings?: Record<string, Record<string, string>>;
+  theme?: 'light' | 'dark' | null;
+  storagePrefix?: string;
+  assetBaseUrl?: string;
+  localStorage?: StorageLike;
+  sessionStorage?: StorageLike;
+  credentials?: Record<string, CredentialSource>;
+  catalog?: Catalog;
+  fields?: Record<string, Record<string, FieldOverride>>;
+  initial?: SettingsInput | null;
+  presets?: Preset[];
+  features?: { keyInput?: boolean; demo?: boolean; history?: boolean; about?: boolean; defaultPresets?: boolean };
+  onSettingsChange?: (snapshot: SettingsSnapshot) => void;
+  onSavePreset?: (snapshot: NamedSettings) => void;
+  onDeletePreset?: (preset: { id: string; name: string }) => void;
+  onSessionEnd?: (record: Record<string, unknown>) => void;
+}
+
+export interface Playground {
+  destroy(): void;
+  getSettings(): SettingsSnapshot;
+  applySettings(snapshot: SettingsInput): boolean;
+  setPresets(presets: Preset[]): void;
+}
+
+export function mountPlayground(element: HTMLElement, options?: PlaygroundOptions): Playground;
