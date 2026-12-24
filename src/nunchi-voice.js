@@ -1,0 +1,536 @@
+import { ADAPTERS, PLATFORMS } from './adapters/index.js';
+import { loadMockVoice } from './adapters/mock/voice-clips.js';
+import { MICROPHONE_FIELDS } from './audio/microphone.js';
+import { createSessionAudio } from './audio/session-audio.js';
+import { availableLanguages, createTranslator, pickLanguage } from './i18n/index.js';
+import { mockContentFor, mockLanguageFor } from './i18n/mock-content.js';
+import { createCatalog } from './lib/catalog.js';
+import { COMMON_SETTING_KEYS } from './lib/common-settings.js';
+import { createHistoryStore } from './lib/history-store.js';
+import { idleHintKey, linksToFreeKey, offersDemo } from './lib/idle-hint.js';
+import { createKeyStore } from './lib/key-store.js';
+import { NARROW_WIDTH } from './lib/layout.js';
+import { isPlainObject } from './lib/plain-object.js';
+import { createPreferences } from './lib/preferences.js';
+import { createSetup } from './lib/setup.js';
+import { createCredentials } from './playground/credentials.js';
+import { createFrame } from './playground/frame.js';
+import { createHistoryDrawer } from './playground/history-drawer.js';
+import { createKeyFlow } from './playground/key-flow.js';
+import { callHost, readOptions } from './playground/options.js';
+import { createPresetShelf } from './playground/preset-shelf.js';
+import { CONNECTION_MODES, DEMO_ICON, createSessionBar } from './playground/session-bar.js';
+import { createSessionRunner } from './playground/session-runner.js';
+import { createConversationPanel } from './ui/conversation-panel.js';
+import { createEventLogPanel } from './ui/event-log-panel.js';
+import { MIDDLE_DOT } from './ui/format.js';
+import { recordEngineText } from './ui/history-panel.js';
+import { closeInfoTip } from './ui/info-tip.js';
+import { renderMetricsPanel } from './ui/metrics-panel.js';
+import { renderSettingsPanel } from './ui/settings-panel.js';
+import { createShell } from './ui/shell.js';
+import { createVoiceMode } from './ui/voice-mode.js';
+import { createWaveform } from './ui/waveform.js';
+
+const DEFAULT_ASSET_BASE_URL = new URL('./', import.meta.url).href;
+let mountCount = 0;
+
+function combineViews(...views) {
+  return {
+    attach: (source) => views.forEach((view) => view.attach(source)),
+    detach: () => views.forEach((view) => view.detach()),
+  };
+}
+
+function mountOnce(root, config, onLanguageChange, carried) {
+  mountCount += 1;
+  const idPrefix = `vap${mountCount}-`;
+  const idFor = (name) => `${idPrefix}${name}`;
+  const stopListening = new AbortController();
+  const listening = { signal: stopListening.signal };
+  const { features } = config;
+  const preferences = createPreferences({ store: config.localStorage, prefix: config.storagePrefix });
+  const languages = availableLanguages(config.strings);
+  const language = pickLanguage([config.language, preferences.read('language', languages)], languages);
+  const translate = createTranslator(language, config.strings);
+  const keyStore = createKeyStore({ sessionStore: config.sessionStorage, localStore: config.localStorage, prefix: config.storagePrefix });
+  const historyStore = createHistoryStore({ store: config.localStorage, prefix: config.storagePrefix });
+  const dateFormatter = new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeStyle: 'short' });
+  const formatDate = (isoDate) => dateFormatter.format(new Date(isoDate));
+  const target = root.attachShadow ? (root.shadowRoot ?? root.attachShadow({ mode: 'open' })) : root;
+  const parts = createShell(target, { idFor, stylesheetUrl: target === root ? null : new URL('style.css', config.assetBaseUrl).href });
+  const catalog = createCatalog({ overrides: config.catalog, builtInPlatforms: PLATFORMS, adapterIds: ADAPTERS.map((adapter) => adapter.id) });
+  const setup = createSetup({ builtInAdapters: ADAPTERS, catalog, fieldOverrides: config.fields, microphoneFields: MICROPHONE_FIELDS, storedMicrophone: preferences.readObject('mic') });
+  const credentials = createCredentials({ sources: config.credentials, keyInput: features.keyInput, keyStore });
+  const presets = createPresetShelf({ translate, hasPlatform: catalog.hasPlatform, builtInShown: features.defaultPresets, hostPresets: config.presets, carriedId: carried?.presetId });
+  const view = {
+    connectionMode: features.demo ? preferences.read('connection', CONNECTION_MODES) ?? 'live' : 'live',
+    captions: preferences.readFlag('captions'),
+    applyMessage: null,
+    openGroups: new Map(carried?.openGroups ?? []),
+    demoVoice: null,
+    viewedRecord: null,
+  };
+
+  const engineLabel = (adapterId) => translate(setup.findAdapter(adapterId).labelKey);
+  const modelLine = () => [translate(setup.platform().labelKey), translate(setup.adapter().labelKey), setup.settings().model].join(MIDDLE_DOT);
+  const isNarrow = () => parts.scope.clientWidth < NARROW_WIDTH;
+  const focusOn = (name) => () => parts.scope.querySelector(`#${idFor(name)}`);
+  const onLiveApi = () => view.connectionMode === 'live';
+  const needsHostServer = () => onLiveApi() && credentials.needsServer(setup.platform().id, setup.adapter());
+  const needsKeyFirst = () => onLiveApi() && !needsHostServer() && !credentials.has(setup.platform().id);
+
+  const conversation = createConversationPanel(parts.conversation, {
+    translate,
+    onSendText: (text) => runner.sendText(text),
+    onVoiceMode: () => openVoiceMode(),
+  });
+  const eventLog = createEventLogPanel(parts.eventLog, { translate });
+  const voiceMode = createVoiceMode(parts.voiceMode, {
+    translate,
+    idFor,
+    onLeave: () => voiceMode.close(),
+    onEnd: () => {
+      runner.stop();
+      voiceMode.close();
+    },
+    onToggleMic: () => toggleMicrophone(),
+    onToggleCaptions: () => {
+      view.captions = !view.captions;
+      preferences.writeFlag('captions', view.captions);
+      renderVoiceMode();
+    },
+  });
+  const sessionAudio = createSessionAudio({
+    modelWaveform: combineViews(createWaveform(parts.modelWave, { translate, titleKey: 'audio.modelTitle', iconName: 'speaker' }), voiceMode.modelChannel),
+    micWaveform: combineViews(createWaveform(parts.micWave, { translate, titleKey: 'audio.micTitle', iconName: 'mic' }), voiceMode.micChannel),
+  });
+  const runner = createSessionRunner({
+    sessionAudio,
+    credentials,
+    pricesFor: catalog.pricesFor,
+    workletUrl: new URL('pcm-capture-worklet.js', config.assetBaseUrl).href,
+    demoContent: () => ({ ...mockContentFor(language), voice: view.demoVoice }),
+    onEvent: showSessionEvent,
+    onRaw: (entry) => eventLog.append(entry),
+    onCost: renderMetrics,
+    onEnd: showSessionEnd,
+  });
+  const keyFlow = createKeyFlow({ dialogElement: parts.keyDialog, translate, idFor, keyStore, onSettled: renderSetup, onSaved: continueAfterKey });
+  const frame = createFrame({
+    parts,
+    translate,
+    language,
+    languages,
+    strings: config.strings,
+    preferences,
+    hostTheme: config.theme,
+    aboutShown: features.about,
+    freeKeyUrl: catalog.freeKeyUrl,
+    onLanguageChange,
+    listening,
+  });
+  const history = createHistoryDrawer({
+    parts,
+    translate,
+    historyStore,
+    shown: features.history,
+    formatDate,
+    engineLabel,
+    isSessionActive: runner.isActive,
+    onOpenRecord: openRecord,
+  });
+  const sessionBar = createSessionBar({
+    parts,
+    translate,
+    demoShown: features.demo,
+    onToggleSession: () => (runner.isActive() ? runner.stop() : startSession()),
+    onToggleSound: () => {
+      runner.toggleSound();
+      renderAudioToggles();
+    },
+    onToggleMicrophone: toggleMicrophone,
+    onChooseConnection: chooseConnection,
+  });
+
+  function focusedSettingId() {
+    const focused = parts.scope.getRootNode?.().activeElement;
+    return focused && parts.settings.contains?.(focused) ? focused.id : '';
+  }
+
+  function renderSettings() {
+    const platform = setup.platform();
+    const refocusId = focusedSettingId();
+    renderSettingsPanel(parts.settings, {
+      translate,
+      idFor,
+      platforms: catalog.platforms,
+      platform,
+      adapterLabel: engineLabel,
+      adapter: setup.adapter(),
+      settings: setup.settings(),
+      micFields: setup.micFields,
+      micSettings: setup.microphone(),
+      sessionActive: runner.isActive(),
+      keyLocked: runner.isActive(),
+      applyMessage: view.applyMessage,
+      keyState: credentials.keyState(platform.id),
+      connectionMode: view.connectionMode,
+      commonKeys: COMMON_SETTING_KEYS,
+      unusedCommonKeys: setup.unusedCommonKeys(),
+      isGroupOpen: (group, openByDefault) => view.openGroups.get(group) ?? (openByDefault || !isNarrow()),
+      onGroupToggle: (group, open) => view.openGroups.set(group, open),
+      onPlatformChange: (platformId) => {
+        setup.selectPlatform(platformId);
+        showChosenModel();
+      },
+      onModelChange: (modelId) => {
+        setup.selectModel(modelId);
+        showChosenModel();
+      },
+      onSettingChange: (key, value) => {
+        const { fieldsChanged } = setup.change(key, value);
+        noteEdited();
+        if (fieldsChanged) renderSettings();
+      },
+      onMicChange: (key, value) => {
+        setup.changeMicrophone(key, value);
+        preferences.write('mic', setup.microphone());
+        noteEdited();
+      },
+      onKeyOpen: () => openKeyDialog(null, focusOn('key-button')),
+      onApply: applyLiveSettings,
+      presets: presets.list(),
+      presetId: presets.chosenId(),
+      namingPreset: presets.isNaming(),
+      onPresetChoose: choosePreset,
+      onPresetSave: config.onSavePreset ? () => setNamingPreset(true) : null,
+      onPresetName: savePreset,
+      onPresetNameCancel: () => setNamingPreset(false),
+      onPresetDelete: config.onDeletePreset && presets.chosenIsSaved() ? deletePreset : null,
+    });
+    if (refocusId) parts.settings.querySelector(`#${refocusId}`)?.focus?.();
+  }
+
+  function renderSetup() {
+    parts.sessionModel.textContent = modelLine();
+    renderIdleHint();
+    renderSessionControls();
+    renderSettings();
+  }
+
+  function showChosenModel() {
+    view.applyMessage = null;
+    refreshTextInput();
+    renderSetup();
+    callHost(config.onSettingsChange, setup.snapshot());
+  }
+
+  function openKeyDialog(afterSave, returnFocus) {
+    const platform = setup.platform();
+    if (!credentials.keyState(platform.id).canEdit || runner.isActive()) return;
+    keyFlow.ask({ platform, afterSave, returnFocus });
+  }
+
+  function continueAfterKey(prompt) {
+    if (prompt.platformId !== setup.platform().id) return;
+    if (prompt.afterSave === 'voice') openVoiceMode();
+    if (prompt.afterSave === 'session') startSession();
+  }
+
+  function setNamingPreset(naming) {
+    presets.setNaming(naming);
+    renderSettings();
+    if (naming) focusOn('preset-name')()?.focus?.();
+  }
+
+  function savePreset(name) {
+    const trimmed = name.trim();
+    if (!trimmed) return;
+    presets.setNaming(false);
+    callHost(config.onSavePreset, { ...setup.snapshot(), name: trimmed });
+    presets.chooseSaved(trimmed);
+    renderSettings();
+  }
+
+  function deletePreset() {
+    const preset = presets.chosen();
+    if (preset) callHost(config.onDeletePreset, { id: preset.id, name: preset.name });
+  }
+
+  function noteEdited() {
+    if (presets.chosenId() !== null) {
+      presets.forget();
+      const presetSelect = focusOn('preset')();
+      if (presetSelect) presetSelect.value = '';
+    }
+    callHost(config.onSettingsChange, setup.snapshot());
+  }
+
+  function showAppliedSettings() {
+    view.applyMessage = null;
+    refreshTextInput();
+    renderSetup();
+  }
+
+  function applySettings(snapshot) {
+    if (runner.isActive() || !isPlainObject(snapshot)) return false;
+    keyFlow.settleIfAsking();
+    setup.apply(snapshot);
+    presets.forget();
+    showAppliedSettings();
+    return true;
+  }
+
+  function choosePreset(presetId) {
+    if (runner.isActive()) return;
+    const preset = presets.choose(presetId);
+    if (!preset) return;
+    setup.apply(preset.snapshot);
+    showAppliedSettings();
+    callHost(config.onSettingsChange, setup.snapshot());
+  }
+
+  function setPresets(candidates) {
+    presets.fill(candidates);
+    renderSettings();
+  }
+
+  function carry() {
+    return { presetId: presets.chosenId(), openGroups: [...view.openGroups] };
+  }
+
+  function renderMetrics() {
+    const viewed = view.viewedRecord;
+    renderMetricsPanel(parts.metrics, {
+      summary: viewed ? viewed.summary : runner.summary(),
+      cost: viewed ? viewed.cost : runner.cost(),
+      pricesDate: catalog.pricesDate,
+      translate,
+    });
+  }
+
+  function renderSessionControls() {
+    sessionBar.renderSession({ sessionActive: runner.isActive(), needsKey: needsKeyFirst() && features.keyInput, sessionState: runner.state() });
+    frame.lockLanguage(runner.isActive());
+  }
+
+  function renderIdleHint() {
+    const platform = setup.platform();
+    const adapter = setup.adapter();
+    const hintKey = idleHintKey({
+      sessionActive: runner.isActive(),
+      sessionState: runner.state(),
+      connectionMode: view.connectionMode,
+      textInput: adapter.capabilities.textInput,
+      needsServer: needsHostServer(),
+      hasCredential: credentials.has(platform.id),
+      keyInput: features.keyInput,
+      freeTier: platform.freeTier,
+    });
+    const link = linksToFreeKey(hintKey) ? { href: platform.keyPageUrl, text: translate('settings.getFreeKey') } : null;
+    const action = offersDemo(hintKey) && features.demo ? { iconName: DEMO_ICON, text: translate('conversation.tryDemo'), part: 'try-demo', onClick: startDemo } : null;
+    conversation.setIdleHint(translate(hintKey, { platform: translate(platform.labelKey), engine: translate(adapter.labelKey) }), { link, action });
+  }
+
+  function startDemo() {
+    chooseConnection('mock');
+    startSession();
+  }
+
+  function renderVoiceMode() {
+    voiceMode.update({
+      modelLine: modelLine(),
+      sessionState: runner.state(),
+      connectionMode: view.connectionMode,
+      micMuted: runner.micMuted(),
+      micAvailable: runner.canMuteMicrophone(),
+      captions: view.captions,
+    });
+  }
+
+  function openVoiceMode() {
+    if (!runner.isActive() && !startSession('voice')) return;
+    history.setOpen(false);
+    voiceMode.open();
+    renderVoiceMode();
+  }
+
+  function renderAudioToggles() {
+    sessionBar.renderMutes({ soundMuted: runner.soundMuted(), micMuted: runner.micMuted(), micAvailable: runner.canMuteMicrophone() });
+    renderVoiceMode();
+  }
+
+  function toggleMicrophone() {
+    runner.toggleMicrophone();
+    renderAudioToggles();
+  }
+
+  function renderConnectionMode() {
+    sessionBar.renderConnection({ connectionMode: view.connectionMode, sessionActive: runner.isActive() });
+  }
+
+  function chooseConnection(mode) {
+    if (runner.isActive()) return;
+    view.connectionMode = mode;
+    preferences.write('connection', mode);
+    renderConnectionMode();
+    renderSetup();
+  }
+
+  function refreshTextInput() {
+    conversation.setTextInput({ supported: setup.adapter().capabilities.textInput, enabled: runner.state() === 'ready' });
+  }
+
+  function showSessionEvent(event, summary) {
+    conversation.handle(event, summary);
+    voiceMode.handle(event);
+    if (event.type === 'state') {
+      renderSessionControls();
+      renderIdleHint();
+      refreshTextInput();
+      renderVoiceMode();
+    }
+    renderMetrics();
+  }
+
+  function showSessionEnd(record) {
+    if (record && features.history) historyStore.add(record);
+    if (record) callHost(config.onSessionEnd, record);
+    view.applyMessage = null;
+    renderSessionControls();
+    renderConnectionMode();
+    renderAudioToggles();
+    refreshTextInput();
+    renderSettings();
+    history.render();
+  }
+
+  function applyLiveSettings() {
+    const result = runner.applySettings(setup.settings());
+    view.applyMessage = result.applied
+      ? translate('settings.applied')
+      : translate('settings.restartNeeded', { keys: result.restartKeys.map((key) => translate(`field.${key}`)).join(', ') });
+    renderSettings();
+  }
+
+  function leaveRecordView() {
+    if (!view.viewedRecord) return;
+    view.viewedRecord = null;
+    eventLog.reset();
+    renderMetrics();
+  }
+
+  function openRecord(record) {
+    if (runner.isActive()) return;
+    const heading = translate('history.opened', { date: formatDate(record.startedAt), engine: recordEngineText(record, engineLabel) });
+    view.viewedRecord = record;
+    conversation.showRecord({ heading, turns: record.turns, notes: record.notes });
+    eventLog.reset();
+    for (const entry of record.events) eventLog.append(entry);
+    renderMetrics();
+    history.setOpen(false);
+    frame.selectTab('conversation');
+  }
+
+  function refuseStart(noticeKey, names) {
+    voiceMode.close();
+    leaveRecordView();
+    conversation.reset();
+    conversation.showNotice(translate(noticeKey, names));
+  }
+
+  function askForKey(platform, afterSave) {
+    if (!features.keyInput) {
+      refuseStart('error.noHostKey', { platform: translate(platform.labelKey) });
+      return;
+    }
+    voiceMode.close();
+    openKeyDialog(afterSave, () => parts.sessionToggle);
+  }
+
+  function startSession(afterSave = 'session') {
+    const adapter = setup.adapter();
+    const platform = setup.platform();
+    if (needsHostServer()) {
+      refuseStart('error.needsServer', { engine: translate(adapter.labelKey) });
+      return false;
+    }
+    if (needsKeyFirst()) {
+      askForKey(platform, afterSave);
+      return false;
+    }
+    leaveRecordView();
+    view.applyMessage = null;
+    conversation.reset();
+    eventLog.reset();
+    runner.start({ connectionMode: view.connectionMode, platformId: platform.id, adapter, settings: setup.settings(), micSettings: setup.microphone() });
+    renderConnectionMode();
+    renderAudioToggles();
+    renderSettings();
+    history.render();
+    return true;
+  }
+
+  function listen() {
+    parts.scope.addEventListener('keydown', (event) => {
+      if (event.key !== 'Escape' || keyFlow.isOpen() || voiceMode.isOpen()) return;
+      history.setOpen(false);
+      frame.setAboutOpen(false);
+    }, listening);
+    const closeTip = () => closeInfoTip(parts.settings);
+    parts.settings.addEventListener('scroll', closeTip, listening);
+    globalThis.addEventListener?.('scroll', closeTip, { ...listening, capture: true });
+    globalThis.addEventListener?.('pagehide', () => runner.stop({ immediate: true }), listening);
+  }
+
+  function destroy() {
+    runner.stop({ immediate: true });
+    voiceMode.close();
+    keyFlow.close();
+    stopListening.abort();
+    target.replaceChildren();
+  }
+
+  loadMockVoice(mockLanguageFor(language), mockContentFor(language), { baseUrl: config.assetBaseUrl })
+    .then((voice) => {
+      view.demoVoice = voice;
+    })
+    .catch(() => {});
+
+  setup.start(config.initial);
+  frame.render();
+  history.renderToggle();
+  frame.selectTab('conversation');
+  renderConnectionMode();
+  renderAudioToggles();
+  renderSetup();
+  renderMetrics();
+  refreshTextInput();
+  listen();
+  return { destroy, getSettings: setup.snapshot, applySettings, setPresets, carry };
+}
+
+export function mountPlayground(root, options = {}) {
+  const config = readOptions(options, DEFAULT_ASSET_BASE_URL);
+  let mounted = null;
+  const mount = (carriedState) => {
+    mounted = mountOnce(root, config, (nextLanguage) => {
+      config.initial = mounted.getSettings();
+      const carried = mounted.carry();
+      mounted.destroy();
+      config.language = nextLanguage;
+      mount(carried);
+    }, carriedState);
+  };
+  mount(null);
+  return {
+    destroy: () => mounted.destroy(),
+    getSettings: () => mounted.getSettings(),
+    applySettings: (snapshot) => mounted.applySettings(snapshot),
+    setPresets: (presets) => {
+      config.presets = presets;
+      mounted.setPresets(presets);
+    },
+  };
+}
