@@ -1,0 +1,158 @@
+# Embed Nunchi Voice in your page
+
+The playground is a component. The page in this repository is just one host for it. The short version is in the [README](../README.md#use-it); this page has every option.
+
+## Load it
+
+**The whole page in one tag.** This fills the page, or draws in the element whose id is `nunchi-voice` if there is one, and keeps the presets people save in their browser:
+
+```html
+<script type="module" src="https://cdn.jsdelivr.net/npm/nunchi-voice@0.1/dist/auto.js"></script>
+```
+
+**With options, from a CDN.** The style sheet, the microphone worklet and the demo voice are loaded from the same folder. Pin an exact version in production.
+
+```html
+<div id="voice-lab" style="height: 720px"></div>
+<script type="module">
+  import { mountPlayground } from 'https://cdn.jsdelivr.net/npm/nunchi-voice@0.1/dist/nunchi-voice.js';
+  mountPlayground(document.getElementById('voice-lab'));
+</script>
+```
+
+**From npm**, with types included:
+
+```bash
+npm install nunchi-voice
+```
+
+```js
+import { mountPlayground } from 'nunchi-voice';
+```
+
+A bundler moves `nunchi-voice.js` away from its files, so copy `node_modules/nunchi-voice/dist/` to your site and pass that folder as `assetBaseUrl`, or point `assetBaseUrl` at the CDN folder above.
+
+**Self-hosted**, with a host app that hands in keys, presets and limits:
+
+```html
+<link rel="modulepreload" href="https://your.site/tools/nunchi-voice/nunchi-voice.js">
+<div id="voice-lab" style="height: 720px"></div>
+<script type="module">
+  import { mountPlayground } from 'https://your.site/tools/nunchi-voice/nunchi-voice.js';
+
+  const playground = mountPlayground(document.getElementById('voice-lab'), {
+    language: 'en',
+    storagePrefix: 'voice-lab',
+    strings: { en: { 'app.title': 'Voice Lab' } },
+    credentials: {
+      google: async ({ model, sessionRequest }) => ({ token: await myServer.geminiToken(model, sessionRequest) }),
+    },
+    catalog: { platforms: ['google'] },
+    fields: { 'gemini-live': { voice: { options: ['Kore', 'Puck'], default: 'Puck' }, instructions: { locked: true, default: 'Answer in one short sentence.' } } },
+    presets: await myServer.presets(),
+    onSavePreset: (preset) => myServer.savePreset(preset),
+    onDeletePreset: ({ id }) => myServer.deletePreset(id),
+    onSessionEnd: (record) => myServer.saveRecord(record),
+  });
+</script>
+```
+
+## Use the parts on their own
+
+Besides `nunchi-voice/auto` (the tag above), the package has four entry points. The whole playground is one of them; the engine, the audio helpers and each screen part can be used without it.
+
+| Import | What it gives you |
+| --- | --- |
+| `nunchi-voice` | `mountPlayground`: the whole screen |
+| `nunchi-voice/engine` | `ADAPTERS`, `findAdapter`, `PLATFORMS`, `createSession`, `createLiveTransport`, `liveAudioDelivery`, `createDemoTransport`, `loadDemoVoice`, `defaultSettings`, `sanitizeSettings`, `createMetrics`, `createSessionRecorder`, `MODEL_PRICES`, `PRICE_TABLE_DATE`: one client for every engine, no screen |
+| `nunchi-voice/audio` | `createSessionAudio`, `openMicrophone`, `microphoneConstraints`, `MICROPHONE_FIELDS`, `createPcmPlayer`, `startPcmCapture`, `createStreamMonitor`, `createLevelAnalyser`: playback, microphone and level meters |
+| `nunchi-voice/components` | `mountConversation`, `mountEventLog`, `mountMetrics`, `mountWaveform`: each screen part in its own Shadow DOM, with the same colors, text and themes as the playground |
+
+```js
+import { createDemoTransport, createSession, defaultSettings, findAdapter } from 'nunchi-voice/engine';
+import { mountConversation, mountEventLog } from 'nunchi-voice/components';
+
+const adapter = findAdapter('gemini-live');
+const session = createSession({ adapter, settings: defaultSettings(adapter.fields), transport: createDemoTransport(adapter.id) });
+mountConversation(document.getElementById('chat')).connect(session);
+mountEventLog(document.getElementById('log')).connect(session);
+session.start();
+```
+
+A real connection needs a microphone and somewhere to play the answer. An engine sends its voice either as a WebRTC stream or as PCM chunks inside events (`liveAudioDelivery(adapter)` says which), and this wiring covers both, so the same code runs every engine:
+
+```js
+import { createLiveTransport, createSession, defaultSettings, findAdapter, liveAudioDelivery } from 'nunchi-voice/engine';
+import { createSessionAudio, openMicrophone } from 'nunchi-voice/audio';
+
+const adapter = findAdapter('gemini-live');
+const audio = createSessionAudio();
+audio.beginLive();
+if (liveAudioDelivery(adapter) === 'pcm') audio.beginPcmPlayback();
+const transport = createLiveTransport(adapter, {
+  getCredential: () => ({ apiKey }),
+  openMicrophone: () => openMicrophone({ echoCancellation: true, noiseSuppression: true, autoGainControl: true }),
+  audioContext: audio.liveContext(),
+  onRemoteStream: (stream) => audio.attachRemoteStream(stream),
+});
+const session = createSession({ adapter, settings: defaultSettings(adapter.fields), transport });
+session.on('audio', ({ pcmBase64 }) => audio.enqueuePcm(pcmBase64));
+session.on('event', (event) => {
+  if (event.type === 'interrupted') audio.flush();
+  if (event.type === 'state' && ['failed', 'closed'].includes(event.state)) audio.end();
+});
+session.start();
+```
+
+`getCredential` returns the same `{ apiKey }`, `{ token }` or `{ exchangeSdp }` as the `credentials` [option](#options). A session that fails or that the provider ends reaches `failed` or `closed` by itself, so that is the one place to tidy up. Every part has `destroy()`, and `connect()` again to follow a new session. Types ship with each entry.
+
+## Layout
+
+It renders inside a Shadow DOM, so your page's CSS does not reach in and its CSS does not leak out. The layout follows the width of its box (container queries), not the screen, so a 700 px box gets the tabbed layout. Give the element a height.
+
+## Options
+
+| Option | Default | |
+| --- | --- | --- |
+| `language` | the saved choice, then English | the language to open in: `'en'`, `'ko'`, or any language you add in `strings`. When given, it wins over the saved choice. |
+| `strings` | none | `{ [language]: { key: text } }` over the built-in text, see `src/i18n/en.js` for the keys. A new language falls back to English for keys you leave out; give it a `language.name`. The demo script and voice exist in English and Korean, and other languages play the English demo. |
+| `theme` | the system's | `'light'` or `'dark'` until the user picks one |
+| `storagePrefix` | `nunchi-voice` | keeps typed keys, preferences and history of two playgrounds apart |
+| `assetBaseUrl` | the folder of `nunchi-voice.js` | where `style.css`, the microphone worklet and the demo voice live |
+| `localStorage`, `sessionStorage` | the browser's | any object with `getItem`, `setItem`, `removeItem` |
+| `credentials` | none | `{ [platformId]: value or function }`. A function is called at every live start with `{ platformId, adapterId, model, sessionRequest, signal }` (`signal` aborts when the person stops before the answer comes) and returns `{ apiKey }`, `{ token }`, or `{ exchangeSdp }`: a function that sends the browser's SDP offer to your server and returns the SDP answer (WebRTC engines). A platform listed here never asks for a key and nothing is stored. |
+| `catalog` | built-in | `{ platforms, models, prices, pricesDate }`: which platforms and in what order, the model list per platform (`'id'`, or `{ id, adapterId }` for a new name on a platform with two engines), and prices per model with the keys used in `MODEL_PRICES` in `src/data/engines.js` |
+| `fields` | built-in | `{ [adapterId or 'microphone']: { [fieldKey]: { options, default, min, max, step, hidden, locked } } }`. `hidden` still sends the value, `locked` shows it but neither the person nor a preset, `initial` or `applySettings` can change it (set its value with `default`), and `options` on a free text field (voice, transcription model) turns it into a closed list. |
+| `initial` | defaults | a settings snapshot to start from |
+| `presets` | none | `[{ id, name, common, engines, platformId?, model? }]`, listed after the built-in presets in a picker above the platform. `common` holds the shared settings (`instructions`, `language`, `prefixPaddingMs`, `silenceDurationMs`) and `engines` each engine's own (`{ 'gemini-live': { voice: 'Puck' } }`). Without `platformId` or `model` a preset keeps the engine that is chosen. Choosing a preset resets everything it leaves out to the defaults, so one without `instructions` empties the system prompt. The component never saves presets itself. |
+| `features` | all on | `{ keyInput, demo, history, about, defaultPresets }`. With `keyInput: false` keys only come from `credentials`; with `defaultPresets: false` only your presets are listed. |
+| `onSettingsChange` | none | called with a snapshot whenever the person changes a setting or picks a preset |
+| `onSavePreset` | none | shows a save button. The person names the preset and you get the current snapshot with its `name`; call `setPresets` to list it. |
+| `onDeletePreset` | none | shows a delete button on your presets (not the built-in ones) and hands you `{ id, name }` |
+| `onSessionEnd` | none | called with each finished session record that has at least one turn or note (no key, no audio) |
+
+## Methods
+
+`getSettings()` returns a snapshot `{ platformId, adapterId, model, common, engines, settings, microphone }`, the same shape as a preset and never with a key. `settings` is what the chosen engine will actually use: its defaults, then `common`, then its entry in `engines`. A snapshot with only a flat `settings` object is read too. `applySettings(snapshot)` applies a whole snapshot while no session runs (a setting it leaves out goes back to its default, while microphone values are merged into the current ones) and returns `false` during a session or for anything that is not an object. `setPresets(list)` replaces the preset list. `destroy()` removes the playground, stops any session and drops its listeners; the element keeps an empty shadow root, so mount again into the same element or use a new one.
+
+## Colors, fonts and parts
+
+Colors and fonts are CSS variables you set on the element: `--nunchi-accent`, `--nunchi-accent-fill`, `--nunchi-accent-text`, `--nunchi-bg`, `--nunchi-panel`, `--nunchi-text`, `--nunchi-muted`, `--nunchi-line`, `--nunchi-user-bubble`, `--nunchi-model-bubble`, `--nunchi-user-color`, `--nunchi-model-color`, `--nunchi-warn`, `--nunchi-danger`, `--nunchi-danger-fill`, `--nunchi-shadow`, `--nunchi-radius`, `--nunchi-radius-small`, `--nunchi-font`, `--nunchi-font-size`, `--nunchi-mono-font`. Use `light-dark(light, dark)` for a value that should change with the theme.
+
+Parts can be styled from outside with `::part()`. The buttons are `session-toggle`, `try-demo`, `voice-open`, `connection-switch`, `history-toggle`, `about-toggle`, `theme-toggle` and `language-toggle`. The areas are `title`, `settings`, `conversation`, `metrics`, `event-log`, `history`, `voice-mode` and `key-dialog`.
+
+## Keep the real key on your server
+
+With a short-lived token from your server, the real key never reaches the browser.
+
+- Gemini Live: your server calls `POST https://generativelanguage.googleapis.com/v1beta/auth_tokens` with its key (`x-goog-api-key`) and returns the `name` it gets as `{ token }`. The playground then connects to `BidiGenerateContentConstrained` with `access_token`. Checked with a real key on 2026-11-26. A typed `{ apiKey }` takes the same road: the browser buys a one-use token with the key first (30 minutes of talk, one minute to connect, no setup lock), so the key never goes into the socket address. If that call fails the session stops with the reason; it never falls back to `?key=`.
+- OpenAI Realtime: your server creates a client secret with `POST /v1/realtime/client_secrets` (`sessionRequest.body` is the exact body the playground would send) and returns its `value` as `{ token }`. The playground skips that call, connects with the token and sends its settings as `session.update`. Built from the docs, not yet confirmed with a real key. It can also take `{ exchangeSdp }` like GPT-Live, which is confirmed with a real key (2026-12-23).
+- OpenAI GPT-Live: return `{ exchangeSdp: (offerSdp) => answerSdp }`. Your server posts `{ ...sessionRequest.body, transport: { type: 'webrtc', sdp: offerSdp } }` to `POST https://api.openai.com/v1/live/sessions` with its key and returns `transport.sdp` from the reply. This is the flow in OpenAI's GPT-Live WebRTC guide, and the key never reaches the browser. Confirmed with a real key on 2026-12-23.
+
+## Typed keys
+
+Typed keys live in your site's storage. If people type keys into an embedded playground, a key they remember is readable by every script on your origin. Pass `credentials` and set `features: { keyInput: false }` so no key is ever typed into your page, or put the playground on its own subdomain and embed it with `<iframe src="https://voice.your.site/" allow="microphone">`.
+
+## Content security policy
+
+Your page's content security policy must allow `connect-src https://api.openai.com https://generativelanguage.googleapis.com wss://generativelanguage.googleapis.com` plus the origin that hosts the files (the demo voice is fetched from there), and scripts and styles from that origin.
