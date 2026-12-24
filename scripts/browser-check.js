@@ -1,0 +1,426 @@
+import { readFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { createStaticServer } from '../bin/static-server.js';
+import { mockContentFor } from '../src/i18n/mock-content.js';
+import { LIVE_SCENARIO_COUNT, runLiveScenarios } from './browser-live-check.js';
+import { openPage, sleep } from './chrome.js';
+import { runLiveCheck } from './live-check.js';
+import { SUB_PATH } from './serve.js';
+
+const DESKTOP = { width: 1440, height: 900 };
+const LAPTOP = { width: 1024, height: 768 };
+const PHONE = { width: 390, height: 800, mobile: true, scale: 2 };
+const SMALL_PHONE = { width: 360, height: 740, mobile: true, scale: 2 };
+const SCENARIOS = [
+  { name: 'desktop, english, gemini live', language: 'en', platformId: 'google', modelId: 'gemini-3.8-live', viewport: DESKTOP },
+  { name: 'laptop, english, gpt-live', language: 'en', platformId: 'openai', modelId: 'gpt-live-1.2', viewport: LAPTOP },
+  { name: 'phone, korean, realtime', language: 'ko', platformId: 'openai', modelId: 'gpt-realtime-2.1', viewport: PHONE },
+  { name: 'small phone, english, gemini live', language: 'en', platformId: 'google', modelId: 'gemini-3.8-live', viewport: SMALL_PHONE },
+];
+const PHONE_SIDEWAYS = { width: 874, height: 300, mobile: true, scale: 2 };
+const TABS = ['settings', 'conversation', 'debug'];
+const RESIZE_SETTLE_MS = 400;
+const READABLE_CONVERSATION_PX = 90;
+const METER_SAMPLES = 20;
+const METER_SAMPLE_MS = 150;
+const INTERRUPTIONS_ROW = 5;
+const EMBED_BOX = { width: 700, height: 560 };
+const HOST_ACCENT = 'rgb(225, 29, 72)';
+const HOST_BUTTON_FONT = '31px';
+const PUBLISHED_FILES = 'https://cdn.jsdelivr.net/npm/nunchi-voice@0.1/dist/';
+
+const FITS_WIDTH = 'document.documentElement.scrollWidth <= window.innerWidth';
+const PANELS_FIT = "allInApp('.panel, .audio-strip, .conversation-body').every((box) => box.offsetParent === null || box.scrollWidth <= box.clientWidth + 1)";
+const CONVERSATION_HEIGHT = "inApp('[part=\"conversation\"]').getBoundingClientRect().height";
+const COMPOSER_ON_SCREEN = "inApp('.composer-area').getBoundingClientRect().bottom <= window.innerHeight + 1";
+const TITLE_FITS = "(() => { const title = inApp('[part=\"title\"]'); return title.scrollWidth <= title.clientWidth; })()";
+const UNNAMED_BUTTONS = `allInApp('button')
+  .filter((button) => button.offsetParent !== null && !button.textContent.trim() && !button.title && !button.getAttribute('aria-label'))
+  .map((button) => button.getAttribute('part') || button.className)`;
+const KEY_SETTLE_MS = 300;
+const STYLE_SETTLE_MS = 5000;
+const KEY_DIALOG_FITS = `(() => {
+  const box = inApp('[part="key-dialog"]').getBoundingClientRect();
+  return box.left >= 0 && box.top >= 0 && box.right <= window.innerWidth && box.bottom <= window.innerHeight;
+})()`;
+const SESSION_ENDED = "inApp('[part=\"session-state\"]').dataset.state === 'closed'";
+const METER_LEVEL = "Number(inApp('[part=\"model-wave\"] .level-meter').getAttribute('aria-valuenow'))";
+
+const AWAY_FROM_ICONS = { x: 1, y: 1 };
+const OPEN_HELP = "inApp('.info-bubble:popover-open')";
+const OPEN_HELP_FITS = `(() => {
+  const box = ${OPEN_HELP}?.getBoundingClientRect();
+  return Boolean(box) && box.left >= 0 && box.top >= 0 && box.right <= window.innerWidth && box.bottom <= window.innerHeight;
+})()`;
+
+const helpTarget = (helpIndex) => `(async () => {
+  const button = allInApp('.info-button')[${helpIndex}];
+  button.scrollIntoView({ block: 'nearest' });
+  await new Promise((scrolled) => requestAnimationFrame(() => requestAnimationFrame(scrolled)));
+  const box = button.getBoundingClientRect();
+  return { x: box.x + box.width / 2, y: box.y + box.height / 2, bubbleId: button.popoverTargetElement.id };
+})()`;
+const click = (part) => `inApp('[part="${part}"]').click()`;
+const count = (selector) => `allInApp(${JSON.stringify(selector)}).length`;
+const textOf = (selector) => `inApp(${JSON.stringify(selector)})?.textContent ?? null`;
+const displayOf = (selector) => `getComputedStyle(inApp(${JSON.stringify(selector)})).display`;
+const savedRecords = (prefix) => `JSON.parse(localStorage.getItem('${prefix}.history') ?? '[]')`;
+
+function listenOnAnyPort(httpServer) {
+  return new Promise((resolvePort) => httpServer.listen(0, '127.0.0.1', () => resolvePort(httpServer.address().port)));
+}
+
+function chooseEngine(platformId, modelId) {
+  return `(() => {
+    inApp('[part="connection-switch"]').querySelectorAll('button')[1].click();
+    const platform = inApp('select[id$="-platform"]');
+    platform.value = ${JSON.stringify(platformId)};
+    platform.dispatchEvent(new Event('change'));
+    const model = inApp('select[id$="-model"]');
+    model.value = ${JSON.stringify(modelId)};
+    model.dispatchEvent(new Event('change'));
+  })()`;
+}
+
+async function loudestMeterLevel(page) {
+  let loudest = -Infinity;
+  for (let i = 0; i < METER_SAMPLES; i++) {
+    loudest = Math.max(loudest, await page.evaluate(METER_LEVEL));
+    await sleep(METER_SAMPLE_MS);
+  }
+  return loudest;
+}
+
+async function checkLayout(page, expect, where) {
+  expect(await page.evaluate(FITS_WIDTH), `${where}: the page is wider than the screen`);
+  expect(await page.evaluate(PANELS_FIT), `${where}: a panel scrolls sideways`);
+  expect(await page.evaluate(TITLE_FITS), `${where}: the title is cut off`);
+  const unnamed = await page.evaluate(UNNAMED_BUTTONS);
+  expect(unnamed.length === 0, `${where}: buttons without a name: ${unnamed.join(', ')}`);
+}
+
+async function checkTabs(page, expect) {
+  for (const tab of TABS) {
+    await page.evaluate(`inApp('[part="tabs"] [data-tab="${tab}"]').click()`);
+    const shown = await page.evaluate("allInApp('[part=\"panels\"] > [data-tab]').filter((panel) => getComputedStyle(panel).display !== 'none').map((panel) => panel.dataset.tab)");
+    expect(shown.length === 1 && shown[0] === tab, `the ${tab} tab shows ${shown.join(', ')}`);
+    await checkLayout(page, expect, `${tab} tab`);
+  }
+  await page.evaluate("inApp('[part=\"tabs\"] [data-tab=\"conversation\"]').click()");
+}
+
+async function checkHelp(page, expect, { mobile = false }) {
+  const pointAt = mobile ? page.tap : page.moveMouse;
+  await page.evaluate("inApp('[part=\"tabs\"] [data-tab=\"settings\"]').click()");
+  await page.evaluate("allInApp('details.group').forEach((group) => { group.open = true; })");
+  const helpCount = await page.evaluate(count('.info-button'));
+  expect(helpCount > 8, `only ${helpCount} settings explain themselves`);
+  for (let i = 0; i < helpCount; i++) {
+    await page.moveMouse(AWAY_FROM_ICONS);
+    const target = await page.evaluate(helpTarget(i));
+    await pointAt(target);
+    await page.waitFor(`${OPEN_HELP}?.id === ${JSON.stringify(target.bubbleId)}`, { timeoutMs: 3000 })
+      .catch(() => expect(false, `${target.bubbleId} did not open`));
+    expect(await page.evaluate(OPEN_HELP_FITS), `${target.bubbleId} is cut off by the window`);
+  }
+  await page.evaluate("inApp('[part=\"settings\"]').scrollTop = 0");
+  await page.waitFor(`${OPEN_HELP} === null`, { timeoutMs: 3000 }).catch(() => expect(false, 'scrolling left an explanation open'));
+}
+
+async function checkKeyDialog(page, expect) {
+  await page.evaluate(click('session-toggle'));
+  expect(await page.evaluate("inApp('[part=\"key-dialog\"]').open"), 'the start button without a key did not open the key dialog');
+  expect(await page.evaluate(KEY_DIALOG_FITS), 'the key dialog does not fit the screen');
+  expect(await page.evaluate("appRoot().activeElement?.id.endsWith('-key-input') ?? false"), 'the key field did not get focus');
+  await checkLayout(page, expect, 'key dialog');
+  await page.evaluate("inApp('.key-actions').querySelectorAll('button')[1].click()");
+  expect(!(await page.evaluate("inApp('[part=\"key-dialog\"]').open")), 'cancel left the key dialog open');
+  expect(await page.evaluate("appRoot().activeElement === inApp('[part=\"session-toggle\"]')"), 'focus did not return to the start button');
+  await page.evaluate("inApp('[id$=\"-key-button\"]').click()");
+  await page.evaluate("inApp('input[id$=\"-key-input\"]').value = 'AIzaFakeKeyForBrowserCheck1234'");
+  await page.pressEnter();
+  await sleep(KEY_SETTLE_MS);
+  expect(!(await page.evaluate("inApp('[part=\"key-dialog\"]').open")), 'pressing enter to save left the key dialog open, or the same enter opened it again');
+  expect(/1234/.test(await page.evaluate(textOf('[id$="-key-button"]'))), 'pressing enter did not save the key');
+  expect(await page.evaluate("inApp('[part=\"session-toggle\"]').dataset.active") === 'false', 'saving a key from the key button started a session');
+}
+
+async function checkSession(page, expect, content) {
+  const [firstTurn] = content.dialogue;
+  await page.evaluate(click('session-toggle'));
+  await page.waitFor(`${count('.bubble.bot')} >= 1`);
+  expect(await loudestMeterLevel(page) > -60, 'the level meter never moved while the model spoke');
+  await page.waitFor(`${count('.bubble.bot:not(.partial)')} >= 1`);
+  expect(await page.evaluate(textOf('.bubble.user .text')) === firstTurn.user, 'the first user bubble does not match the script');
+  expect(await page.evaluate(textOf('.bubble.bot .text')) === firstTurn.bot, 'the first answer does not match the script');
+  expect(/\d/.test(await page.evaluate(textOf('[part="model-wave"] .waveform-status'))), 'the waveform status shows no received audio');
+  await page.waitFor(`${count('.tag.warn')} >= 1`);
+  expect(await page.evaluate(`allInApp('[part="metrics"] dd')[${INTERRUPTIONS_ROW}].textContent`) === '1', 'the interruption was not counted');
+  expect(await page.evaluate(count('[part="event-log"] .log-row')) > 10, 'the event log is nearly empty');
+  await page.evaluate(click('session-toggle'));
+  await page.waitFor(SESSION_ENDED).catch(() => expect(false, 'the session did not end'));
+  expect(await page.evaluate("inApp('[part=\"session-toggle\"]').dataset.active") === 'false', 'the stop button stayed after the session ended');
+}
+
+async function checkHistory(page, expect, prefix) {
+  const records = await page.evaluate(savedRecords(prefix));
+  expect(records.length === 1, `expected one saved session, found ${records.length}`);
+  await page.evaluate(click('history-toggle'));
+  expect(await page.evaluate(count('[part="history"] .record')) === 1, 'the history drawer does not list the session');
+  await checkLayout(page, expect, 'history drawer');
+  await page.evaluate("inApp('[part=\"history\"] .record-open').click()");
+  expect(await page.evaluate("inApp('[part=\"history\"]').hidden"), 'opening a record did not close the drawer');
+  expect(await page.evaluate(count('.bubble')) === records[0]?.turns.length, 'the reopened record shows a different number of turns');
+  expect(await page.evaluate(count('.system-note.neutral')) === 1, 'the reopened record has no heading');
+}
+
+async function checkVoiceMode(page, expect, prefix) {
+  await page.evaluate("inApp('.voice-open').click()");
+  expect(await page.evaluate("inApp('[part=\"voice-mode\"]').open"), 'voice mode did not open');
+  expect(await page.evaluate(displayOf('[part="voice-mode"]')) === 'grid', 'voice mode is not laid out');
+  await page.waitFor("inApp('[part=\"voice-mode\"]').dataset.status === 'speaking'", { timeoutMs: 20000 });
+  const painted = await page.evaluate(`(() => {
+    const canvas = inApp('.voice-canvas');
+    const pixels = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
+    let opaque = 0;
+    for (let i = 3; i < pixels.length; i += 4) if (pixels[i] > 0) opaque += 1;
+    return opaque;
+  })()`);
+  expect(painted > 1000, `the sound rings were not drawn (${painted} pixels)`);
+  await checkLayout(page, expect, 'voice mode');
+  await page.evaluate("[...inApp('[part=\"voice-mode\"]').querySelectorAll('button')].find((button) => button.classList.contains('voice-end')).click()");
+  expect(!(await page.evaluate("inApp('[part=\"voice-mode\"]').open")), 'ending voice mode left it open');
+  await page.waitFor(SESSION_ENDED).catch(() => expect(false, 'the voice session did not end'));
+  expect((await page.evaluate(savedRecords(prefix))).length === 2, 'the voice session was not saved as its own record');
+}
+
+async function runScenario(scenario, baseUrl) {
+  const failures = [];
+  const expect = (condition, message) => {
+    if (!condition) failures.push(`${scenario.name}: ${message}`);
+  };
+  const page = await openPage(scenario.viewport);
+  try {
+    await page.goto(`${baseUrl}?lang=${scenario.language}`);
+    await checkKeyDialog(page, expect);
+    await page.evaluate(chooseEngine(scenario.platformId, scenario.modelId));
+    await checkLayout(page, expect, 'first screen');
+    await checkHelp(page, expect, scenario.viewport);
+    if (scenario.viewport.mobile) await checkTabs(page, expect);
+    await checkSession(page, expect, mockContentFor(scenario.language));
+    await checkHistory(page, expect, 'nunchi-voice');
+    await checkVoiceMode(page, expect, 'nunchi-voice');
+    expect(page.problems.length === 0, `console problems: ${page.problems.join(' | ')}`);
+  } catch (error) {
+    failures.push(`${scenario.name}: ${error.message}`);
+  } finally {
+    await page.close();
+  }
+  return failures;
+}
+
+async function runTurnedPhone(baseUrl) {
+  const failures = [];
+  const expect = (condition, message) => {
+    if (!condition) failures.push(`phone turned sideways and back: ${message}`);
+  };
+  const page = await openPage(PHONE_SIDEWAYS);
+  try {
+    await page.goto(`${baseUrl}?lang=ko`);
+    await page.evaluate(chooseEngine('google', 'gemini-3.8-live'));
+    await page.evaluate("inApp('[part=\"tabs\"] [data-tab=\"conversation\"]').click()");
+    await page.evaluate(click('session-toggle'));
+    await page.waitFor(`${count('.bubble.bot')} >= 1`);
+    await checkLayout(page, expect, 'sideways');
+    expect(await page.evaluate(CONVERSATION_HEIGHT) >= READABLE_CONVERSATION_PX, 'sideways: the conversation has no room');
+    expect(await page.evaluate(COMPOSER_ON_SCREEN), 'sideways: the message box is off the screen');
+    await page.resize(PHONE);
+    await sleep(RESIZE_SETTLE_MS);
+    await checkLayout(page, expect, 'turned back upright');
+    expect(await page.evaluate(COMPOSER_ON_SCREEN), 'turned back upright: the message box is off the screen');
+    await page.evaluate(click('session-toggle'));
+    expect(page.problems.length === 0, `console problems: ${page.problems.join(' | ')}`);
+  } catch (error) {
+    failures.push(`phone turned sideways and back: ${error.message}`);
+  } finally {
+    await page.close();
+  }
+  return failures;
+}
+
+async function runEmbedded(baseUrl) {
+  const failures = [];
+  const expect = (condition, message) => {
+    if (!condition) failures.push(`embedded on another page: ${message}`);
+  };
+  const page = await openPage(DESKTOP);
+  const hostUrl = new URL('../', baseUrl).href;
+  try {
+    await page.goto(hostUrl, { waitForApp: false });
+    await page.evaluate(`(async () => {
+      document.body.innerHTML = '<p>Host page</p><button class="host-button">Host</button><div data-playground-host></div>';
+      const style = document.createElement('style');
+      style.textContent = 'button { font-size: ${HOST_BUTTON_FONT}; } [data-playground-host] { width: ${EMBED_BOX.width}px; height: ${EMBED_BOX.height}px; --nunchi-accent-fill: ${HOST_ACCENT}; }';
+      document.head.append(style);
+      const { mountPlayground } = await import(${JSON.stringify(new URL('nunchi-voice.js', baseUrl).href)});
+      window.playground = mountPlayground(document.querySelector('[data-playground-host]'), {
+        storagePrefix: 'host-test',
+        strings: { en: { 'control.start': 'Go' } },
+        credentials: { google: async () => ({ token: 'auth_tokens/never-used-in-demo' }) },
+        fields: { 'gemini-live': { instructions: { default: 'Be brief.', locked: true } } },
+        presets: [{ id: 'calm', name: 'Calm', platformId: 'google', model: 'gemini-3.8-live', settings: { voice: 'Puck' } }],
+      });
+      return true;
+    })()`);
+    await page.installAppHelpers();
+    await page.waitFor("appRoot()?.querySelector('[part=\"session-toggle\"]')?.textContent === 'Go'");
+    await page.waitFor(`getComputedStyle(inApp('[part="session-toggle"]')).backgroundColor === ${JSON.stringify(HOST_ACCENT)}`, { timeoutMs: STYLE_SETTLE_MS }).catch(() => {});
+    expect(await page.evaluate("getComputedStyle(inApp('[part=\"session-toggle\"]')).backgroundColor") === HOST_ACCENT, 'the host color variable did not reach the start button');
+    expect(await page.evaluate("getComputedStyle(inApp('[part=\"session-toggle\"]')).fontSize") !== HOST_BUTTON_FONT, 'the host button style leaked into the component');
+    expect(await page.evaluate("getComputedStyle(document.querySelector('.host-button')).fontSize") === HOST_BUTTON_FONT, 'the component changed the host page');
+    expect(await page.evaluate(displayOf('[part="tabs"]')) === 'flex', 'a 700px box did not switch to the narrow layout');
+    expect(await page.evaluate("inApp('.key-field').textContent.includes('Provided by this page')"), 'an injected key was not shown as provided');
+    expect(await page.evaluate("inApp('textarea[id$=\"-field-instructions\"]').disabled"), 'a locked field can still be edited');
+    expect(await page.evaluate("[...inApp('select[id$=\"-preset\"]').options].at(-1).value") === 'calm', 'the host preset is not listed after the built-in ones');
+    expect(await page.evaluate("document.querySelector('[data-playground-host]').getBoundingClientRect().height") === EMBED_BOX.height, 'the component did not stay in its box');
+    await page.evaluate("inApp('[part=\"connection-switch\"]').querySelectorAll('button')[1].click()");
+    await page.evaluate(click('session-toggle'));
+    await page.evaluate("inApp('[part=\"tabs\"] [data-tab=\"conversation\"]').click()");
+    await page.waitFor(`${count('.bubble.bot')} >= 1`);
+    expect(await loudestMeterLevel(page) > -60, 'the demo voice did not load from the bundle folder');
+    await page.evaluate("window.playground.destroy()");
+    expect(await page.evaluate("appRoot().childNodes.length") === 0, 'destroy left the component on the page');
+    expect((await page.evaluate(savedRecords('host-test'))).length === 1, 'the session was not saved under the host prefix');
+    expect(page.problems.length === 0, `console problems: ${page.problems.join(' | ')}`);
+  } catch (error) {
+    failures.push(`embedded on another page: ${error.message}`);
+  } finally {
+    await page.close();
+  }
+  return failures;
+}
+
+async function runParts(baseUrl) {
+  const failures = [];
+  const expect = (condition, message) => {
+    if (!condition) failures.push(`parts on another page: ${message}`);
+  };
+  const page = await openPage(DESKTOP);
+  const hostUrl = new URL('../', baseUrl).href;
+  const entry = (name) => JSON.stringify(new URL(`${name}.js`, baseUrl).href);
+  const inPart = (name, selector) => `document.querySelector('[data-part="${name}"]').shadowRoot.querySelector(${JSON.stringify(selector)})`;
+  try {
+    await page.goto(hostUrl, { waitForApp: false });
+    await page.evaluate(`(async () => {
+      document.body.innerHTML = ['conversation', 'log', 'metrics', 'model-wave'].map((name) => '<div data-part="' + name + '" style="height: 220px"></div>').join('');
+      const engine = await import(${entry('engine')});
+      const audio = await import(${entry('audio')});
+      const parts = await import(${entry('components')});
+      const conversation = parts.mountConversation(document.querySelector('[data-part="conversation"]'), { hint: 'Host hint' });
+      const log = parts.mountEventLog(document.querySelector('[data-part="log"]'));
+      const metrics = parts.mountMetrics(document.querySelector('[data-part="metrics"]'));
+      const modelWave = parts.mountWaveform(document.querySelector('[data-part="model-wave"]'));
+      const sessionAudio = audio.createSessionAudio({ modelWaveform: modelWave, micWaveform: { attach() {}, detach() {} } });
+      const adapter = engine.findAdapter('gemini-live');
+      const voice = await engine.loadDemoVoice('en');
+      const session = engine.createSession({ adapter, settings: engine.defaultSettings(adapter.fields), transport: engine.createDemoTransport(adapter.id, { voice }) });
+      conversation.connect(session);
+      log.connect(session);
+      metrics.connect(session);
+      sessionAudio.beginPcmPlayback();
+      session.on('audio', ({ pcmBase64 }) => sessionAudio.enqueuePcm(pcmBase64));
+      session.start();
+      window.partsSession = session;
+      return true;
+    })()`);
+    await page.waitFor(`${inPart('conversation', '.bubble.bot')} !== null`);
+    expect(await page.evaluate(`getComputedStyle(${inPart('conversation', '.bubble.bot')}).borderRadius`) !== '0px', 'the part did not load its style sheet');
+    expect(await page.evaluate(`${inPart('log', '.log-rows')}.children.length`) > 0, 'the event log part shows no events');
+    expect(await page.evaluate(`${inPart('metrics', 'dl')}.children.length`) > 0, 'the metrics part is empty');
+    expect(await page.evaluate(`${inPart('model-wave', 'canvas')}.getBoundingClientRect().width`) > 0, 'the waveform part has no canvas');
+    await page.evaluate('window.partsSession.close()');
+    expect(page.problems.length === 0, `console problems: ${page.problems.join(' | ')}`);
+  } catch (error) {
+    failures.push(`parts on another page: ${error.message}`);
+  } finally {
+    await page.close();
+  }
+  return failures;
+}
+
+function readmePage(filesUrl) {
+  const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8');
+  return readme.match(/```html\n([\s\S]*?)```/)[1].replace(PUBLISHED_FILES, filesUrl);
+}
+
+async function runReadmePage() {
+  const failures = [];
+  const expect = (condition, message) => {
+    if (!condition) failures.push(`the page in the readme: ${message}`);
+  };
+  const files = createStaticServer({ crossOrigin: true });
+  const filesPort = await listenOnAnyPort(files);
+  const html = readmePage(`http://127.0.0.1:${filesPort}/`);
+  const host = createServer((request, response) => response.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end(html));
+  const hostUrl = `http://127.0.0.1:${await listenOnAnyPort(host)}/`;
+  const page = await openPage(DESKTOP);
+  const lastPreset = "[...inApp('select[id$=\"-preset\"]').options].at(-1).textContent";
+  try {
+    await page.goto(hostUrl);
+    expect(html.includes(`127.0.0.1:${filesPort}`), 'its files do not come from the published package');
+    expect(await page.evaluate("appRoot().host.getBoundingClientRect().height === window.innerHeight"), 'the playground does not fill the page');
+    await checkLayout(page, expect, 'one script tag');
+    await page.evaluate("allInApp('button').find((button) => [button.title, button.getAttribute('aria-label'), button.textContent.trim()].includes('Save these settings as a preset')).click()");
+    await page.evaluate(`(() => {
+      const name = inApp('input[id$="-preset-name"]');
+      name.value = 'Mine';
+      name.form.requestSubmit();
+    })()`);
+    await page.goto(hostUrl);
+    expect(await page.evaluate(lastPreset) === 'Mine', 'a saved preset did not come back on the next visit');
+    await page.evaluate("inApp('[part=\"connection-switch\"]').querySelectorAll('button')[1].click()");
+    await page.evaluate(click('session-toggle'));
+    await page.waitFor(`${count('.bubble.bot')} >= 1`);
+    expect(await loudestMeterLevel(page) > -60, 'the demo voice did not load from the other origin');
+    await page.evaluate(click('session-toggle'));
+    await page.waitFor(SESSION_ENDED);
+    expect((await page.evaluate(savedRecords('nunchi-voice'))).length === 1, 'the session was not kept in the history');
+    expect(page.problems.length === 0, `console problems: ${page.problems.join(' | ')}`);
+  } catch (error) {
+    failures.push(`the page in the readme: ${error.message}`);
+  } finally {
+    await page.close();
+    files.close();
+    host.close();
+  }
+  return failures;
+}
+
+async function rehearseLiveCheck(baseUrl) {
+  const named = (message) => `rehearsal of the live check: ${message}`;
+  try {
+    const reports = await runLiveCheck({ baseUrl, rehearse: true });
+    return reports.flatMap((report) => report.results
+      .filter((entry) => entry.outcome === 'FAIL')
+      .map((entry) => named(`${report.engine}, ${entry.step}: ${entry.detail}`)));
+  } catch (error) {
+    return [named(error.message)];
+  }
+}
+
+const server = createStaticServer({ subPath: SUB_PATH });
+const baseUrl = `http://127.0.0.1:${await listenOnAnyPort(server)}${SUB_PATH}/`;
+const failures = (await Promise.all([
+  ...SCENARIOS.map((scenario) => runScenario(scenario, baseUrl)),
+  runTurnedPhone(baseUrl),
+  runEmbedded(baseUrl),
+  runParts(baseUrl),
+  runReadmePage(),
+  runLiveScenarios(baseUrl),
+  rehearseLiveCheck(baseUrl),
+])).flat();
+server.close();
+for (const failure of failures) console.error(`FAIL ${failure}`);
+const checkedCount = SCENARIOS.length + 5 + LIVE_SCENARIO_COUNT;
+console.log(failures.length ? `${failures.length} problems in ${checkedCount} scenarios` : `browser check passed: ${checkedCount} scenarios`);
+process.exit(failures.length ? 1 : 0);

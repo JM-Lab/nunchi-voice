@@ -1,0 +1,290 @@
+export const ACCEPTED_KEY = 'browser-check-accepted-key-0123456789';
+export const REFUSED_KEY = 'browser-check-refused-key-9876543210';
+export const ISSUED_SECRETS = ['ek_browser_check_client_secret_0123', 'auth_tokens/browser-check-token-0123'];
+
+function installFakeProviders(acceptedKey, clientSecret, geminiToken) {
+  const OPENAI_ORIGIN = 'https://api.openai.com';
+  const GEMINI_HOST = 'generativelanguage.googleapis.com';
+  const GOODBYE_DELAY_MS = 900;
+  const SOCKET_DELAY_MS = 20;
+  const TONE_RATE = 24000;
+  const TONE_HZ = 220;
+  const ANSWER_MS = 1500;
+  const QUIET_CHECKS = 2;
+  const QUIET_CHECK_MS = 250;
+  const REHEARSAL = { heard: 'Is anyone there?', answer: 'Yes, loud and clear.', typedAnswer: 'pong' };
+  const REALTIME_USAGE = { input_token_details: { audio_tokens: 40, text_tokens: 20 }, output_token_details: { audio_tokens: 60, text_tokens: 12 } };
+  const GEMINI_USAGE = { promptTokensDetails: [{ modality: 'AUDIO', tokenCount: 40 }], responseTokensDetails: [{ modality: 'AUDIO', tokenCount: 60 }] };
+  const realFetch = window.fetch.bind(window);
+  const RealWebSocket = window.WebSocket;
+  const provider = {
+    requests: [],
+    received: [],
+    sockets: [],
+    liveSession: null,
+    liveOffer: null,
+    realtimeOffer: null,
+    channel: null,
+    peer: null,
+    toneGain: null,
+    microphoneArrived: false,
+    channelClosed: false,
+    networkDown: false,
+    answersAlone: false,
+    lines: null,
+  };
+  let answerCount = 0;
+  window.fakeProvider = provider;
+
+  const pause = (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds));
+
+  async function toneAnswer(opening, closing) {
+    for (const message of opening) provider.send(message);
+    provider.speak(true);
+    await pause(ANSWER_MS);
+    provider.speak(false);
+    for (const message of closing) provider.send(message);
+  }
+
+  async function packetsHeard() {
+    const stats = await provider.peer.getStats();
+    return [...stats.values()].find((entry) => entry.type === 'inbound-rtp' && entry.kind === 'audio')?.packetsReceived ?? 0;
+  }
+
+  const realtimeLines = {
+    isTypedRequest: (message) => message.type === 'response.create',
+    audioHeard: packetsHeard,
+    hear(words) {
+      provider.send({ type: 'input_audio_buffer.speech_started', item_id: 'item_heard' });
+      provider.send({ type: 'input_audio_buffer.speech_stopped', item_id: 'item_heard' });
+      provider.send({ type: 'conversation.item.input_audio_transcription.completed', item_id: 'item_heard', transcript: words });
+    },
+    answer(words) {
+      answerCount += 1;
+      const responseId = `resp_alone_${answerCount}`;
+      return toneAnswer(
+        [
+          { type: 'response.output_audio_transcript.delta', response_id: responseId, delta: words },
+          { type: 'output_audio_buffer.started', response_id: responseId },
+          { type: 'response.output_audio.done', response_id: responseId },
+          { type: 'response.output_audio_transcript.done', response_id: responseId, transcript: words },
+          { type: 'response.done', response: { id: responseId, status: 'completed', usage: REALTIME_USAGE } },
+        ],
+        [{ type: 'output_audio_buffer.stopped', response_id: responseId }],
+      );
+    },
+  };
+
+  const liveLines = {
+    isTypedRequest: (message) => message.type === 'session.thinking.append',
+    audioHeard: packetsHeard,
+    hear: (words) => provider.send({ type: 'session.input_transcript.delta', delta: words, start_ms: 7400, end_ms: 7600 }),
+    answer: (words) => toneAnswer(
+      [{ type: 'session.output_transcript.delta', delta: words, start_ms: 7400, end_ms: 7600 }],
+      [{ type: 'session.usage.updated', usage: { active_seconds: 20, seconds: 20, paused_seconds: 0 }, context_window: { usage_ratio: 0.1 } }],
+    ),
+  };
+
+  const geminiLines = {
+    isTypedRequest: (message) => typeof message.realtimeInput?.text === 'string',
+    audioHeard: async () => provider.socket().micChunkBytes.length,
+    hear: (words) => provider.socket().deliver({ serverContent: { inputTranscription: { text: words } } }),
+    async answer(words) {
+      provider.geminiVoice(ANSWER_MS);
+      provider.socket().deliver({ serverContent: { outputTranscription: { text: words } } });
+      await pause(ANSWER_MS);
+      provider.socket().deliver({ serverContent: { turnComplete: true } });
+      provider.socket().deliver({ usageMetadata: GEMINI_USAGE });
+    },
+  };
+
+  function answerTypedAlone(message) {
+    if (provider.answersAlone && provider.lines.isTypedRequest(message)) provider.lines.answer(REHEARSAL.typedAnswer);
+  }
+
+  async function silenceFollows() {
+    let heard = await provider.lines.audioHeard();
+    for (let i = 0; i < QUIET_CHECKS; i++) {
+      await pause(QUIET_CHECK_MS);
+      const heardNow = await provider.lines.audioHeard();
+      if (heardNow === heard) return false;
+      heard = heardNow;
+    }
+    return true;
+  }
+
+  window.addEventListener('scripted-microphone-spoke', async () => {
+    if (!provider.answersAlone || !(await silenceFollows())) return;
+    provider.lines.hear(REHEARSAL.heard);
+    provider.lines.answer(REHEARSAL.answer);
+  });
+
+  const jsonResponse = (status, body) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+  const refusal = (status, message) => jsonResponse(status, { error: { message } });
+
+  function gathered(peer) {
+    if (peer.iceGatheringState === 'complete') return Promise.resolve();
+    return new Promise((resolve) => {
+      peer.addEventListener('icegatheringstatechange', () => {
+        if (peer.iceGatheringState === 'complete') resolve();
+      });
+    });
+  }
+
+  function addModelVoice(peer) {
+    const context = new AudioContext();
+    const oscillator = context.createOscillator();
+    const gain = context.createGain();
+    const output = context.createMediaStreamDestination();
+    gain.gain.value = 0;
+    oscillator.frequency.value = TONE_HZ;
+    oscillator.connect(gain);
+    gain.connect(output);
+    oscillator.start();
+    provider.toneGain = gain;
+    for (const track of output.stream.getAudioTracks()) peer.addTrack(track, output.stream);
+  }
+
+  function followChannel(channel, greeting) {
+    const greet = () => channel.send(JSON.stringify(greeting));
+    provider.channel = channel;
+    provider.channelClosed = false;
+    channel.addEventListener('message', (event) => {
+      const message = JSON.parse(event.data);
+      provider.received.push(message);
+      answerTypedAlone(message);
+      if (message.type !== 'session.close') return;
+      setTimeout(() => {
+        if (!provider.channelClosed) provider.send({ type: 'session.closed', reason: 'close_requested', usage: { seconds: 20, paused_seconds: 0 } });
+      }, GOODBYE_DELAY_MS);
+    });
+    channel.addEventListener('close', () => {
+      provider.channelClosed = true;
+    });
+    if (channel.readyState === 'open') greet();
+    else channel.addEventListener('open', greet);
+  }
+
+  async function answerOffer(offerSdp, greeting) {
+    const peer = new RTCPeerConnection();
+    provider.peer = peer;
+    provider.microphoneArrived = false;
+    addModelVoice(peer);
+    peer.addEventListener('track', () => {
+      provider.microphoneArrived = true;
+    });
+    peer.addEventListener('datachannel', (event) => followChannel(event.channel, greeting));
+    await peer.setRemoteDescription({ type: 'offer', sdp: offerSdp });
+    await peer.setLocalDescription(await peer.createAnswer());
+    await gathered(peer);
+    return peer.localDescription.sdp;
+  }
+
+  async function openLiveSession(body) {
+    const request = JSON.parse(body);
+    provider.lines = liveLines;
+    provider.liveSession = request.session;
+    provider.liveOffer = request.transport.sdp;
+    const answerSdp = await answerOffer(request.transport.sdp, { type: 'session.started', session: { id: 'live_browser_check', ...request.session } });
+    return jsonResponse(201, { id: 'live_browser_check', transport: { type: 'webrtc', sdp: answerSdp } });
+  }
+
+  async function openRealtimeCall(offerSdp) {
+    provider.lines = realtimeLines;
+    provider.realtimeOffer = offerSdp;
+    const answerSdp = await answerOffer(offerSdp, { type: 'session.created', session: { id: 'sess_browser_check' } });
+    return new Response(answerSdp, { status: 201, headers: { 'Content-Type': 'application/sdp' } });
+  }
+
+  function respond(path, key, body) {
+    if (path === '/v1beta/auth_tokens') return key === acceptedKey ? jsonResponse(200, { name: geminiToken }) : refusal(400, 'API key not valid. Please pass a valid API key.');
+    if (path === '/v1/realtime/client_secrets') return key === acceptedKey ? jsonResponse(200, { value: clientSecret }) : refusal(401, 'Incorrect API key provided.');
+    if (path === '/v1/realtime/calls') return key === clientSecret ? openRealtimeCall(body) : refusal(401, 'Invalid client secret.');
+    if (path === '/v1/live/sessions') return key === acceptedKey ? openLiveSession(body) : refusal(401, 'Incorrect API key provided.');
+    return refusal(404, `no fake route for ${path}`);
+  }
+
+  window.fetch = async (input, init = {}) => {
+    const address = String(input?.url ?? input);
+    if (!address.startsWith(OPENAI_ORIGIN) && !address.includes(GEMINI_HOST)) return realFetch(input, init);
+    const headers = new Headers(init.headers);
+    const key = headers.get('x-goog-api-key') ?? (headers.get('Authorization') ?? '').replace('Bearer ', '');
+    const path = new URL(address).pathname;
+    provider.requests.push({ path, contentType: headers.get('Content-Type') });
+    if (provider.networkDown) throw new TypeError('Failed to fetch');
+    return respond(path, key, init.body);
+  };
+
+  class FakeGeminiSocket {
+    constructor(address) {
+      this.url = address;
+      this.binaryType = 'blob';
+      this.listeners = {};
+      this.sent = [];
+      this.micChunkBytes = [];
+      this.micMimeTypes = new Set();
+      this.closed = false;
+      provider.lines = geminiLines;
+      provider.sockets.push(this);
+      setTimeout(() => this.fire('open', {}), SOCKET_DELAY_MS);
+    }
+
+    addEventListener(type, listener) {
+      this.listeners[type] = listener;
+    }
+
+    fire(type, event) {
+      if (!this.closed) this.listeners[type]?.(event);
+    }
+
+    send(data) {
+      const message = JSON.parse(data);
+      const chunk = message.realtimeInput?.audio;
+      if (chunk) {
+        this.micChunkBytes.push(atob(chunk.data).length);
+        this.micMimeTypes.add(chunk.mimeType);
+        return;
+      }
+      this.sent.push(message);
+      answerTypedAlone(message);
+      if (message.setup) setTimeout(() => this.deliver({ setupComplete: {} }), SOCKET_DELAY_MS);
+    }
+
+    deliver(message) {
+      this.fire('message', { data: new TextEncoder().encode(JSON.stringify(message)).buffer });
+    }
+
+    drop(code, reason) {
+      this.fire('close', { code, reason });
+    }
+
+    close() {
+      this.closed = true;
+    }
+  }
+
+  window.WebSocket = function chooseSocket(address, protocols) {
+    return String(address).includes(GEMINI_HOST) ? new FakeGeminiSocket(address) : new RealWebSocket(address, protocols);
+  };
+
+  function tonePcmBase64(milliseconds) {
+    const samples = new Int16Array(Math.round((TONE_RATE * milliseconds) / 1000));
+    for (let i = 0; i < samples.length; i++) samples[i] = Math.round(12000 * Math.sin((2 * Math.PI * TONE_HZ * i) / TONE_RATE));
+    const bytes = new Uint8Array(samples.buffer);
+    let binary = '';
+    for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
+    return btoa(binary);
+  }
+
+  provider.send = (message) => provider.channel.send(JSON.stringify(message));
+  provider.speak = (on) => {
+    provider.toneGain.gain.value = on ? 0.5 : 0;
+  };
+  provider.socket = () => provider.sockets.at(-1);
+  provider.geminiVoice = (milliseconds) => provider.socket().deliver({
+    serverContent: { modelTurn: { parts: [{ inlineData: { mimeType: `audio/pcm;rate=${TONE_RATE}`, data: tonePcmBase64(milliseconds) } }] } },
+  });
+  provider.receivedTypes = () => provider.received.map((message) => message.type);
+}
+
+export const FAKE_PROVIDERS_SCRIPT = `(${installFakeProviders.toString()})(${JSON.stringify(ACCEPTED_KEY)}, ${ISSUED_SECRETS.map((secret) => JSON.stringify(secret)).join(', ')});`;

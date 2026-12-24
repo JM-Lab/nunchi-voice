@@ -1,0 +1,267 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { ADAPTERS, PLATFORMS, findAdapter } from '../src/adapters/index.js';
+import { createMockTransportFor } from '../src/adapters/mock/index.js';
+import { MODEL_PRICES } from '../src/data/engines.js';
+import { PLATFORM_DETAILS } from '../src/data/platforms.js';
+import { SUPPORTED_LANGUAGES, createTranslator } from '../src/i18n/index.js';
+import { mockContentFor } from '../src/i18n/mock-content.js';
+import { COMMON_SETTING_KEYS } from '../src/lib/common-settings.js';
+import { defaultSettings, sanitizeSettings } from '../src/lib/fields.js';
+import { createMetrics } from '../src/lib/metrics.js';
+import { createSession } from '../src/lib/session.js';
+import { createLiveTransport, liveAudioDelivery } from '../src/transports/index.js';
+import { createManualClock } from './helpers/manual-clock.js';
+
+const CREDENTIAL_KINDS = ['token', 'exchangeSdp', 'apiKey'];
+const FIELD_TYPES = ['select', 'combo', 'textarea', 'number', 'range', 'boolean', 'text'];
+const SESSION_STATES = ['connecting', 'connected', 'ready', 'reconnecting', 'closing', 'failed', 'closed'];
+const EVENT_TYPES = [
+  'state', 'vad.start', 'vad.stop', 'user.partial', 'user.final', 'bot.partial', 'bot.final', 'audio.out.start', 'audio.out.end',
+  'usage', 'interrupted', 'error', 'disconnected', 'work.start', 'work.end', 'standby.start', 'standby.end', 'notice',
+];
+const TEST_KEY = 'contract-test-key-0123456789';
+const WHOLE_DIALOGUE_MS = 60_000;
+
+function eachAdapter(check) {
+  for (const adapter of ADAPTERS) check(adapter, defaultSettings(adapter.fields));
+}
+
+function playDemo(adapter, language) {
+  const clock = createManualClock();
+  const content = mockContentFor(language);
+  const settings = defaultSettings(adapter.fields);
+  const session = createSession({
+    adapter, settings, clock, prices: MODEL_PRICES[settings.model] ?? null, transport: createMockTransportFor(adapter, content, clock),
+  });
+  const metrics = createMetrics();
+  const played = { clock, content, session, metrics, events: [], raws: [], costs: [] };
+  session.on('event', (event) => {
+    played.events.push(event);
+    metrics.record(event);
+  });
+  session.on('raw', (entry) => played.raws.push(entry));
+  session.on('cost', (cost) => played.costs.push(cost));
+  session.start();
+  played.states = () => played.events.filter((event) => event.type === 'state').map((event) => event.state);
+  played.textsOf = (type) => played.events.filter((event) => event.type === type).map((event) => event.text);
+  return played;
+}
+
+test('every engine has an id of its own, a platform that exists and a name in every language', () => {
+  assert.equal(new Set(ADAPTERS.map((adapter) => adapter.id)).size, ADAPTERS.length);
+  const platformIds = PLATFORM_DETAILS.map((platform) => platform.id);
+  eachAdapter((adapter) => {
+    assert.match(adapter.id, /^[a-z][a-z0-9-]*$/, adapter.id);
+    assert.ok(platformIds.includes(adapter.platformId), `${adapter.id} platform`);
+    assert.equal(findAdapter(adapter.id), adapter);
+    for (const language of SUPPORTED_LANGUAGES) assert.ok(createTranslator(language).has(adapter.labelKey), `${adapter.labelKey} in ${language}`);
+  });
+});
+
+test('every platform lists the models of its engines, and no model belongs to two engines', () => {
+  const listed = PLATFORMS.flatMap((platform) => platform.models);
+  assert.equal(new Set(listed.map((model) => model.id)).size, listed.length, 'a model id picks one engine');
+  for (const platform of PLATFORMS) assert.ok(platform.models.length > 0, `${platform.id} has an engine`);
+  eachAdapter((adapter) => {
+    const platform = PLATFORMS.find((candidate) => candidate.id === adapter.platformId);
+    const modelField = adapter.fields.find((field) => field.key === 'model');
+    assert.deepEqual(platform.models.filter((model) => model.adapterId === adapter.id).map((model) => model.id), modelField.options);
+  });
+});
+
+test('every engine declares how it connects and what it can do', () => {
+  eachAdapter((adapter) => {
+    assert.ok(adapter.credentialKinds.length > 0, adapter.id);
+    assert.deepEqual(adapter.credentialKinds.filter((kind) => !CREDENTIAL_KINDS.includes(kind)), [], adapter.id);
+    assert.equal(typeof adapter.capabilities.textInput, 'boolean', adapter.id);
+    assert.equal(typeof adapter.capabilities.liveSettings, 'boolean', adapter.id);
+    assert.ok(['stream', 'pcm'].includes(liveAudioDelivery(adapter)), adapter.id);
+    const transport = createLiveTransport(adapter, { getCredential: async () => ({ apiKey: TEST_KEY }) });
+    for (const method of ['open', 'send', 'close', 'setMicrophoneMuted']) assert.equal(typeof transport[method], 'function', `${adapter.id}.${method}`);
+  });
+});
+
+test('every field is one the settings panel can draw, with a label, an explanation and a group name in every language', () => {
+  eachAdapter((adapter, defaults) => {
+    const keys = adapter.fields.map((field) => field.key);
+    assert.equal(new Set(keys).size, keys.length, `${adapter.id} field keys`);
+    for (const field of adapter.fields) {
+      const name = `${adapter.id}.${field.key}`;
+      assert.ok(FIELD_TYPES.includes(field.type), `${name} type`);
+      assert.equal(typeof field.liveUpdate, 'boolean', `${name} liveUpdate`);
+      if (field.type === 'select') assert.ok(field.options.includes(field.default), `${name} default is an option`);
+      if (field.type === 'select' || field.type === 'combo') assert.ok(field.options.length > 0, `${name} options`);
+      if (field.showWhen) assert.ok(keys.includes(field.showWhen.key), `${name} depends on a field that exists`);
+      if (field.liveUpdate) assert.equal(adapter.capabilities.liveSettings, true, `${name} can only change live on an engine that takes updates`);
+      for (const language of SUPPORTED_LANGUAGES) {
+        const translate = createTranslator(language);
+        assert.ok(translate.has(`field.${field.key}`), `field.${field.key} in ${language}`);
+        assert.ok(translate.has(`group.${field.group}`), `group.${field.group} in ${language}`);
+        const helpKey = field.helpKey ?? `help.${field.key}`;
+        assert.ok(field.hidden || translate.has(helpKey), `${helpKey} in ${language}`);
+      }
+    }
+    assert.deepEqual(sanitizeSettings(adapter.fields, defaults), defaults, `${adapter.id} defaults pass their own rules`);
+  });
+});
+
+test('the model field is first in line for prices: a listed model has a price or no estimate at all', () => {
+  eachAdapter((adapter, defaults) => {
+    const modelField = adapter.fields.find((field) => field.key === 'model');
+    assert.equal(modelField.default, modelField.options[0], `${adapter.id} starts on its first model`);
+    assert.equal(modelField.liveUpdate, false, `${adapter.id} model`);
+    assert.equal(defaults.model, modelField.default);
+    assert.equal(adapter.estimateCost(adapter.accumulateUsage({}, {}), null), null, `${adapter.id} without a price`);
+    for (const model of modelField.options) {
+      const estimate = adapter.estimateCost(adapter.accumulateUsage({}, {}), MODEL_PRICES[model] ?? null);
+      assert.ok(estimate === null || Number.isFinite(estimate), `${adapter.id} ${model}`);
+    }
+  });
+});
+
+test('settings shared by every engine mean the same thing wherever they appear', () => {
+  for (const key of COMMON_SETTING_KEYS) {
+    const fields = ADAPTERS.map((adapter) => adapter.fields.find((field) => field.key === key)).filter(Boolean);
+    assert.ok(fields.length > 0, `${key} is used by an engine`);
+    assert.equal(new Set(fields.map((field) => field.type)).size, 1, `${key} has one type`);
+    assert.equal(new Set(fields.map((field) => field.group)).size, 1, `${key} sits in one group`);
+  }
+});
+
+test('the opening request is plain data that never carries a key', () => {
+  eachAdapter((adapter, defaults) => {
+    const request = adapter.openRequest({ ...defaults, instructions: 'Be brief.' });
+    const text = JSON.stringify(request);
+    assert.deepEqual(JSON.parse(text), request, `${adapter.id} request survives json`);
+    assert.ok(text.includes('Be brief.'), `${adapter.id} sends the system prompt`);
+    assert.ok(text.includes(defaults.model), `${adapter.id} names the model`);
+    assert.equal(/key|secret|token|authorization/i.test(Object.keys(request).join(' ')), false, `${adapter.id} request has no credential part`);
+  });
+});
+
+test('messages built by an engine are lists of plain objects', () => {
+  eachAdapter((adapter, defaults) => {
+    const lists = [
+      adapter.updateMessages(defaults),
+      adapter.capabilities.textInput ? adapter.textMessages('hello') : [],
+      adapter.interruptMessages({ itemId: 'item_1', playedMs: 120 }),
+      adapter.farewellMessages?.() ?? [],
+      adapter.replyMessages?.({}, adapter.createState()) ?? [],
+    ];
+    for (const list of lists) {
+      assert.ok(Array.isArray(list), adapter.id);
+      for (const message of list) assert.deepEqual(JSON.parse(JSON.stringify(message)), message, adapter.id);
+    }
+    if (adapter.capabilities.textInput) assert.ok(JSON.stringify(adapter.textMessages('hello')).includes('hello'), `${adapter.id} sends the typed text`);
+    if (!adapter.capabilities.liveSettings) assert.deepEqual(adapter.updateMessages(defaults), [], `${adapter.id} has nothing to send for a running session`);
+  });
+});
+
+test('each session gets a state of its own, and a message the engine does not know changes nothing', () => {
+  eachAdapter((adapter) => {
+    const state = adapter.createState();
+    assert.notEqual(adapter.createState(), state, adapter.id);
+    assert.deepEqual(adapter.createState(), state, adapter.id);
+    const before = JSON.stringify(state);
+    for (const unknown of [{}, { type: 'something.nobody.sends' }, { unknownPart: { nested: true } }]) {
+      assert.deepEqual(adapter.normalize(unknown, state, 100), [], adapter.id);
+      assert.equal(adapter.audioChunk?.(unknown) ?? null, null, adapter.id);
+    }
+    assert.deepEqual(adapter.tick?.(state, 60_000) ?? [], [], `${adapter.id} has nothing to finish in an empty session`);
+    assert.equal(JSON.stringify(state), before, adapter.id);
+  });
+});
+
+function stopsWithoutStart(events) {
+  const started = new Set(events.filter((event) => event.type === 'vad.start').map((event) => event.turnId));
+  return events.filter((event) => event.type === 'vad.stop' && !started.has(event.turnId)).map((event) => event.turnId);
+}
+
+test('the demo of every engine plays the whole script in every language through the same session code', () => {
+  for (const language of SUPPORTED_LANGUAGES) {
+    eachAdapter((adapter) => {
+      const name = `${adapter.id} ${language}`;
+      const played = playDemo(adapter, language);
+      played.clock.advance(WHOLE_DIALOGUE_MS);
+      assert.deepEqual(played.events.map((event) => event.type).filter((type) => !EVENT_TYPES.includes(type)), [], `${name} event types`);
+      assert.deepEqual(played.states().filter((state) => !SESSION_STATES.includes(state)), [], `${name} states`);
+      assert.deepEqual(played.states().slice(0, 3), ['connecting', 'connected', 'ready'], name);
+      assert.ok(played.events.every((event) => Number.isFinite(event.at) && event.at >= 0), `${name} every event has a time`);
+      assert.deepEqual(stopsWithoutStart(played.events), [], `${name} speech stops only where it started`);
+      assert.deepEqual(played.textsOf('user.final'), played.content.dialogue.map((turn) => turn.user), `${name} caller lines`);
+      const answers = played.textsOf('bot.final');
+      assert.equal(answers.length, played.content.dialogue.length, `${name} one answer per turn`);
+      const whole = played.content.dialogue.filter((turn) => !turn.bargeIn).map((turn) => turn.bot);
+      for (const line of whole) assert.ok(answers.includes(line), `${name} answer "${line}"`);
+      assert.equal(played.events.filter((event) => event.type === 'error').length, 0, `${name} no errors`);
+      const summary = played.metrics.summary();
+      assert.ok(summary.connectMs > 0, `${name} connect time`);
+      assert.equal(summary.interruptions, 1, `${name} one interruption`);
+      assert.equal(summary.botTurns, played.content.dialogue.length, `${name} bot turns`);
+      assert.ok(Object.values(summary.latencyByTurn).every((latency) => latency > 0), `${name} reply delays`);
+      assert.ok(played.events.some((event) => event.type === 'usage'), `${name} usage`);
+      assert.equal(JSON.stringify(played.raws).includes(TEST_KEY), false);
+    });
+  }
+});
+
+test('typed text in the demo gets an answer on every engine that takes text', () => {
+  eachAdapter((adapter) => {
+    const played = playDemo(adapter, 'en');
+    played.clock.advance(WHOLE_DIALOGUE_MS);
+    const sent = played.session.sendText('hello');
+    assert.equal(sent, adapter.capabilities.textInput, adapter.id);
+    if (!sent) return;
+    played.clock.advance(20_000);
+    assert.equal(played.textsOf('bot.final').at(-1), played.content.typedReply, adapter.id);
+    assert.ok(played.events.some((event) => event.type === 'user.final' && event.typed && event.text === 'hello'), adapter.id);
+  });
+});
+
+test('stopping the demo ends every engine in the closed state and leaves nothing scheduled', () => {
+  eachAdapter((adapter) => {
+    for (const stopAtMs of [100, 3000, WHOLE_DIALOGUE_MS]) {
+      const name = `${adapter.id} at ${stopAtMs}`;
+      const played = playDemo(adapter, 'en');
+      played.clock.advance(stopAtMs);
+      played.session.close();
+      played.clock.advance(5000);
+      assert.equal(played.states().at(-1), 'closed', name);
+      assert.equal(played.states().filter((state) => state === 'closed').length, 1, name);
+      assert.equal(played.clock.pendingCount(), 0, name);
+      const countAtEnd = played.events.length;
+      played.clock.advance(WHOLE_DIALOGUE_MS);
+      assert.equal(played.events.length, countAtEnd, `${name} is quiet afterwards`);
+      const open = new Set();
+      for (const event of played.events) {
+        if (event.type === 'audio.out.start') open.add(event.turnId);
+        if (event.type === 'audio.out.end') open.delete(event.turnId);
+      }
+      if (adapter.farewellMessages && stopAtMs > 1000) assert.deepEqual([...open], [], `${name} closes the answer it was giving`);
+    }
+  });
+});
+
+test('leaving at once ends every engine without waiting', () => {
+  eachAdapter((adapter) => {
+    const played = playDemo(adapter, 'en');
+    played.clock.advance(3000);
+    played.session.close({ immediate: true });
+    assert.equal(played.states().at(-1), 'closed', adapter.id);
+    assert.equal(played.clock.pendingCount(), 0, adapter.id);
+  });
+});
+
+test('the demo of every engine ignores a message it has no answer for', () => {
+  for (const adapter of ADAPTERS) {
+    const script = adapter.createMockScript(mockContentFor('en'));
+    assert.deepEqual(script.reply({ type: 'contract.unknown' }), [], adapter.id);
+    assert.deepEqual(script.reply({}), [], adapter.id);
+  }
+});
+
+test('an engine id nobody knows falls back to the first engine, so a stale saved choice still opens', () => {
+  assert.equal(findAdapter('engine-from-an-older-version'), ADAPTERS[0]);
+  assert.equal(findAdapter(undefined), ADAPTERS[0]);
+});

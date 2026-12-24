@@ -1,0 +1,61 @@
+import { sleep } from './chrome.js';
+
+const METER_SAMPLES = 20;
+const METER_SAMPLE_MS = 150;
+
+export const AUDIBLE_DECIBELS = -60;
+export const SESSION_IDLE = "inApp('[part=\"session-toggle\"]').dataset.active === 'false'";
+export const NOTES = "allInApp('.system-note').map((note) => note.textContent)";
+export const SAVED_RECORDS = "JSON.parse(localStorage.getItem('nunchi-voice.history') ?? '[]')";
+export const EVERYTHING_KEPT = "JSON.stringify({ ...localStorage }) + inApp('[part=\"event-log\"]').textContent + inApp('[part=\"conversation\"]').textContent";
+
+export const stateIs = (state) => `inApp('[part="session-state"]').dataset.state === '${state}'`;
+export const click = (part) => `inApp('[part="${part}"]').click()`;
+export const count = (selector) => `allInApp(${JSON.stringify(selector)}).length`;
+export const lastText = (selector) => `allInApp(${JSON.stringify(selector)}).at(-1)?.textContent ?? ''`;
+export const metricText = (row) => `allInApp('[part="metrics"] dd')[${row}].textContent`;
+
+const meterLevel = (part) => `Number(inApp('[part="${part}"] .level-meter').getAttribute('aria-valuenow'))`;
+
+export function chooseModel(platformId, modelId) {
+  return `(() => {
+    const platform = inApp('select[id$="-platform"]');
+    platform.value = ${JSON.stringify(platformId)};
+    platform.dispatchEvent(new Event('change'));
+    const model = inApp('select[id$="-model"]');
+    model.value = ${JSON.stringify(modelId)};
+    model.dispatchEvent(new Event('change'));
+  })()`;
+}
+
+export function setField(suffix, value, eventName) {
+  return `(() => {
+    const field = inApp('[id$="-${suffix}"]');
+    field.value = ${JSON.stringify(value)};
+    field.dispatchEvent(new Event('${eventName}'));
+  })()`;
+}
+
+export function sendTyped(text) {
+  return `(() => {
+    const composer = inApp('.composer');
+    composer.querySelector('input').value = ${JSON.stringify(text)};
+    composer.requestSubmit();
+  })()`;
+}
+
+export async function startWithKey(page, key) {
+  await page.evaluate(click('session-toggle'));
+  await page.waitFor("inApp('[part=\"key-dialog\"]').open");
+  await page.evaluate(`inApp('input[id$="-key-input"]').value = ${JSON.stringify(key)}`);
+  await page.pressEnter();
+}
+
+export async function loudest(page, part) {
+  let level = -Infinity;
+  for (let i = 0; i < METER_SAMPLES; i++) {
+    level = Math.max(level, await page.evaluate(meterLevel(part)));
+    await sleep(METER_SAMPLE_MS);
+  }
+  return level;
+}
