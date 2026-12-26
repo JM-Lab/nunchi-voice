@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { findAdapter } from '../src/adapters/index.js';
 import { defaultSettings } from '../src/lib/fields.js';
 import { createCredentials } from '../src/playground/credentials.js';
-import { callHost, readFeatures, readOptions } from '../src/playground/options.js';
+import { callHost, inspectorOptions, inspectorWords, readFeatures, readOptions } from '../src/playground/options.js';
 
 const TYPED_KEY = 'typed-key-for-tests-9876';
 const realtime = findAdapter('openai-realtime');
@@ -86,7 +86,7 @@ test('options get defaults, a storage that throws is tolerated, and features are
   assert.equal(config.storagePrefix, 'nunchi-voice');
   assert.equal(config.language, null);
   assert.deepEqual(config.presets, []);
-  assert.deepEqual(config.features, { keyInput: true, demo: true, history: true, about: true, defaultPresets: true, tools: true });
+  assert.deepEqual(config.features, { keyInput: true, demo: true, history: true, about: true, defaultPresets: true, tools: true, sampleTools: true, mcpServers: true, mcpRegistry: true });
   assert.equal(config.onSessionEnd, null);
   const custom = readOptions({ assetBaseUrl: '/static/', storagePrefix: 'mine', features: { demo: false, history: 'no', unknown: true } }, 'unused');
   assert.equal(custom.assetBaseUrl, '/static/');
@@ -106,4 +106,26 @@ test('a host callback that throws is reported and does not stop the page', (cont
   callHost('not a function', 'fourth');
   assert.deepEqual(received, ['first']);
   assert.deepEqual(reported, ['host bug']);
+});
+
+test('the server window shows what the host allows: its own registry, its sign-in client, or its servers only', () => {
+  const optionsFor = (options) => inspectorOptions(readOptions(options, 'https://cdn.example.test/'));
+  assert.deepEqual(optionsFor({}), {});
+  assert.deepEqual(optionsFor({ mcpRegistryUrl: 'https://registry.example.test/v0.1/servers', mcpOAuth: { clientName: 'Voice Lab' } }), {
+    registry: 'https://registry.example.test/v0.1/servers', oauth: { clientName: 'Voice Lab' },
+  });
+  assert.deepEqual(optionsFor({ features: { mcpRegistry: false }, mcpRegistryUrl: 'https://registry.example.test/' }), { registry: false });
+  assert.deepEqual(optionsFor({ features: { mcpServers: false } }), { layout: ['servers'], registry: false });
+});
+
+test('the host words of the server window follow the language of the window', () => {
+  const strings = {
+    en: { 'app.title': 'Voice Lab', 'mcpWindow.tokenNote': 'Kept until you close both tabs.', 'mcpWindow.add': 'Add yours' },
+    ko: { 'mcpWindow.ours': 'Korean list', 'mcpWindow.tokenNote': 7 },
+    ja: { 'mcpWindow.add': 'Japanese add' },
+  };
+  assert.deepEqual(inspectorWords(strings, ['en', 'en']), { tokenNote: 'Kept until you close both tabs.', add: 'Add yours' });
+  assert.deepEqual(inspectorWords(strings, ['ko', 'ko']), { ours: 'Korean list' }, 'no English word on a Korean window');
+  assert.deepEqual(inspectorWords(strings, ['en', 'ja']), { tokenNote: 'Kept until you close both tabs.', add: 'Japanese add' });
+  assert.deepEqual(inspectorWords({}, ['en', 'en']), {});
 });

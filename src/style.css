@@ -58,12 +58,12 @@
   box-sizing: border-box;
 }
 
-h1 {
+h1:where(:not(.mcpi *, .mcpi-dbg *)) {
   font-size: 17px;
   margin: 0;
 }
 
-h2 {
+h2:where(:not(.mcpi *, .mcpi-dbg *)) {
   font-size: 13px;
   text-transform: uppercase;
   letter-spacing: 0.04em;
@@ -71,12 +71,12 @@ h2 {
   margin: 0 0 8px;
 }
 
-h3 {
+h3:where(:not(.mcpi *, .mcpi-dbg *)) {
   font-size: 13px;
   margin: 0 0 8px;
 }
 
-a {
+a:where(:not(.mcpi *, .mcpi-dbg *)) {
   color: var(--accent);
 }
 
@@ -106,7 +106,7 @@ textarea {
   resize: vertical;
 }
 
-button {
+button:where(:not(.mcpi *, .mcpi-dbg *)) {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -121,11 +121,11 @@ button {
   flex: none;
 }
 
-button:hover:not(:disabled) {
+button:where(:not(.mcpi *, .mcpi-dbg *)):hover:not(:disabled) {
   border-color: var(--muted);
 }
 
-button:disabled {
+button:where(:not(.mcpi *, .mcpi-dbg *)):disabled {
   opacity: 0.5;
   cursor: not-allowed;
 }

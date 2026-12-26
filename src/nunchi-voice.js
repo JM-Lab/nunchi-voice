@@ -18,7 +18,7 @@ import { createCredentials } from './playground/credentials.js';
 import { createFrame } from './playground/frame.js';
 import { createHistoryDrawer } from './playground/history-drawer.js';
 import { createKeyFlow } from './playground/key-flow.js';
-import { callHost, readOptions } from './playground/options.js';
+import { callHost, inspectorOptions, inspectorWords, readOptions } from './playground/options.js';
 import { createPresetShelf } from './playground/preset-shelf.js';
 import { CONNECTION_MODES, DEMO_ICON, createSessionBar } from './playground/session-bar.js';
 import { createSessionRunner } from './playground/session-runner.js';
@@ -99,16 +99,23 @@ function mountOnce(root, config, onLanguageChange, carried) {
   const tools = features.tools ? createToolShelf({
     translate,
     toolSetup: config.toolSetup,
+    pageTools: config.tools,
+    mcpServers: config.mcpServers,
+    acceptsServers: features.mcpServers,
+    hasSampleTools: features.sampleTools,
     clientInfo: CLIENT_INFO,
     screen: {
       element: mcpDialog.screen,
       options: {
+        ...inspectorOptions(config),
         lang: screenLanguage,
+        ui: { ours: translate('mcp.given'), ...inspectorWords(config.strings, [screenLanguage, language]) },
         storagePrefix: `${config.storagePrefix}.mcp`,
         stylesheetUrl: new URL('mcp-inspector.css', config.assetBaseUrl).href,
       },
     },
     isTalking: () => onLiveApi() && runner.canMuteMicrophone() && !runner.micMuted(),
+    hasLiveModel: onLiveApi,
     onSay: (text) => runner.sendText(text),
     onChange: noteToolsChanged,
     onCall: (call) => {
@@ -241,6 +248,7 @@ function mountOnce(root, config, onLanguageChange, carried) {
       offeredCount: offeredTools().length,
       chooser,
       isDemo: !onLiveApi(),
+      acceptsServers: tools.acceptsServers,
       isSourceOpen: (sourceId) => view.openSources.has(sourceId),
       onSourceFold: (sourceId, open) => (open ? view.openSources.add(sourceId) : view.openSources.delete(sourceId)),
       onSourceChange: tools.changeSource,

@@ -2,10 +2,13 @@ import { cutText, toModelResult } from './results.js';
 import { isPlainObject, jsonCopy } from './values.js';
 
 const MAX_KEPT_CALLS = 200;
-const DECISIONS = ['once', 'session', 'later', 'deny'];
+const LATER_DECISIONS = ['later', 'laterOnScreen'];
+const DECISIONS = ['once', 'session', ...LATER_DECISIONS, 'deny'];
 const MESSAGES = {
   declined: 'The user declined this tool call.',
   later: 'This tool has not run yet, because the user has to allow it first. Ask the user in one short sentence whether to do exactly this, then wait for the answer. If the user agrees, call this tool again with the same arguments. If the user does not agree, do not call it.',
+  laterOnScreen: 'This tool has not run, and nothing has changed yet. Only a button on the screen can allow it, a spoken yes is not enough. Tell the user in one short sentence to press the button on the screen, then wait. Do not say that it is done. When the user has pressed it, you get a message that says so: then call this tool again with the same arguments.',
+  unanswered: 'The MCP server gave no answer to this call. It may have stopped, and the tool may or may not have run.',
   noAnswer: 'Nobody answered this tool call in time.',
   cancelled: 'This tool call was cancelled.',
   notConnected: 'The server of this tool is not connected.',
@@ -140,11 +143,17 @@ export function createCalls({ clock, findEntry, describeEntry, allowances, appro
     return end(call, { state: 'failed', output: MESSAGES.noAnswer, reason: 'noAnswer' });
   }
 
-  function endFailed(call, error) {
+  function endFailed(call, entry, error) {
     if (error instanceof CallStopped) return endStopped(call, error.reason);
     if (['NO_SERVER', 'NOT_CONNECTED'].includes(error?.code)) return end(call, { state: 'failed', output: MESSAGES.notConnected, reason: 'notConnected' });
     const words = String(error?.message || error || 'The tool call failed.');
-    return end(call, { state: 'failed', output: cutText(words, limits().resultLimit), reason: 'failed' });
+    const isUnanswered = entry.upstream.kind === 'mcp' && !Number.isInteger(error?.code);
+    return end(call, {
+      state: 'failed',
+      output: cutText(isUnanswered ? `${MESSAGES.unanswered} (${words})` : words, limits().resultLimit),
+      reason: 'failed',
+      ...(isUnanswered ? { mayHaveRun: true } : {}),
+    });
   }
 
   async function carryOut(call, entry) {
@@ -153,11 +162,11 @@ export function createCalls({ clock, findEntry, describeEntry, allowances, appro
     try {
       const needsApproval = entry.mode === 'ask' && !allowances.allows(entry);
       const decision = needsApproval ? await decisionOn(call, entry) : 'once';
-      if (decision === 'later') return end(call, { state: 'asked', output: MESSAGES.later, isError: false });
+      if (LATER_DECISIONS.includes(decision)) return end(call, { state: 'asked', output: MESSAGES[decision], isError: false });
       if (decision === 'deny') return end(call, { state: 'declined', output: MESSAGES.declined, reason: 'declined' });
       return entry.isManual ? await answerByHand(call, entry) : await runTool(call, entry);
     } catch (error) {
-      return endFailed(call, error);
+      return endFailed(call, entry, error);
     }
   }
 

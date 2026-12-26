@@ -89,8 +89,9 @@ export function createToolCard({ translate, name, args, onDecide = () => {}, onO
   const openButton = iconButton('panels', translate('tool.openServer'), { className: 'ghost icon-button tool-open', onClick: () => onOpenServer() });
   const decisionRow = element('div', { className: 'tool-decision', hidden: true }, decisionButtons({ translate, onDecide }));
   const note = element('p', { className: 'tool-note', hidden: true });
+  const shownName = element('span', { className: 'tool-name', title: name }, name);
   const root = element('article', { className: 'tool-card', part: 'tool-card' }, [
-    element('div', { className: 'tool-head' }, [icon('wrench'), element('span', { className: 'tool-name' }, name), sourceText, stateText, openButton]),
+    element('div', { className: 'tool-head' }, [icon('wrench'), shownName, sourceText, stateText, openButton]),
     note,
     decisionRow,
     element('div', { className: 'tool-values' }, [argsBlock.root, resultBlock.root]),
@@ -120,7 +121,8 @@ export function createToolCard({ translate, name, args, onDecide = () => {}, onO
     else showNote(isUndecided ? approvalNote(approvalBy, translate) : '');
   }
 
-  function update({ state, waitingFor = null, isQuestionOpen = approval.isQuestionOpen, approvalBy = approval.approvalBy, allowedWords = approval.allowedWords, sourceLabel = '', durationMs = null, output, trace, reason = null, isServerTool = false }) {
+  function update({ state, toolName = null, waitingFor = null, isQuestionOpen = approval.isQuestionOpen, approvalBy = approval.approvalBy, allowedWords = approval.allowedWords, sourceLabel = '', durationMs = null, output, trace, reason = null, isServerTool = false }) {
+    if (toolName && !name.endsWith(toolName)) shownName.textContent = toolName;
     if (sourceLabel) sourceText.textContent = sourceLabel;
     if (isServerTool) openButton.hidden = false;
     if (output !== undefined) resultBlock.show(output);

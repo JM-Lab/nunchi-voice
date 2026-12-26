@@ -1,5 +1,5 @@
 import type { Credential, CredentialRequest } from './engine.js';
-import type { ProxySetup, ProxySetupInput } from './mcp-proxy.js';
+import type { GivenServer, PageTool, ProxySetup, ProxySetupInput } from './mcp-proxy.js';
 
 export type { Credential, CredentialRequest };
 
@@ -69,7 +69,11 @@ export interface PlaygroundOptions {
   fields?: Record<string, Record<string, FieldOverride>>;
   initial?: SettingsInput | null;
   presets?: Preset[];
-  features?: { keyInput?: boolean; demo?: boolean; history?: boolean; about?: boolean; defaultPresets?: boolean; tools?: boolean };
+  features?: { keyInput?: boolean; demo?: boolean; history?: boolean; about?: boolean; defaultPresets?: boolean; tools?: boolean; sampleTools?: boolean; mcpServers?: boolean; mcpRegistry?: boolean };
+  tools?: Array<PageTool & Required<Pick<PageTool, 'run'>>>;
+  mcpServers?: GivenServer[];
+  mcpRegistryUrl?: string | null;
+  mcpOAuth?: { clientName?: string; clientMetadataUrl?: string } | null;
   toolSetup?: ProxySetupInput | null;
   onToolSetupChange?: (toolSetup: ProxySetup) => void;
   onSettingsChange?: (snapshot: SettingsSnapshot) => void;

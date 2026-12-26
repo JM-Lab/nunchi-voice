@@ -33,8 +33,8 @@ export function createSpokenApproval({ clock, timeoutMs = DEFAULT_TIMEOUT_MS, on
     question.timerId = clock.setTimeout(() => close(question), timeoutMs);
   }
 
-  function ask(call) {
-    const question = { request: requestOf(call), callId: call.callId, modelSpoke: false, replies: new Map(), wasVoiceHeard: false, isWordless: false, decision: null, onAnswered: null, timerId: null, wordsTimerId: null };
+  function ask(call, { isButtonOnly = false } = {}) {
+    const question = { request: requestOf(call), callId: call.callId, isButtonOnly, modelSpoke: false, replies: new Map(), wasVoiceHeard: false, isWordless: false, decision: null, onAnswered: null, timerId: null, wordsTimerId: null };
     closeLater(question);
     questions.set(question.request, question);
   }
@@ -54,6 +54,7 @@ export function createSpokenApproval({ clock, timeoutMs = DEFAULT_TIMEOUT_MS, on
     const isNewTurn = !heardTurnIds.has(event.turnId);
     heardTurnIds.add(event.turnId);
     for (const question of [...questions.values()]) {
+      if (question.isButtonOnly) continue;
       if (question.replies.has(event.turnId) || (isNewTurn && question.modelSpoke)) noteReply(question, event);
     }
   }

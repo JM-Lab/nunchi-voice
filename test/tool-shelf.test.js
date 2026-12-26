@@ -111,9 +111,9 @@ test('a tool can be turned off or made to ask, and the short name of its server 
 const CANCEL = { name: 'cancel', inputSchema: { type: 'object', properties: {} }, annotations: {} };
 const DELETE = { name: 'delete', inputSchema: { type: 'object', properties: {} }, annotations: { destructiveHint: true } };
 
-async function newTalk({ isTalking = () => true } = {}) {
+async function newTalk({ isTalking = () => true, hasLiveModel } = {}) {
   const said = [];
-  const talk = newShelf({ servers: [{ key: 'local', name: 'Local', url: LOCAL_URL, tools: [CANCEL, DELETE] }], toolSetup: savedSetup, isTalking, onSay: (text) => said.push(text) });
+  const talk = newShelf({ servers: [{ key: 'local', name: 'Local', url: LOCAL_URL, tools: [CANCEL, DELETE] }], toolSetup: savedSetup, isTalking, hasLiveModel, onSay: (text) => said.push(text) });
   await talk.shelf.servers.connectSaved();
   const answers = new Map();
   const call = async (callId, name) => {
@@ -165,13 +165,32 @@ test('the button of an open question answers for the person, in words the model 
   assert.deepEqual(refused.said, ['No, do not do that.']);
 });
 
-test('a destructive tool, and any tool while nobody talks, waits for the button only', async () => {
-  const { call, hear, shown, answers, shelf } = await newTalk();
+test('a destructive tool is told apart as not done yet, and a spoken yes does not run it', async () => {
+  const { call, hear, shown, answers, said, shelf, inspector } = await newTalk();
   await call('c1', 'delete');
-  assert.deepEqual([shown('c1').waitingFor, shown('c1').approvalBy], ['approval', 'button']);
+  assert.match(answers.get('c1').output, /has not run.*press the button/);
+  assert.deepEqual([shown('c1').state, shown('c1').isQuestionOpen, shown('c1').approvalBy], ['asked', true, 'button']);
   hear(MODEL_ASKS, { type: 'user.final', turnId: 'u2', text: 'Yes.' });
-  assert.equal(answers.has('c1'), false);
-  shelf.endSession();
+  await call('c2', 'delete');
+  assert.deepEqual([shown('c2').waitingFor, shown('c2').approvalBy, shown('c1').isQuestionOpen, inspector.requests.length], ['approval', 'button', false, 0]);
+  shelf.decide('c2', 'deny');
+  await call('c3', 'delete');
+  shelf.decide('c3', 'once');
+  assert.deepEqual(said, ['I pressed the allow button on the screen. Go ahead now.']);
+  await call('c4', 'delete');
+  assert.deepEqual([answers.get('c4').state, shown('c4').allowedWords, inspector.requests.length], ['done', null, 1]);
+});
+
+test('a destructive tool does not hold up a person who types to a live model either', async () => {
+  const typing = await newTalk({ isTalking: () => false, hasLiveModel: () => true });
+  await typing.call('c1', 'delete');
+  assert.deepEqual([typing.answers.get('c1').state, typing.shown('c1').isQuestionOpen], ['asked', true]);
+  await typing.call('c2', 'cancel');
+  assert.equal(typing.shown('c2').waitingFor, 'approval');
+  typing.shelf.endSession();
+});
+
+test('while nobody talks, a tool that asks waits for the button', async () => {
   const typing = await newTalk({ isTalking: () => false });
   await typing.call('c1', 'cancel');
   assert.deepEqual([typing.shown('c1').waitingFor, typing.shown('c1').approvalBy], ['approval', null]);

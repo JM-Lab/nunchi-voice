@@ -17,9 +17,11 @@ function sourceState({ phase, toolCount, offeredCount, enabled }, translate) {
 
 export function toolsSection({ translate, idFor, tools, sessionActive, isGroupOpen, onGroupToggle }) {
   if (!tools) return [];
-  const { sources, entries, offeredCount, chooser, isDemo, isSourceOpen, onSourceFold, onSourceChange, onToolMode, onServersOpen } = tools;
+  const { sources, entries, offeredCount, chooser, isDemo, acceptsServers, isSourceOpen, onSourceFold, onSourceChange, onToolMode, onServersOpen } = tools;
   const servers = sources.filter((source) => source.kind === 'mcp');
   const local = sources.filter((source) => source.kind !== 'mcp');
+  const hasServerScreen = acceptsServers || servers.length > 0;
+  if (!hasServerScreen && !local.length) return [];
   const tipFor = (name, label, text) => createInfoTip({ id: idFor(`${name}-help`), label: translate('control.explain', { name: label }), text });
 
   function choice(inputId, chosen, options, onChoose) {
@@ -103,7 +105,7 @@ export function toolsSection({ translate, idFor, tools, sessionActive, isGroupOp
   const groupTip = tipFor('tools', title, translate('help.tools'));
   const section = element('details', { className: 'group', open: isGroupOpen(GROUP, true), dataset: { group: GROUP } }, [
     element('summary', {}, [element('h3', {}, title), groupTip.button]),
-    element('button', { id: idFor('mcp-open'), type: 'button', className: 'mcp-open', onClick: () => onServersOpen() }, labelWithIcon('plug', translate('mcp.title'))),
+    hasServerScreen ? element('button', { id: idFor('mcp-open'), type: 'button', className: 'mcp-open', onClick: () => onServersOpen() }, labelWithIcon('plug', translate('mcp.title'))) : null,
     ...servers.flatMap(serverRow),
     ...local.flatMap(localRow),
     isDemo && servers.length ? element('p', { className: 'hint' }, translate('tools.demoNote')) : null,

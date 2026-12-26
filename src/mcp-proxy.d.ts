@@ -1,7 +1,7 @@
 export type ToolMode = 'auto' | 'ask' | 'off';
 export type SourceApproval = 'hint' | 'ask' | 'auto';
 export type SourcePhase = 'idle' | 'connecting' | 'needsSignIn' | 'ready' | 'failed';
-export type ApprovalDecision = 'once' | 'session' | 'later' | 'deny';
+export type ApprovalDecision = 'once' | 'session' | 'later' | 'laterOnScreen' | 'deny';
 export type CallState = 'waiting' | 'running' | 'done' | 'failed' | 'declined' | 'cancelled' | 'asked';
 
 export interface ToolAnnotations {
@@ -91,19 +91,29 @@ export interface CallOutcome {
 }
 
 export interface ProxySetup {
-  servers: Array<{ url: string; alias: string; enabled: boolean; approval: SourceApproval; tools: Record<string, ToolMode> }>;
+  servers: Array<{ url: string; alias: string; isGiven?: true; enabled: boolean; approval: SourceApproval; tools: Record<string, ToolMode> }>;
   local: Record<string, { enabled: boolean; approval: SourceApproval; tools: Record<string, ToolMode> }>;
   callTimeoutMs: number | null;
 }
 
 export type ProxySetupInput = {
-  servers?: Array<{ url: string; alias?: string; enabled?: boolean; approval?: SourceApproval; tools?: Record<string, ToolMode> }>;
+  servers?: Array<{ url: string; alias?: string; isGiven?: boolean; enabled?: boolean; approval?: SourceApproval; tools?: Record<string, ToolMode> }>;
   local?: Record<string, { enabled?: boolean; approval?: SourceApproval; tools?: Record<string, ToolMode> }>;
   callTimeoutMs?: number | null;
 };
 
+export interface GivenServer {
+  url: string;
+  name?: string;
+  desc?: string;
+  headers?: Record<string, string>;
+  timeouts?: { connect?: number; request?: number; total?: number };
+}
+
 export interface McpProxyOptions {
   setup?: ProxySetupInput;
+  servers?: GivenServer[];
+  acceptsServers?: boolean;
   tools?: PageTool[];
   approve?(call: ToolCall, entry: ToolEntry): ApprovalDecision | Promise<ApprovalDecision>;
   answer?(call: ToolCall, entry: ToolEntry): unknown;

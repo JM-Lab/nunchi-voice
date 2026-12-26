@@ -471,6 +471,7 @@ async function runServerScenario(baseUrl) {
     expect(await page.evaluate("performance.getEntriesByType('resource').every((entry) => !entry.name.includes('inspector'))"), 'the MCP screen was loaded before anybody asked for it');
     await page.evaluate(openWindow);
     await page.waitFor("Boolean(inApp('.mcp-screen input[name=url]'))");
+    expect(await page.evaluate("allInApp('.mcp-screen button').every((button) => getComputedStyle(button).whiteSpace === 'normal')"), 'our button style reached into the server window');
     await page.evaluate(`(() => { const field = inApp('.mcp-screen input[name=url]'); field.focus(); field.value = ${JSON.stringify(address)}; })()`);
     await page.pressEnter();
     await page.waitFor("inApp('.mcp-offered').textContent.startsWith('2 ')");
@@ -547,12 +548,74 @@ async function runServerScenario(baseUrl) {
   return failures;
 }
 
+async function runHostTools(baseUrl) {
+  const failures = [];
+  const expect = (condition, message) => {
+    if (!condition) failures.push(`tools of a host page: ${message}`);
+  };
+  const token = 'host-page-token-0123456789';
+  const orders = createLocalMcpServer({ token });
+  const address = `http://localhost:${await listenOnAnyPort(orders.server)}/mcp`;
+  const page = await openPage({ ...DESKTOP, fakeMicrophone: true, initScript: FAKE_PROVIDERS_SCRIPT });
+  const callFromModel = (id, name, args) => page.evaluate(`fakeProvider.socket().deliver(${JSON.stringify({ toolCall: { functionCalls: [{ id, name, args }] } })})`);
+  const cardState = (index) => `allInApp('.tool-card')[${index}]?.dataset.state`;
+  try {
+    await page.goto(new URL('../', baseUrl).href, { waitForApp: false });
+    await page.evaluate(`(async () => {
+      document.body.innerHTML = '<div data-playground-host style="height: 100vh"></div>';
+      const { mountPlayground } = await import(${JSON.stringify(new URL('nunchi-voice.js', baseUrl).href)});
+      window.setups = [];
+      window.playground = mountPlayground(document.querySelector('[data-playground-host]'), {
+        storagePrefix: 'host-tools',
+        credentials: { google: async () => ({ token: 'auth_tokens/host-issued-token' }) },
+        features: { mcpServers: false, sampleTools: false },
+        mcpServers: [{ name: 'Shop orders', url: ${JSON.stringify(address)}, headers: { Authorization: 'Bearer ${token}' } }],
+        tools: [{ name: 'page_title', description: 'Reads the title of this page.', annotations: { readOnlyHint: true }, run: () => ({ title: 'Host page' }) }],
+        onToolSetupChange: (setup) => window.setups.push(setup),
+      });
+      return true;
+    })()`);
+    await page.installAppHelpers();
+    await page.waitFor("allInApp('.source-name').length === 2");
+    expect(await page.evaluate("allInApp('.source-name').map((name) => name.textContent).join()") === 'Shop orders,Tools of this page', 'the server and the functions of the page are not listed');
+    await checkLayout(page, expect, 'tools of the host');
+    await page.evaluate(click('session-toggle'));
+    await page.waitFor(stateIs('ready'));
+    const offered = await page.evaluate("fakeProvider.socket().sent[0].setup.tools.flatMap((group) => group.functionDeclarations ?? []).map((tool) => tool.name)");
+    expect(offered.length === 3 && offered.includes('page_title'), `not every tool was offered: ${offered.join()}`);
+    await callFromModel('call_page', 'page_title', {});
+    await page.waitFor(`${cardState(0)} === 'done'`);
+    await callFromModel('call_server', offered.find((name) => name.endsWith('order_status')), { order_id: '42' });
+    await page.waitFor(`${cardState(1)} === 'done'`);
+    await page.evaluate("allInApp('.tool-trace').at(-1).open = true");
+    await page.waitFor("allInApp('.tool-trace-body').at(-1).textContent.includes('tools/call')");
+    expect(!(await page.evaluate("appRoot().textContent")).includes(token), 'a header value of the host is on the screen');
+    await page.evaluate("allInApp('.tool-open').at(-1).click()");
+    await page.waitFor("allInApp('.mcp-screen input').some((field) => field.value === '42')");
+    expect(await page.evaluate("!inApp('.mcp-screen input[name=url]')"), 'a person can still add a server');
+    await checkLayout(page, expect, 'server window with the servers of the host only');
+    await page.evaluate("inApp('.mcp-head button').click()");
+    await page.evaluate(click('session-toggle'));
+    await page.waitFor(SESSION_ENDED);
+    const kept = await page.evaluate('JSON.stringify([window.setups, window.playground.getToolSetup(), Object.entries(localStorage), Object.entries(sessionStorage)])');
+    expect(!kept.includes(token), 'a header value of the host was stored or handed back');
+    await page.evaluate('window.playground.destroy()');
+    expect(page.problems.length === 0, `console problems: ${page.problems.join(' | ')}`);
+  } catch (error) {
+    failures.push(`tools of a host page: ${error.message}`);
+  } finally {
+    await page.close();
+    orders.server.close();
+  }
+  return failures;
+}
+
 const server = createStaticServer({ subPath: SUB_PATH });
 const baseUrl = `http://127.0.0.1:${await listenOnAnyPort(server)}${SUB_PATH}/`;
 const CHECKS = {
   screens: { size: SCENARIOS.length, run: () => SCENARIOS.map((scenario) => runScenario(scenario, baseUrl)) },
   tools: { size: TOOL_SCENARIOS.length, run: () => TOOL_SCENARIOS.map((scenario) => runToolScenario(scenario, baseUrl)) },
-  servers: { size: 1, run: () => [runServerScenario(baseUrl)] },
+  servers: { size: 2, run: () => [runServerScenario(baseUrl), runHostTools(baseUrl)] },
   hosts: { size: 4, run: () => [runTurnedPhone(baseUrl), runEmbedded(baseUrl), runParts(baseUrl), runReadmePage()] },
   live: { size: LIVE_SCENARIO_COUNT + 1, run: () => [runLiveScenarios(baseUrl), rehearseLiveCheck(baseUrl)] },
 };

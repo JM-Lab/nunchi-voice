@@ -36,6 +36,20 @@ test('every sent name fits the rule and no two are the same', () => {
   assert.equal(DEFAULT_NAME_RULE.maxLength, 64);
 });
 
+test('a sent name has no run of underscores for a model to miscount, whatever letters the tool uses', () => {
+  const orders = '\uC8FC\uBB38_\uC870\uD68C';
+  const [lookup, cancel, menu, page] = assignSentNames([
+    serverTool('one', 'shop', orders),
+    serverTool('one', 'shop', '\uC8FC\uBB38_\uCDE8\uC18C'),
+    serverTool('one', 'shop', 'caf\u00e9 (menu)'),
+    serverTool('page', '', orders),
+  ]);
+  for (const name of [lookup, cancel]) assert.match(name, /^shop__tool_[0-9a-z]+$/);
+  assert.notEqual(lookup, cancel);
+  assert.equal(menu, 'shop__caf_menu');
+  assert.match(page, /^tool_[0-9a-z]+$/);
+});
+
 test('a tool list from outside is read again: bad items, repeats and tools hidden from the model are left out', () => {
   const tools = readTools([
     { name: 'good', title: 'Good', description: 'Does good.', inputSchema: { type: 'object', properties: { city: { type: 'string' } } }, annotations: { readOnlyHint: true, destructiveHint: 'yes' }, secret: 1 },

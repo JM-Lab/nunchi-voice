@@ -9,7 +9,7 @@ import { REPOSITORY_URL } from '../src/lib/meta.js';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const PUBLISHED_FILES = `${REPOSITORY_URL.replace('//github.com', '//raw.githubusercontent.com')}/HEAD/`;
-const DYNAMIC_KEY_PREFIXES = ['field.', 'help.', 'group.', 'option.', 'state.', 'tab.', 'connection.', 'tool.state.', 'tool.decide.', 'tools.phase.', 'tools.approval.', 'tools.mode.'];
+const DYNAMIC_KEY_PREFIXES = ['field.', 'help.', 'group.', 'option.', 'state.', 'tab.', 'connection.', 'tool.state.', 'tool.say.', 'tool.pressed.', 'tool.decide.', 'tools.phase.', 'tools.approval.', 'tools.mode.'];
 const DYNAMIC_KEY_PATTERNS = [/^preset\.[a-z]+\.(?:name|instructions)$/];
 const read = (relativePath) => readFileSync(join(ROOT, relativePath), 'utf8');
 
