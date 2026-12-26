@@ -12,6 +12,7 @@ Two layers, both in the browser and both without a server. The **engine** side (
 - **Settings** (`src/lib/common-settings.js`, `src/lib/presets.js`) keep the shared values once and each engine's own apart, and build what an engine actually gets from both. Presets use the same two parts, so one preset fits every engine.
 - **Transports** move raw events. The demo one plays a script. The live ones talk to the API directly from the browser: WebRTC for OpenAI (`src/transports/openai-webrtc.js`), WebSocket for Gemini (`src/transports/gemini-websocket.js`, your microphone sent as 16 kHz PCM).
 - **Audio** (`src/audio/`) plays model audio and feeds the waveforms, level meters and voice mode.
+- **MCP proxy** (`src/mcp-proxy/`) offers the tools of MCP servers and of the page as function tools, and carries out the calls. It imports nothing outside its folder and knows no engine; the playground does not use it yet.
 
 Pure ES modules, no runtime dependencies, esbuild as the only dev dependency. The build is a single `dist/` folder with relative paths, so it can be hosted under any path.
 

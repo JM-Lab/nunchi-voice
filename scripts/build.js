@@ -6,7 +6,7 @@ import { dirname, join, resolve } from 'node:path';
 const ROOT_DIRECTORY = join(dirname(fileURLToPath(import.meta.url)), '..');
 const SOURCE_DIRECTORY = join(ROOT_DIRECTORY, 'src');
 const OUTDIR_FLAG = '--outdir';
-const ENTRY_NAMES = ['nunchi-voice', 'engine', 'audio', 'components'];
+const ENTRY_NAMES = ['nunchi-voice', 'engine', 'audio', 'components', 'mcp-proxy'];
 const STATIC_FILES = ['index.html', 'auto.js', 'saved-presets.js', 'page.css', 'style.css', 'favicon.svg', 'pcm-capture-worklet.js', 'mock-voice', ...[...ENTRY_NAMES, 'auto'].map((name) => `${name}.d.ts`)];
 
 const outdirIndex = process.argv.indexOf(OUTDIR_FLAG);

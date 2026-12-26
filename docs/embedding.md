@@ -59,7 +59,7 @@ A bundler moves `nunchi-voice.js` away from its files, so copy `node_modules/nun
 
 ## Use the parts on their own
 
-Besides `nunchi-voice/auto` (the tag above), the package has four entry points. The whole playground is one of them; the engine, the audio helpers and each screen part can be used without it.
+Besides `nunchi-voice/auto` (the tag above), the package has five entry points. The whole playground is one of them; the engine, the audio helpers, each screen part and the MCP proxy can be used without it.
 
 | Import | What it gives you |
 | --- | --- |
@@ -67,6 +67,7 @@ Besides `nunchi-voice/auto` (the tag above), the package has four entry points. 
 | `nunchi-voice/engine` | `ADAPTERS`, `findAdapter`, `PLATFORMS`, `createSession`, `createLiveTransport`, `liveAudioDelivery`, `createDemoTransport`, `loadDemoVoice`, `defaultSettings`, `sanitizeSettings`, `createMetrics`, `createSessionRecorder`, `MODEL_PRICES`, `PRICE_TABLE_DATE`: one client for every engine, no screen |
 | `nunchi-voice/audio` | `createSessionAudio`, `openMicrophone`, `microphoneConstraints`, `MICROPHONE_FIELDS`, `createPcmPlayer`, `startPcmCapture`, `createStreamMonitor`, `createLevelAnalyser`: playback, microphone and level meters |
 | `nunchi-voice/components` | `mountConversation`, `mountEventLog`, `mountMetrics`, `mountWaveform`: each screen part in its own Shadow DOM, with the same colors, text and themes as the playground |
+| `nunchi-voice/mcp-proxy` | `createMcpProxy`: offers the tools of MCP servers and of your page to any model with function tools |
 
 ```js
 import { createDemoTransport, createSession, defaultSettings, findAdapter } from 'nunchi-voice/engine';

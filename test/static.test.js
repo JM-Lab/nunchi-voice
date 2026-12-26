@@ -106,6 +106,16 @@ test('the logic and the data depend on nothing above them', () => {
   }
 });
 
+test('the mcp proxy stands on its own: it imports nothing outside its folder, and only its entry imports it', () => {
+  const importsOf = (file) => [...read(file).matchAll(/(?:from |import\()'([^']+)'/g)].map((match) => match[1]);
+  const proxyFolder = join('src', 'mcp-proxy');
+  for (const file of scriptFiles(proxyFolder)) {
+    for (const target of importsOf(file)) assert.match(target, /^\.\/[a-z-]+\.js$/, `${file} imports ${target}`);
+  }
+  const importers = scriptFiles('src').filter((file) => !file.startsWith(join(proxyFolder, '/')) && importsOf(file).some((target) => target.includes('mcp-proxy/')));
+  assert.deepEqual(importers, [join('src', 'mcp-proxy.js')]);
+});
+
 test('the public documents never point at the internal ones', () => {
   const documents = ['README.md', 'CHANGELOG.md', 'CONTRIBUTING.md', 'SECURITY.md', ...readdirSync(join(ROOT, 'docs')).filter((name) => name.endsWith('.md')).map((name) => join('docs', name))];
   for (const file of documents) assert.doesNotMatch(read(file), /internal\/|CLAUDE\.md|(?:qa-scenarios|tools-design|design)\.md/, file);
