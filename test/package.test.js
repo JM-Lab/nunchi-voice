@@ -16,13 +16,13 @@ test('the package publishes only the build and its documents, and is not private
   assert.equal(Object.keys(manifest.dependencies ?? {}).length, 0, 'no runtime dependencies');
 });
 
-const ENTRIES = { '.': 'nunchi-voice', './engine': 'engine', './audio': 'audio', './components': 'components' };
+const ENTRIES = { '.': 'nunchi-voice', './engine': 'engine', './audio': 'audio', './components': 'components', './mcp-proxy': 'mcp-proxy' };
 
 test('each entry point is exported with its own type declarations', () => {
   for (const [subpath, name] of Object.entries(ENTRIES)) {
     assert.deepEqual(manifest.exports[subpath], { types: `./dist/${name}.d.ts`, default: `./dist/${name}.js` }, subpath);
   }
-  assert.match(read('scripts/build.js'), /ENTRY_NAMES = \['nunchi-voice', 'engine', 'audio', 'components'\]/);
+  assert.match(read('scripts/build.js'), /ENTRY_NAMES = \['nunchi-voice', 'engine', 'audio', 'components', 'mcp-proxy'\]/);
 });
 
 test('every name an entry point exports is declared in its types, and nothing more', () => {
