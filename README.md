@@ -142,7 +142,7 @@ It draws inside its own box and leaves the rest of your page alone. To keep the 
 
 | Engine | Models | Price |
 | --- | --- | --- |
-| **Google Gemini Live** (default) | `gemini-3.8-live`, `gemini-3.8-live-extended-thinking` | **Free tier** with a Google AI Studio key |
+| **Google Gemini Live** (default) | `gemini-4-live`, `gemini-live-1`, `gemini-3.8-live`, `gemini-3.8-live-extended-thinking` | **Free tier** with a Google AI Studio key (`gemini-live-1`: 20 sessions a day) |
 | **OpenAI Realtime** | `gpt-realtime-2.1`, `gpt-realtime-2.1-mini` | Paid |
 | **OpenAI GPT-Live** | `gpt-live-1.2`, `gpt-live-1.1`, `gpt-live-1` | Paid |
 

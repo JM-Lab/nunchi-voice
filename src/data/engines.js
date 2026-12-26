@@ -23,8 +23,8 @@ export const OPENAI_LIVE_DATA = {
 };
 
 export const GEMINI_LIVE_DATA = {
-  models: ['gemini-3.8-live', 'gemini-3.8-live-extended-thinking'],
-  thinkingModels: ['gemini-3.8-live-extended-thinking'],
+  models: ['gemini-4-live', 'gemini-live-1', 'gemini-3.8-live', 'gemini-3.8-live-extended-thinking'],
+  thinkingModels: ['gemini-4-live', 'gemini-live-1', 'gemini-3.8-live-extended-thinking'],
   voices: [
     'Kore', 'Puck', 'Charon', 'Zephyr', 'Fenrir', 'Leda', 'Orus', 'Aoede', 'Callirrhoe', 'Autonoe',
     'Enceladus', 'Iapetus', 'Umbriel', 'Algieba', 'Despina', 'Erinome', 'Algenib', 'Rasalgethi', 'Laomedeia', 'Achernar',
@@ -40,5 +40,7 @@ export const MODEL_PRICES = {
   'gpt-live-1.2': { activePerMinute: 0.05, standbyPerMinute: 0.02, minimumBilledSeconds: 15 },
   'gpt-live-1.1': { activePerMinute: 0.05, standbyPerMinute: 0.02, minimumBilledSeconds: 15 },
   'gpt-live-1': { activePerMinute: 0.05, standbyPerMinute: 0.02, minimumBilledSeconds: 15 },
+  'gemini-4-live': { audioInputPerMillion: 3, textInputPerMillion: 0.75, audioOutputPerMillion: 12, textOutputPerMillion: 4.5 },
+  'gemini-live-1': { audioInputPerMillion: 3, textInputPerMillion: 0.75, audioOutputPerMillion: 12, textOutputPerMillion: 4.5 },
   'gemini-3.8-live': { audioInputPerMillion: 3, textInputPerMillion: 0.75, audioOutputPerMillion: 12, textOutputPerMillion: 4.5 },
 };

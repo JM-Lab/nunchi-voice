@@ -92,11 +92,11 @@ test('a refusal from the provider, or a request outside the doorway, is a plain 
 
 test('the check talks to the first model of every engine unless told which engines or models', () => {
   const named = (options) => targetsFor({ only: [], allModels: false, ...options }).map((target) => `${target.adapter.id} ${target.modelId}`);
-  assert.deepEqual(named({}), ['openai-realtime gpt-realtime-2.1', 'openai-live gpt-live-1.2', 'gemini-live gemini-3.8-live']);
+  assert.deepEqual(named({}), ['openai-realtime gpt-realtime-2.1', 'openai-live gpt-live-1.2', 'gemini-live gemini-4-live']);
   assert.deepEqual(named({ only: ['openai-live'] }), ['openai-live gpt-live-1.2']);
-  assert.deepEqual(named({ only: ['gpt-realtime-2.1-mini', 'gemini-live'] }), ['openai-realtime gpt-realtime-2.1-mini', 'gemini-live gemini-3.8-live']);
+  assert.deepEqual(named({ only: ['gpt-realtime-2.1-mini', 'gemini-live'] }), ['openai-realtime gpt-realtime-2.1-mini', 'gemini-live gemini-4-live']);
   assert.deepEqual(named({ only: ['openai-live'], allModels: true }), ['openai-live gpt-live-1.2', 'openai-live gpt-live-1.1', 'openai-live gpt-live-1']);
-  assert.equal(named({ allModels: true }).length, 7);
+  assert.equal(named({ allModels: true }).length, 9);
 });
 
 test('keys come from the environment by platform, and flags from the command line', () => {

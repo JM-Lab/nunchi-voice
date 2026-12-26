@@ -16,7 +16,7 @@ test('a new setup stands on the first platform, its first model and every defaul
   const setup = newSetup();
   assert.equal(setup.platform().id, 'google');
   assert.equal(setup.adapter().id, 'gemini-live');
-  assert.equal(setup.settings().model, 'gemini-3.8-live');
+  assert.equal(setup.settings().model, 'gemini-4-live');
   assert.deepEqual(setup.microphone(), { echoCancellation: true, noiseSuppression: true, autoGainControl: true });
   assert.deepEqual(setup.unusedCommonKeys(), []);
   assert.deepEqual(setup.adapters.map((adapter) => adapter.id), ADAPTER_IDS);
@@ -72,7 +72,7 @@ test('the snapshot is a copy that names the engine, the shared values and every 
   const snapshot = setup.snapshot();
   assert.equal(snapshot.platformId, 'google');
   assert.equal(snapshot.adapterId, 'gemini-live');
-  assert.equal(snapshot.model, 'gemini-3.8-live');
+  assert.equal(snapshot.model, 'gemini-4-live');
   assert.deepEqual(snapshot.common, { instructions: 'Hello' });
   assert.equal(snapshot.settings.instructions, 'Hello');
   assert.deepEqual(Object.keys(snapshot.engines), ADAPTER_IDS);
