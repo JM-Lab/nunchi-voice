@@ -1,8 +1,9 @@
 import {
-  MOCK_TURN_GAP_MS, cutWordCount, groupPieces, latencyForTurn, speakingMs, spokenWords, wordPieces,
+  MOCK_TURN_GAP_MS, cutWordCount, groupPieces, latencyForTurn, speakingMs, spokenWords, startingAt, wordPieces,
 } from './timeline.js';
 
 const FIRST_TURN_AT_MS = 1400;
+const TOOL_CALL_AFTER_MS = 480;
 
 function userTurnEntries(text, startMs, itemId) {
   const pieces = groupPieces(wordPieces(text), 2);
@@ -51,18 +52,33 @@ function responseEntries({ text, voice, startMs, latencyMs, responseId, itemId, 
   return { entries, endMs };
 }
 
-export function createRealtimeMockScript({ dialogue, typedReply, voice = null }) {
+function callEntries({ toolScene, startMs, responseId, inputTokens }) {
+  const callAtMs = startMs + TOOL_CALL_AFTER_MS;
+  const item = { id: 'item_call_1', type: 'function_call', status: 'completed', call_id: 'call_mock_1', name: toolScene.tool, arguments: JSON.stringify(toolScene.args) };
+  const usage = { input_token_details: { audio_tokens: inputTokens, text_tokens: 160 }, output_token_details: { audio_tokens: 0, text_tokens: 18 } };
+  const entries = [
+    { delayMs: startMs + 40, message: { type: 'response.created', response: { id: responseId, status: 'in_progress' } } },
+    { delayMs: callAtMs, message: { type: 'response.function_call_arguments.done', response_id: responseId, item_id: item.id, output_index: 0, call_id: item.call_id, name: item.name, arguments: item.arguments } },
+    { delayMs: callAtMs + 5, message: { type: 'response.output_item.done', response_id: responseId, output_index: 0, item } },
+    { delayMs: callAtMs + 20, message: { type: 'response.done', response: { id: responseId, status: 'completed', output: [item], usage } } },
+  ];
+  return { entries, callAtMs };
+}
+
+export function createRealtimeMockScript({ dialogue, typedReply, toolScene, voice = null }) {
   let responseCount = 0;
   let typedItemCount = 0;
+  let toolAnswer = null;
+  let resumeAtMs = null;
 
   function nextResponseIds() {
     responseCount += 1;
     return { responseId: `resp_mock_${responseCount}`, itemId: `item_bot_${responseCount}` };
   }
 
-  function dialogueEntries() {
+  function dialogueEntries(startMs = FIRST_TURN_AT_MS) {
     const entries = [];
-    let cursorMs = FIRST_TURN_AT_MS;
+    let cursorMs = startMs;
     dialogue.forEach((turn, index) => {
       const user = userTurnEntries(turn.user, cursorMs, `item_user_${index + 1}`);
       const cutAfterWords = turn.bargeIn ? cutWordCount(turn.bot) : null;
@@ -81,12 +97,29 @@ export function createRealtimeMockScript({ dialogue, typedReply, voice = null })
     return entries;
   }
 
+  function toolSceneEntries() {
+    const user = userTurnEntries(toolScene.user, FIRST_TURN_AT_MS, 'item_user_tool');
+    const call = callEntries({ toolScene, startMs: user.stopMs, responseId: nextResponseIds().responseId, inputTokens: user.inputTokens });
+    resumeAtMs = call.callAtMs;
+    return [...user.entries, ...call.entries];
+  }
+
+  function toolReplyEntries() {
+    const startMs = resumeAtMs;
+    const text = toolAnswer.isError ? toolScene.failedBot : toolScene.bot;
+    const bot = responseEntries({ text, voice, startMs, latencyMs: latencyForTurn(0), inputTokens: 0, ...nextResponseIds() });
+    toolAnswer = null;
+    resumeAtMs = null;
+    return startingAt([...bot.entries, ...dialogueEntries(bot.endMs + MOCK_TURN_GAP_MS)], startMs);
+  }
+
   function opening(request) {
     const session = request.body.session;
+    const hasToolScene = session.tools?.some((tool) => tool.name === toolScene.tool);
     return [
       { delayMs: 380, message: { type: 'session.created', session } },
       { delayMs: 420, message: { type: 'session.updated', session } },
-      ...dialogueEntries(),
+      ...(hasToolScene ? toolSceneEntries() : dialogueEntries()),
     ];
   }
 
@@ -95,10 +128,15 @@ export function createRealtimeMockScript({ dialogue, typedReply, voice = null })
     if (message.type === 'conversation.item.truncate') {
       return [{ delayMs: 40, message: { type: 'conversation.item.truncated', item_id: message.item_id, content_index: 0, audio_end_ms: message.audio_end_ms } }];
     }
+    if (message.type === 'conversation.item.create' && message.item.type === 'function_call_output') {
+      toolAnswer = { isError: message.item.output.startsWith('{"error":') };
+      return [{ delayMs: 30, message: { type: 'conversation.item.added', item: { ...message.item, id: 'item_output_1' } } }];
+    }
     if (message.type === 'conversation.item.create') {
       typedItemCount += 1;
       return [{ delayMs: 30, message: { type: 'conversation.item.added', item: { ...message.item, id: `item_typed_${typedItemCount}` } } }];
     }
+    if (message.type === 'response.create' && toolAnswer) return toolReplyEntries();
     if (message.type === 'response.create') {
       return responseEntries({ text: typedReply, voice, startMs: 0, latencyMs: latencyForTurn(responseCount), inputTokens: 0, ...nextResponseIds() }).entries;
     }

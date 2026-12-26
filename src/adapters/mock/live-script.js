@@ -1,11 +1,14 @@
 import {
-  MOCK_TURN_GAP_MS, cutWordCount, groupPieces, latencyForTurn, speakingMs, spokenWords, wordPieces,
+  MOCK_TURN_GAP_MS, cutWordCount, groupPieces, latencyForTurn, speakingMs, spokenWords, startingAt, wordPieces,
 } from './timeline.js';
 
 const STARTED_AT_MS = 520;
 const FIRST_TURN_AT_MS = 1500;
 const CONTEXT_RATIO_PER_TURN = 0.04;
 const CLOSED_AFTER_MS = 120;
+const DELEGATED_AFTER_MS = 420;
+const TOOL_CALL_AFTER_MS = 520;
+const DELEGATION_ID = 'item_delegation_1';
 
 function inputEntries(text, startMs) {
   const pieces = groupPieces(wordPieces(text), 2);
@@ -47,12 +50,42 @@ function usageEntry(atMs, turnIndex) {
   };
 }
 
-export function createLiveMockScript({ dialogue, typedReply, voice = null }) {
-  let typedCount = 0;
+function backendEntry(delayMs, event) {
+  return { delayMs, message: { type: 'response.event', delegation_id: DELEGATION_ID, event } };
+}
 
-  function dialogueEntries() {
+function callEntries(toolScene, startMs) {
+  const delegatedAtMs = startMs + DELEGATED_AFTER_MS;
+  const callAtMs = delegatedAtMs + TOOL_CALL_AFTER_MS;
+  const response = { id: 'resp_mock_1', output: [] };
+  const item = { id: 'fc_mock_1', type: 'function_call', status: 'completed', call_id: 'call_mock_1', name: toolScene.tool, arguments: JSON.stringify(toolScene.args) };
+  const entries = [
+    { delayMs: delegatedAtMs, message: { type: 'session.delegation.created', delegation: { id: DELEGATION_ID, target: 'responses', response_id: response.id } } },
+    backendEntry(delegatedAtMs + 20, { type: 'response.created', response: { ...response, status: 'in_progress' } }),
+    backendEntry(callAtMs, { type: 'response.output_item.done', output_index: 0, item }),
+    backendEntry(callAtMs + 20, { type: 'response.completed', response: { ...response, status: 'completed' } }),
+  ];
+  return { entries, callAtMs };
+}
+
+function continuedEntries(text, startMs, answeredAtMs) {
+  const response = { id: 'resp_mock_2', output: [] };
+  const item = { id: 'msg_mock_1', type: 'message', role: 'assistant', content: [{ type: 'output_text', text }] };
+  return [
+    backendEntry(startMs + 20, { type: 'response.created', response: { ...response, status: 'in_progress' } }),
+    backendEntry(answeredAtMs - 60, { type: 'response.output_item.done', output_index: 0, item }),
+    backendEntry(answeredAtMs - 40, { type: 'response.completed', response: { ...response, status: 'completed' } }),
+  ];
+}
+
+export function createLiveMockScript({ dialogue, typedReply, toolScene, voice = null }) {
+  let typedCount = 0;
+  let toolAnswer = null;
+  let resumeAtMs = null;
+
+  function dialogueEntries(startMs = FIRST_TURN_AT_MS) {
     const entries = [];
-    let cursorMs = FIRST_TURN_AT_MS;
+    let cursorMs = startMs;
     dialogue.forEach((turn, index) => {
       const input = inputEntries(turn.user, cursorMs);
       const spokenCount = turn.bargeIn ? cutWordCount(turn.bot) : wordPieces(turn.bot).length;
@@ -65,8 +98,31 @@ export function createLiveMockScript({ dialogue, typedReply, voice = null }) {
     return entries;
   }
 
+  function toolSceneEntries() {
+    const input = inputEntries(toolScene.user, FIRST_TURN_AT_MS);
+    const call = callEntries(toolScene, input.stopMs);
+    resumeAtMs = call.callAtMs;
+    return [...input.entries, ...call.entries];
+  }
+
+  function toolReplyEntries() {
+    const startMs = resumeAtMs;
+    const text = toolAnswer.isError ? toolScene.failedBot : toolScene.bot;
+    const outputStartMs = startMs + latencyForTurn(0);
+    const output = outputEntries(text, voice, outputStartMs, Infinity);
+    const nextTurnMs = outputStartMs + output.durationMs + MOCK_TURN_GAP_MS;
+    toolAnswer = null;
+    resumeAtMs = null;
+    return startingAt([...continuedEntries(text, startMs, outputStartMs), ...output.entries, ...dialogueEntries(nextTurnMs)], startMs);
+  }
+
   function opening(request) {
-    return [{ delayMs: STARTED_AT_MS, message: { type: 'session.started', session: { id: 'live_mock_1', ...request.body.session } } }, ...dialogueEntries()];
+    const { session } = request.body;
+    const hasToolScene = session.delegation?.responses?.tools?.some((tool) => tool.name === toolScene.tool);
+    return [
+      { delayMs: STARTED_AT_MS, message: { type: 'session.started', session: { id: 'live_mock_1', ...session } } },
+      ...(hasToolScene ? toolSceneEntries() : dialogueEntries()),
+    ];
   }
 
   function typedReplyEntries() {
@@ -77,6 +133,8 @@ export function createLiveMockScript({ dialogue, typedReply, voice = null }) {
 
   function reply(message) {
     if (message.type === 'session.thinking.append') return typedReplyEntries();
+    if (message.type === 'response.item.create') toolAnswer = { isError: message.item.output.startsWith('{"error":') };
+    if (message.type === 'response.create' && toolAnswer) return toolReplyEntries();
     if (message.type === 'session.close') return [{ delayMs: CLOSED_AFTER_MS, message: { type: 'session.closed', reason: 'close_requested' } }];
     return [];
   }

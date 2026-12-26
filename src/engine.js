@@ -8,6 +8,7 @@ export { ADAPTERS, PLATFORMS, findAdapter } from './adapters/index.js';
 export { MODEL_PRICES, PRICE_TABLE_DATE } from './data/engines.js';
 export { defaultSettings, sanitizeSettings } from './lib/fields.js';
 export { createMetrics } from './lib/metrics.js';
+export { createSampleTools } from './lib/sample-tools.js';
 export { createSessionRecorder } from './lib/session-record.js';
 export { createSession } from './lib/session.js';
 export { liveAudioDelivery };

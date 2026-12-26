@@ -13,12 +13,12 @@ export function createCredentials({ sources, keyInput, keyStore }) {
     return { kind: 'missing', canEdit: keyInput };
   }
 
-  async function resolve({ platformId, adapter, settings, signal }) {
+  async function resolve({ platformId, adapter, settings, tools = [], signal }) {
     const injected = fromHost(platformId);
     if (injected === null) return { apiKey: typedKey(platformId) };
     if (typeof injected !== 'function') return injected;
     try {
-      return await injected({ platformId, adapterId: adapter.id, model: settings.model, sessionRequest: adapter.openRequest(settings), signal });
+      return await injected({ platformId, adapterId: adapter.id, model: settings.model, sessionRequest: adapter.openRequest(settings, { tools }), signal });
     } catch (error) {
       if (!signal.aborted) globalThis.reportError?.(error);
       throw new Error('error.hostCredentials');

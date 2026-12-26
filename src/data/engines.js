@@ -12,6 +12,8 @@ export const OPENAI_REALTIME_DATA = {
 
 export const OPENAI_LIVE_DATA = {
   models: ['gpt-live-1.2', 'gpt-live-1.1', 'gpt-live-1'],
+  delegationModel: 'gpt-6-luna',
+  delegateWords: { default: 'Delegate to the backend', 'gpt-live-1': 'Generate <|SpawnThinking|>' },
   voices: [
     'marin', 'cedar', 'noeul', 'sandeul', 'alloy', 'ash', 'ballad', 'coral', 'echo', 'sage', 'shimmer', 'verse',
     'gleam', 'meridian', 'delta', 'cinder', 'beacon', 'halo', 'vesper', 'pearl', 'quartz', 'ripple', 'aabha', 'willow', 'stone',

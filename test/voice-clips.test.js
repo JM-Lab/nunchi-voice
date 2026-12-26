@@ -26,6 +26,6 @@ test('clips load by relative path and map each line to its samples', async () =>
   });
   assert.ok(requested.every((url) => url.startsWith('https://cdn.example.test/tools/playground/mock-voice/en/')), 'clips load next to the bundle, not the host page');
   assert.equal(voice.get(content.dialogue[0].bot).length, 10);
-  assert.equal(voice.size, content.dialogue.length + 1);
+  assert.equal(voice.size, content.dialogue.length + 3);
   await assert.rejects(loadMockVoice('en', content, { baseUrl: 'https://cdn.example.test/', fetchImpl: async () => ({ ok: false, status: 404 }) }), /HTTP 404/);
 });

@@ -54,7 +54,11 @@ function generationConfig(settings) {
   return config;
 }
 
-export function buildGeminiSetup(settings) {
+function functionDeclarations(tools) {
+  return tools.map(({ name, description, inputSchema }) => ({ name, description, parametersJsonSchema: inputSchema }));
+}
+
+export function buildGeminiSetup(settings, tools = []) {
   const setup = { model: `models/${settings.model}`, generationConfig: generationConfig(settings) };
   const instructions = settings.instructions.trim();
   if (instructions) setup.systemInstruction = { parts: [{ text: instructions }] };
@@ -66,19 +70,47 @@ export function buildGeminiSetup(settings) {
   if (settings.outputTranscription) setup.outputAudioTranscription = {};
   if (settings.contextCompression) setup.contextWindowCompression = { slidingWindow: {} };
   setup.sessionResumption = {};
+  if (tools.length) setup.tools = [{ functionDeclarations: functionDeclarations(tools) }];
   return setup;
 }
 
-function openRequest(settings) {
-  return { setup: buildGeminiSetup(settings) };
+function openRequest(settings, { tools } = {}) {
+  return { setup: buildGeminiSetup(settings, tools) };
 }
 
 function textMessages(text) {
   return [{ realtimeInput: { text } }];
 }
 
+function answeredToolCallMessages(state) {
+  const answered = state.toolCallGroups.filter((group) => group.openCallIds.size === 0);
+  state.toolCallGroups = state.toolCallGroups.filter((group) => group.openCallIds.size > 0);
+  return answered.filter((group) => group.functionResponses.length).map(({ functionResponses }) => ({ toolResponse: { functionResponses } }));
+}
+
+function toolAnswerMessages({ callId, name, output, isError }, state) {
+  const response = isError ? { error: output } : { result: output ?? null };
+  const group = state.toolCallGroups.find(({ openCallIds }) => openCallIds.delete(callId));
+  group?.functionResponses.push({ id: callId, name, response });
+  return answeredToolCallMessages(state);
+}
+
+function replyMessages(message, state) {
+  return message.toolCallCancellation ? answeredToolCallMessages(state) : [];
+}
+
+function toolCallEvents({ functionCalls = [] }, state) {
+  state.toolCallGroups.push({ openCallIds: new Set(functionCalls.map(({ id }) => id)), functionResponses: [] });
+  return functionCalls.map(({ id, name, args }) => ({ type: 'tool.call', callId: id, name, args: args ?? {}, origin: 'model' }));
+}
+
+function toolCancelEvents({ ids = [] }, state) {
+  for (const { openCallIds } of state.toolCallGroups) ids.forEach((callId) => openCallIds.delete(callId));
+  return ids.length ? [{ type: 'tool.cancel', callIds: ids }] : [];
+}
+
 function createState() {
-  return { ...createTurns(), micStreamStartedAt: null, working: false };
+  return { ...createTurns(), micStreamStartedAt: null, working: false, toolCallGroups: [] };
 }
 
 function bargeIn(state, at) {
@@ -182,6 +214,8 @@ function normalize(message, state, at) {
   if (message.setupComplete) events.push(...closeInterruptedWork(state), { type: 'state', state: 'connected' }, { type: 'state', state: 'ready' });
   if (message.voiceActivity) events.push(...voiceActivityEvents(message.voiceActivity, state, at));
   if (message.serverContent) events.push(...serverContentEvents(message.serverContent, state, at));
+  if (message.toolCall) events.push(...toolCallEvents(message.toolCall, state));
+  if (message.toolCallCancellation) events.push(...toolCancelEvents(message.toolCallCancellation, state));
   if (message.usageMetadata) events.push(...usageEvents(message.usageMetadata));
   if (message.error) events.push({ type: 'error', message: message.error.message || 'error.unknown' });
   return events;
@@ -204,6 +238,9 @@ export const geminiLiveAdapter = {
   updateMessages: () => [],
   textMessages,
   interruptMessages: () => [],
+  toolSupport: () => ({ calls: true, chooser: 'voice' }),
+  toolAnswerMessages,
+  replyMessages,
   createState,
   normalize,
   noteMicrophoneStart,

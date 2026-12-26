@@ -19,7 +19,21 @@ test('a new session has nothing measured yet', () => {
     averageFirstTranscriptMs: null,
     sessionSeconds: 0,
     contextRatio: null,
+    toolCalls: 0,
+    averageToolMs: null,
   });
+});
+
+test('tool calls are counted when they are made, and their time is averaged over the answered ones', () => {
+  const summary = summaryOf([
+    { type: 'tool.call', callId: 'c1', at: 100 },
+    { type: 'tool.call', callId: 'c2', at: 120 },
+    { type: 'tool.call', callId: 'c3', at: 130 },
+    { type: 'tool.result', callId: 'c1', durationMs: 200, at: 300 },
+    { type: 'tool.result', callId: 'c2', durationMs: 400, at: 520 },
+  ]);
+  assert.equal(summary.toolCalls, 3);
+  assert.equal(summary.averageToolMs, 300);
 });
 
 test('connect time is the first ready state and later ready states do not move it', () => {

@@ -126,12 +126,12 @@ test('a pcm transport that is given no audio context makes one for the microphon
 test('the demo voice loads from next to the bundle and plays through a demo transport', async () => {
   const voice = await loadDemoVoice('ko', { assetBaseUrl: 'https://cdn.example.test/voice/' });
   const content = mockContentFor('ko');
-  assert.equal(voice.size, content.dialogue.length + 1);
+  assert.equal(voice.size, content.dialogue.length + 3);
   assert.ok(voice.get(content.dialogue[0].bot) instanceof Float32Array);
   assert.ok(browser.requests.at(-1).url.startsWith('https://cdn.example.test/voice/mock-voice/ko/'));
   const fallback = await loadDemoVoice('fr', { assetBaseUrl: 'https://cdn.example.test/voice/' });
   assert.ok(browser.requests.at(-1).url.includes('/mock-voice/en/'), 'a language with no recording plays the english one');
-  assert.equal(fallback.size, mockContentFor('en').dialogue.length + 1);
+  assert.equal(fallback.size, mockContentFor('en').dialogue.length + 3);
 
   const adapter = findAdapter('gemini-live');
   const session = createSession({ adapter, settings: defaultSettings(adapter.fields), transport: createDemoTransport(adapter.id, { language: 'ko', voice }) });
