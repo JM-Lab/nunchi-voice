@@ -9,6 +9,7 @@ import { mockContentFor } from '../src/i18n/mock-content.js';
 import { COMMON_SETTING_KEYS } from '../src/lib/common-settings.js';
 import { defaultSettings, sanitizeSettings } from '../src/lib/fields.js';
 import { createMetrics } from '../src/lib/metrics.js';
+import { createSampleTools } from '../src/lib/sample-tools.js';
 import { createSession } from '../src/lib/session.js';
 import { createLiveTransport, liveAudioDelivery } from '../src/transports/index.js';
 import { createManualClock } from './helpers/manual-clock.js';
@@ -19,20 +20,22 @@ const SESSION_STATES = ['connecting', 'connected', 'ready', 'reconnecting', 'clo
 const EVENT_TYPES = [
   'state', 'vad.start', 'vad.stop', 'user.partial', 'user.final', 'bot.partial', 'bot.final', 'audio.out.start', 'audio.out.end',
   'usage', 'interrupted', 'error', 'disconnected', 'work.start', 'work.end', 'standby.start', 'standby.end', 'notice',
+  'tool.call', 'tool.cancel', 'tool.result',
 ];
 const TEST_KEY = 'contract-test-key-0123456789';
 const WHOLE_DIALOGUE_MS = 60_000;
+const SAMPLE_TOOLS = createSampleTools();
 
 function eachAdapter(check) {
   for (const adapter of ADAPTERS) check(adapter, defaultSettings(adapter.fields));
 }
 
-function playDemo(adapter, language) {
+function playDemo(adapter, language, tools = []) {
   const clock = createManualClock();
   const content = mockContentFor(language);
   const settings = defaultSettings(adapter.fields);
   const session = createSession({
-    adapter, settings, clock, prices: MODEL_PRICES[settings.model] ?? null, transport: createMockTransportFor(adapter, content, clock),
+    adapter, settings, clock, tools, prices: MODEL_PRICES[settings.model] ?? null, transport: createMockTransportFor(adapter, content, clock),
   });
   const metrics = createMetrics();
   const played = { clock, content, session, metrics, events: [], raws: [], costs: [] };
@@ -148,6 +151,7 @@ test('messages built by an engine are lists of plain objects', () => {
       adapter.interruptMessages({ itemId: 'item_1', playedMs: 120 }),
       adapter.farewellMessages?.() ?? [],
       adapter.replyMessages?.({}, adapter.createState()) ?? [],
+      adapter.toolAnswerMessages({ callId: 'call_1', name: 'roll_dice', output: { total: 7 }, isError: false }, adapter.createState()),
     ];
     for (const list of lists) {
       assert.ok(Array.isArray(list), adapter.id);
@@ -240,6 +244,78 @@ test('stopping the demo ends every engine in the closed state and leaves nothing
       }
       if (adapter.farewellMessages && stopAtMs > 1000) assert.deepEqual([...open], [], `${name} closes the answer it was giving`);
     }
+  });
+});
+
+test('every engine declares the tools it is given, and says nothing about tools when it has none', () => {
+  eachAdapter((adapter, defaults) => {
+    const support = adapter.toolSupport(defaults);
+    assert.equal(support.calls, true, adapter.id);
+    assert.ok(['voice', 'delegate'].includes(support.chooser), adapter.id);
+    const request = adapter.openRequest(defaults, { tools: SAMPLE_TOOLS });
+    const text = JSON.stringify(request);
+    assert.deepEqual(JSON.parse(text), request, `${adapter.id} request survives json`);
+    for (const tool of SAMPLE_TOOLS) {
+      assert.ok(text.includes(JSON.stringify(tool.name)), `${adapter.id} ${tool.name}`);
+      assert.ok(text.includes(JSON.stringify(tool.inputSchema)), `${adapter.id} ${tool.name} schema`);
+    }
+    assert.deepEqual(adapter.openRequest(defaults, { tools: [] }), adapter.openRequest(defaults), adapter.id);
+    assert.equal(/"tools"|functionDeclarations/.test(JSON.stringify(adapter.openRequest(defaults))), false, adapter.id);
+  });
+});
+
+function answerFirstCall(played, answer) {
+  played.clock.advance(8000);
+  const [call] = played.events.filter((event) => event.type === 'tool.call');
+  return { call, answered: played.session.answerTool(call?.callId, answer) };
+}
+
+test('the demo of every engine calls the sample tool, waits for its answer and speaks it before the usual talk', () => {
+  for (const language of SUPPORTED_LANGUAGES) {
+    eachAdapter((adapter) => {
+      const name = `${adapter.id} ${language}`;
+      const played = playDemo(adapter, language, SAMPLE_TOOLS);
+      const { toolScene, dialogue } = played.content;
+      const { call, answered } = answerFirstCall(played, { output: { sky: 'clear', temperatureC: 21 } });
+      assert.deepEqual([call.name, call.args, answered], [toolScene.tool, toolScene.args, true], name);
+      assert.equal(played.textsOf('bot.final').includes(toolScene.bot), false, `${name} says nothing before the answer`);
+      played.clock.advance(WHOLE_DIALOGUE_MS + 20_000);
+      assert.deepEqual(played.events.map((event) => event.type).filter((type) => !EVENT_TYPES.includes(type)), [], `${name} event types`);
+      assert.deepEqual(played.textsOf('user.final'), [toolScene.user, ...dialogue.map((turn) => turn.user)], `${name} caller lines`);
+      assert.equal(played.textsOf('bot.final')[0], toolScene.bot, `${name} first answer`);
+      assert.equal(played.textsOf('bot.final').length, dialogue.length + 1, `${name} one answer per turn`);
+      assert.equal(played.events.filter((event) => event.type === 'error').length, 0, `${name} no errors`);
+      assert.equal(played.events.filter((event) => event.type === 'tool.call').length, 1, `${name} one call`);
+      assert.equal(played.metrics.summary().interruptions, 1, `${name} one interruption`);
+      const seconds = played.events.filter((event) => event.type === 'usage').map((event) => event.usage.seconds ?? 0);
+      assert.deepEqual(seconds, [...seconds].sort((first, second) => first - second), `${name} usage only grows`);
+    });
+  }
+});
+
+test('a tool that failed is told to the model on every engine, and an unknown or late answer goes nowhere', () => {
+  eachAdapter((adapter) => {
+    const played = playDemo(adapter, 'en', SAMPLE_TOOLS);
+    const { call, answered } = answerFirstCall(played, { output: 'The user declined this tool call.', isError: true });
+    assert.equal(answered, true, adapter.id);
+    assert.ok(JSON.stringify(played.raws.filter((entry) => entry.direction === 'client')).includes('The user declined this tool call.'), adapter.id);
+    assert.equal(played.session.answerTool(call.callId, { output: 'again' }), false, `${adapter.id} one answer per call`);
+    assert.equal(played.session.answerTool('call-nobody-made', { output: 'x' }), false, adapter.id);
+    played.clock.advance(20_000);
+    assert.equal(played.textsOf('bot.final')[0], played.content.toolScene.failedBot, adapter.id);
+  });
+});
+
+test('a session that ends while a tool runs takes no answer for it', () => {
+  eachAdapter((adapter) => {
+    const played = playDemo(adapter, 'en', SAMPLE_TOOLS);
+    played.clock.advance(8000);
+    const [call] = played.events.filter((event) => event.type === 'tool.call');
+    played.session.close({ immediate: true });
+    const rawCount = played.raws.length;
+    assert.equal(played.session.answerTool(call.callId, { output: 'late' }), false, adapter.id);
+    assert.equal(played.raws.length, rawCount, adapter.id);
+    assert.equal(played.clock.pendingCount(), 0, adapter.id);
   });
 });
 

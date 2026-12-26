@@ -7,9 +7,11 @@ export function createMetrics() {
   const latencyByTurn = {};
   const latenciesMs = [];
   const firstTranscriptMs = [];
+  const toolDurationsMs = [];
   let connectMs = null;
   let botTurns = 0;
   let interruptions = 0;
+  let toolCalls = 0;
   let lastEventAt = 0;
   let speechStartedAt = null;
   let speechEndedAt = null;
@@ -27,6 +29,8 @@ export function createMetrics() {
       averageFirstTranscriptMs: average(firstTranscriptMs),
       sessionSeconds: lastEventAt / 1000,
       contextRatio,
+      toolCalls,
+      averageToolMs: average(toolDurationsMs),
     };
   }
 
@@ -54,6 +58,8 @@ export function createMetrics() {
     if (event.type === 'user.final' && event.typed) speechEndedAt = event.at;
     if (event.type === 'audio.out.start') recordBotAudioStart(event);
     if (event.type === 'interrupted') interruptions += 1;
+    if (event.type === 'tool.call') toolCalls += 1;
+    if (event.type === 'tool.result') toolDurationsMs.push(event.durationMs);
     if (event.type === 'usage' && typeof event.usage.contextRatio === 'number') contextRatio = event.usage.contextRatio;
     return summary();
   }

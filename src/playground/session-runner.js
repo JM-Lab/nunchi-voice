@@ -27,11 +27,11 @@ export function createSessionRunner({ sessionAudio, credentials, pricesFor, work
     return createMockTransportFor(adapter, demoContent(), clock);
   }
 
-  function liveTransport({ platformId, adapter, settings, micSettings }) {
+  function liveTransport({ platformId, adapter, settings, tools, micSettings }) {
     sessionAudio.beginLive();
     if (liveAudioDelivery(adapter) === 'pcm') sessionAudio.beginPcmPlayback();
     return createLiveTransport(adapter, {
-      getCredential: () => credentials.resolve({ platformId, adapter, settings, signal: run.credentialAbort.signal }),
+      getCredential: () => credentials.resolve({ platformId, adapter, settings, tools, signal: run.credentialAbort.signal }),
       audioContext: sessionAudio.liveContext(),
       workletUrl,
       openMicrophone: () => openMicrophone(micSettings),
@@ -64,14 +64,14 @@ export function createSessionRunner({ sessionAudio, credentials, pricesFor, work
     if (event.type === 'state' && ENDED_STATES.includes(event.state)) end();
   }
 
-  function start({ connectionMode, platformId, adapter, settings, micSettings }) {
+  function start({ connectionMode, platformId, adapter, settings, tools = [], micSettings }) {
     run.metrics = createMetrics();
     run.cost = null;
     run.micMuted = false;
     run.credentialAbort = new AbortController();
-    run.recorder = createSessionRecorder({ startedAt: new Date().toISOString(), connectionMode, platformId, adapterId: adapter.id, settings });
-    run.transport = connectionMode === 'mock' ? demoTransport(adapter) : liveTransport({ platformId, adapter, settings, micSettings });
-    run.session = createSession({ adapter, settings, transport: run.transport, prices: pricesFor(settings.model), clock });
+    run.recorder = createSessionRecorder({ startedAt: new Date().toISOString(), connectionMode, platformId, adapterId: adapter.id, settings, tools });
+    run.transport = connectionMode === 'mock' ? demoTransport(adapter) : liveTransport({ platformId, adapter, settings, tools, micSettings });
+    run.session = createSession({ adapter, settings, tools, transport: run.transport, prices: pricesFor(settings.model), clock });
     run.unsubscribers = [
       run.session.on('event', receive),
       run.session.on('raw', (entry) => {
@@ -114,6 +114,7 @@ export function createSessionRunner({ sessionAudio, credentials, pricesFor, work
     start,
     stop,
     sendText: (text) => run.session?.sendText(text) ?? false,
+    answerTool: (callId, answer) => run.session?.answerTool(callId, answer) ?? false,
     applySettings: (settings) => run.session.applySettings(settings),
     toggleSound,
     toggleMicrophone,

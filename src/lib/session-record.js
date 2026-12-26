@@ -2,8 +2,14 @@ import { isQuietEntry, shortenLongStrings } from './raw-log.js';
 
 const MAX_RECORD_EVENTS = 300;
 const MAX_LOGGED_STRING = 4000;
+const MAX_TOOL_TEXT = 2000;
 
-export function createSessionRecorder({ startedAt, connectionMode, platformId, adapterId, settings }) {
+function toolText(value) {
+  const text = typeof value === 'string' ? value : JSON.stringify(value ?? '');
+  return text.slice(0, MAX_TOOL_TEXT);
+}
+
+export function createSessionRecorder({ startedAt, connectionMode, platformId, adapterId, settings, tools = [] }) {
   const turns = new Map();
   const notes = [];
   const events = [];
@@ -19,6 +25,14 @@ export function createSessionRecorder({ startedAt, connectionMode, platformId, a
     if (event.typed) turn.typed = true;
   }
 
+  function recordToolCall({ callId, name, args }) {
+    turns.set(`tool:${callId}`, { role: 'tool', text: '', name, args: toolText(args) });
+  }
+
+  function recordToolResult({ callId, output, isError, durationMs }) {
+    Object.assign(turns.get(`tool:${callId}`) ?? {}, { output: toolText(output), isError, durationMs: Math.round(durationMs) });
+  }
+
   function recordEvent(event, summary) {
     if (event.type === 'user.partial') turnFor(event.turnId, 'user').text += event.delta;
     if (event.type === 'bot.partial') turnFor(event.turnId, 'bot').text += event.delta;
@@ -30,6 +44,8 @@ export function createSessionRecorder({ startedAt, connectionMode, platformId, a
       if (typeof latencyMs === 'number') turn.latencyMs = Math.round(latencyMs);
     }
     if (event.type === 'interrupted') turnFor(event.turnId, 'bot').interrupted = true;
+    if (event.type === 'tool.call') recordToolCall(event);
+    if (event.type === 'tool.result') recordToolResult(event);
     if (event.type === 'error') notes.push(event.message);
   }
 
@@ -56,7 +72,8 @@ export function createSessionRecorder({ startedAt, connectionMode, platformId, a
       adapterId,
       model: settings.model,
       settings: { ...settings },
-      turns: [...turns.values()].filter((turn) => turn.text !== ''),
+      tools: tools.map((tool) => tool.name),
+      turns: [...turns.values()].filter((turn) => turn.text !== '' || turn.role === 'tool'),
       notes: [...notes],
       summary: { ...summary },
       cost,

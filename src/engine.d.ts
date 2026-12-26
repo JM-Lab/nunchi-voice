@@ -32,6 +32,25 @@ export interface Adapter {
   [member: string]: unknown;
 }
 
+export interface SessionTool {
+  name: string;
+  description: string;
+  inputSchema: Record<string, unknown>;
+  [member: string]: unknown;
+}
+
+export interface ToolAnswer {
+  output?: unknown;
+  isError?: boolean;
+  durationMs?: number | null;
+}
+
+export interface SampleTool extends SessionTool {
+  title: string;
+  annotations: { readOnlyHint: boolean; openWorldHint: boolean };
+  run(args: Record<string, unknown>): unknown;
+}
+
 export type SessionState = 'connecting' | 'connected' | 'ready' | 'reconnecting' | 'closing' | 'failed' | 'closed';
 
 export type SessionEvent =
@@ -39,6 +58,9 @@ export type SessionEvent =
   | { type: 'user.partial' | 'user.final' | 'bot.partial' | 'bot.final'; turnId: string; text?: string; delta?: string; typed?: boolean; at: number }
   | { type: 'audio.out.start' | 'audio.out.end' | 'interrupted'; turnId: string; at: number }
   | { type: 'vad.start' | 'vad.stop' | 'work.start' | 'work.end' | 'standby.start' | 'standby.end'; at: number }
+  | { type: 'tool.call'; callId: string; name: string; args: Record<string, unknown>; argsText?: string; origin: 'model' | 'delegate'; at: number }
+  | { type: 'tool.cancel'; callIds: string[]; at: number }
+  | { type: 'tool.result'; callId: string; name: string; output: unknown; isError: boolean; durationMs: number; at: number }
   | { type: 'usage'; usage: Record<string, number>; at: number }
   | { type: 'disconnected'; reason: string; code?: number | null; at: number }
   | { type: 'notice'; message: string; at: number }
@@ -65,6 +87,7 @@ export interface Session {
   on(eventName: 'cost', listener: (cost: number | null) => void): () => void;
   start(): void;
   sendText(text: string): boolean;
+  answerTool(callId: string, answer?: ToolAnswer): boolean;
   applySettings(settings: Settings): { applied: boolean; restartKeys: string[] };
   close(options?: { immediate?: boolean }): void;
 }
@@ -79,6 +102,8 @@ export interface MetricsSummary {
   averageFirstTranscriptMs: number | null;
   sessionSeconds: number;
   contextRatio: number | null;
+  toolCalls: number;
+  averageToolMs: number | null;
 }
 
 export interface Metrics {
@@ -112,13 +137,14 @@ export const PRICE_TABLE_DATE: string;
 export function findAdapter(adapterId: string): Adapter;
 export function defaultSettings(fields: Field[]): Settings;
 export function sanitizeSettings(fields: Field[], values: unknown): Settings;
-export function createSession(options: { adapter: Adapter; settings: Settings; transport: Transport; prices?: Record<string, number> | null }): Session;
+export function createSession(options: { adapter: Adapter; settings: Settings; transport: Transport; tools?: SessionTool[]; prices?: Record<string, number> | null }): Session;
 export function createLiveTransport(adapter: Adapter, options: LiveTransportOptions): Transport;
 export function liveAudioDelivery(adapter: Adapter): 'stream' | 'pcm';
 export function createDemoTransport(adapterId: string, options?: { language?: string; voice?: Map<string, Float32Array> | null }): Transport;
 export function loadDemoVoice(language?: string, options?: { assetBaseUrl?: string }): Promise<Map<string, Float32Array>>;
 export function createMetrics(): Metrics;
-export function createSessionRecorder(options: { startedAt: string; connectionMode: 'live' | 'mock'; platformId: string; adapterId: string; settings: Settings }): {
+export function createSampleTools(options?: { now?(): Date; random?(): number }): SampleTool[];
+export function createSessionRecorder(options: { startedAt: string; connectionMode: 'live' | 'mock'; platformId: string; adapterId: string; settings: Settings; tools?: SessionTool[] }): {
   recordEvent(event: SessionEvent, summary: MetricsSummary): void;
   recordRaw(entry: RawEntry): void;
   isEmpty(): boolean;

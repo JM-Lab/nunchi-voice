@@ -1,6 +1,9 @@
 import { LANGUAGE_CODES, OPENAI_REALTIME_DATA } from '../data/engines.js';
 import { addTokenUsage, tokenCost } from '../lib/prices.js';
 import { createRealtimeMockScript } from './mock/realtime-script.js';
+import {
+  createToolReplies, functionCallEvent, functionCallOutput, functionTools, holdForSpeech, noteResponseEnd, noteResponseStart, noteToolAnswer, noteToolCall, takeContinuation,
+} from './tool-replies.js';
 
 const VAD_TYPES = ['server_vad', 'semantic_vad'];
 const CALLS_PATH = '/v1/realtime/calls';
@@ -49,7 +52,7 @@ function transcriptionConfig(settings) {
   return OPENAI_REALTIME_DATA.languageListTranscriptionModels.includes(model) ? { model, languages: [language] } : { model, language };
 }
 
-export function buildRealtimeSessionConfig(settings) {
+export function buildRealtimeSessionConfig(settings, tools = []) {
   return {
     type: 'realtime',
     model: settings.model,
@@ -65,15 +68,16 @@ export function buildRealtimeSessionConfig(settings) {
     },
     reasoning: { effort: settings.reasoningEffort },
     max_output_tokens: settings.maxOutputTokens ?? UNLIMITED_OUTPUT_TOKENS,
+    ...(tools.length ? { tools: functionTools(tools), tool_choice: 'auto' } : {}),
   };
 }
 
-function openRequest(settings) {
+function openRequest(settings, { tools } = {}) {
   return {
     type: 'http.request',
     method: 'POST',
     path: '/v1/realtime/client_secrets',
-    body: { session: buildRealtimeSessionConfig(settings) },
+    body: { session: buildRealtimeSessionConfig(settings, tools) },
   };
 }
 
@@ -113,8 +117,17 @@ function interruptMessages({ itemId, playedMs }) {
   return [{ type: 'conversation.item.truncate', item_id: itemId, content_index: 0, audio_end_ms: Math.max(0, Math.round(playedMs)) }];
 }
 
+function toolAnswerMessages(answer, state) {
+  noteToolAnswer(state.toolReplies, answer.callId);
+  return [{ type: 'conversation.item.create', item: functionCallOutput(answer) }, ...takeContinuation(state.toolReplies)];
+}
+
+function replyMessages(message, state) {
+  return message.type === 'response.done' ? takeContinuation(state.toolReplies) : [];
+}
+
 function createState() {
-  return { audioStartedResponses: new Set(), endedResponses: new Set(), chunkedResponses: new Set() };
+  return { audioStartedResponses: new Set(), endedResponses: new Set(), chunkedResponses: new Set(), toolReplies: createToolReplies() };
 }
 
 function usageFromResponse(response) {
@@ -136,6 +149,7 @@ function failureEvents(error) {
 
 function responseDoneEvents(response, state) {
   const events = [];
+  noteResponseEnd(state.toolReplies, response.id);
   if (response.status === 'cancelled') {
     if (!state.endedResponses.has(response.id)) events.push({ type: 'audio.out.end', turnId: response.id });
     events.push({ type: 'bot.final', turnId: response.id, text: null, cancelled: true });
@@ -166,6 +180,22 @@ function audioChunksDoneEvents(message, state) {
   return state.chunkedResponses.has(message.response_id) ? audioEndEvents(message, state) : [];
 }
 
+function speechEvents(type, message, state) {
+  holdForSpeech(state.toolReplies, type === 'vad.start');
+  return [{ type, turnId: message.item_id }];
+}
+
+function responseStartEvents(response, state) {
+  noteResponseStart(state.toolReplies, response.id);
+  return [];
+}
+
+function outputItemEvents({ response_id: responseId, item }, state) {
+  if (item?.type !== 'function_call') return [];
+  noteToolCall(state.toolReplies, responseId, item.call_id);
+  return [functionCallEvent(item, 'model')];
+}
+
 function normalize(message, state) {
   switch (message.type) {
     case 'session.created':
@@ -173,9 +203,9 @@ function normalize(message, state) {
     case 'session.updated':
       return [{ type: 'state', state: 'ready' }];
     case 'input_audio_buffer.speech_started':
-      return [{ type: 'vad.start', turnId: message.item_id }];
+      return speechEvents('vad.start', message, state);
     case 'input_audio_buffer.speech_stopped':
-      return [{ type: 'vad.stop', turnId: message.item_id }];
+      return speechEvents('vad.stop', message, state);
     case 'conversation.item.input_audio_transcription.delta':
       return [{ type: 'user.partial', turnId: message.item_id, delta: message.delta }];
     case 'conversation.item.input_audio_transcription.completed':
@@ -198,6 +228,10 @@ function normalize(message, state) {
       return [{ type: 'bot.final', turnId: message.response_id, text: message.transcript }];
     case 'response.output_text.done':
       return [{ type: 'bot.final', turnId: message.response_id, text: message.text }];
+    case 'response.created':
+      return responseStartEvents(message.response, state);
+    case 'response.output_item.done':
+      return outputItemEvents(message, state);
     case 'response.done':
       return responseDoneEvents(message.response, state);
     case 'error':
@@ -224,6 +258,9 @@ export const openaiRealtimeAdapter = {
   updateMessages,
   textMessages,
   interruptMessages,
+  toolSupport: () => ({ calls: true, chooser: 'voice' }),
+  toolAnswerMessages,
+  replyMessages,
   createState,
   normalize,
   audioChunk,

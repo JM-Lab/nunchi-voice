@@ -6,10 +6,11 @@ import { redactStreamSecrets } from './secret.js';
 const TICK_MS = 250;
 const FAREWELL_WAIT_MS = 3000;
 
-export function createSession({ adapter, settings, transport, prices = null, clock = systemClock }) {
+export function createSession({ adapter, settings, transport, tools = [], prices = null, clock = systemClock }) {
   const emitter = createEmitter();
   const adapterState = adapter.createState();
   const interruptedTurns = new Set();
+  const openToolCalls = new Map();
   let currentSettings = { ...settings };
   let startedAt = 0;
   let tickTimer = null;
@@ -71,10 +72,12 @@ export function createSession({ adapter, settings, transport, prices = null, clo
     }
     if (event.type === 'state') noteState(event.state);
     if (event.type === 'usage') usageTotals = adapter.accumulateUsage(usageTotals, event.usage);
+    if (event.type === 'tool.call') openToolCalls.set(event.callId, { name: event.name, calledAt: event.at });
     emitter.emit('event', event);
     if (event.type === 'audio.out.start') speakingBot = { turnId: event.turnId, itemId: event.itemId, startedAt: event.at };
     if (event.type === 'audio.out.end' && speakingBot?.turnId === event.turnId) speakingBot = null;
     if (event.type === 'vad.start' && speakingBot) interruptBot(event.at);
+    if (event.type === 'tool.cancel') event.callIds.forEach((callId) => openToolCalls.delete(callId));
     if (event.type === 'usage') emitter.emit('cost', adapter.estimateCost(usageTotals, prices));
   }
 
@@ -132,7 +135,7 @@ export function createSession({ adapter, settings, transport, prices = null, clo
   function start() {
     startedAt = clock.now();
     emitter.emit('event', { type: 'state', state: 'connecting', at: 0 });
-    transport.open(adapter.openRequest(currentSettings), {
+    transport.open(adapter.openRequest(currentSettings, { tools }), {
       onMessage: receive,
       onAudio: receiveAudio,
       onRaw: (direction, message) => {
@@ -153,6 +156,16 @@ export function createSession({ adapter, settings, transport, prices = null, clo
     typedTurnCount += 1;
     for (const message of adapter.textMessages(text)) send(message);
     handleEvent({ type: 'user.final', turnId: `typed-${typedTurnCount}`, text, typed: true, at: elapsedMs() });
+    return true;
+  }
+
+  function answerTool(callId, { output = '', isError = false, durationMs = null } = {}) {
+    const call = openToolCalls.get(callId);
+    if (!call || closed || closing || failed) return false;
+    openToolCalls.delete(callId);
+    const at = elapsedMs();
+    for (const message of adapter.toolAnswerMessages({ callId, name: call.name, output, isError }, adapterState)) send(message);
+    handleEvent({ type: 'tool.result', callId, name: call.name, output, isError, durationMs: durationMs ?? at - call.calledAt, at });
     return true;
   }
 
@@ -185,5 +198,5 @@ export function createSession({ adapter, settings, transport, prices = null, clo
     farewellTimer = clock.setTimeout(finish, FAREWELL_WAIT_MS);
   }
 
-  return { on: emitter.on, start, sendText, applySettings, close };
+  return { on: emitter.on, start, sendText, answerTool, applySettings, close };
 }

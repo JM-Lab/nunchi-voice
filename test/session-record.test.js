@@ -50,6 +50,20 @@ test('a reply with sound but no transcript leaves no empty bubble and still coun
   assert.deepEqual(recorder.finish({ summary: { sessionSeconds: 1 }, cost: null }).turns, []);
 });
 
+test('a tool call is kept between the turns with its arguments, a shortened result and the time it took', () => {
+  const recorder = createRecorder();
+  recorder.recordEvent({ type: 'user.final', turnId: 'user-1', text: 'Read it' }, NO_LATENCY);
+  recorder.recordEvent({ type: 'tool.call', callId: 'c1', name: 'files__read', args: { path: 'a.txt' } }, NO_LATENCY);
+  recorder.recordEvent({ type: 'tool.call', callId: 'c2', name: 'files__list', args: {} }, NO_LATENCY);
+  recorder.recordEvent({ type: 'tool.result', callId: 'c1', name: 'files__read', output: { text: 'x'.repeat(5000) }, isError: false, durationMs: 81.4 }, NO_LATENCY);
+  recorder.recordEvent({ type: 'bot.final', turnId: 'bot-1', text: 'Done.' }, NO_LATENCY);
+  const { turns } = recorder.finish({ summary: { sessionSeconds: 3 }, cost: null });
+  assert.deepEqual(turns.map((turn) => turn.role), ['user', 'tool', 'tool', 'bot']);
+  assert.equal(turns[1].output.length, 2000);
+  assert.deepEqual({ ...turns[1], output: null }, { role: 'tool', text: '', name: 'files__read', args: '{"path":"a.txt"}', output: null, isError: false, durationMs: 81 });
+  assert.equal('output' in turns[2], false, 'a call nobody answered stays without a result');
+});
+
 test('raw events are kept without audio or empty messages, long strings are cut and only the latest are kept', () => {
   const recorder = createRecorder();
   recorder.recordRaw({ direction: 'client', message: { setup: { model: 'models/gemini-3.8-live' } }, at: 12.4 });

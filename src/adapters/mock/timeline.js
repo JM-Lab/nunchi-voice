@@ -30,6 +30,10 @@ export function latencyForTurn(turnIndex) {
   return MOCK_LATENCIES_MS[turnIndex % MOCK_LATENCIES_MS.length];
 }
 
+export function startingAt(entries, startMs) {
+  return entries.map((entry) => ({ ...entry, delayMs: entry.delayMs - startMs }));
+}
+
 export function cutWordCount(text) {
   return Math.max(1, Math.floor(wordPieces(text).length / 2));
 }

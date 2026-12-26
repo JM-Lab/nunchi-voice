@@ -5,6 +5,8 @@ const CLIP_DIRECTORY = 'mock-voice';
 export function mockVoiceClipNames(content) {
   return [
     ...content.dialogue.map((turn, index) => ({ text: turn.bot, fileName: `bot-${index}.m4a` })),
+    { text: content.toolScene.bot, fileName: 'tool.m4a' },
+    { text: content.toolScene.failedBot, fileName: 'tool-failed.m4a' },
     { text: content.typedReply, fileName: 'typed.m4a' },
   ];
 }

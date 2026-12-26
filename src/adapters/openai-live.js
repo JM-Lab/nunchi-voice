@@ -2,6 +2,9 @@ import { OPENAI_LIVE_DATA } from '../data/engines.js';
 import { pricesWith } from '../lib/prices.js';
 import { createLiveMockScript } from './mock/live-script.js';
 import {
+  createToolReplies, functionCallEvent, functionCallOutput, functionTools, isBusy, noteResponseEnd, noteResponseStart, noteToolAnswer, noteToolCall, takeContinuation,
+} from './tool-replies.js';
+import {
   addBotText, addUserText, closeBotTurn, createTurns, finalizeUserTurn, markUserTurnAnswered, openBotTurn, openUserTurn, resumeUserTurn, userTurnIsOpen,
 } from './turns.js';
 
@@ -10,6 +13,9 @@ const PRICE_KEYS = ['activePerMinute', 'minimumBilledSeconds'];
 const USAGE_KEYS = ['seconds', 'pausedSeconds', 'contextRatio'];
 const DEFAULT_EAGERNESS = 'medium';
 const STANDBY_ON = { key: 'standby', values: [true] };
+const TOOL_LIST_HEADING = 'Backend tools:';
+const MAX_LISTED_DESCRIPTION = 300;
+const BACKEND_ENDINGS = ['response.completed', 'response.incomplete', 'response.failed', 'response.cancelled'];
 const DISCONNECT_REASONS = { expired: 'expired', content: 'content' };
 const NO_BACKEND_REPLY = 'No tools or backend are connected to this conversation, so the task could not be done. Tell the caller that briefly and carry on talking.';
 
@@ -30,21 +36,45 @@ function standbyConfig(settings) {
   return settings.idleTimeoutS === null ? { wake_policy: wakePolicy } : { wake_policy: wakePolicy, idle_timeout_s: Math.round(settings.idleTimeoutS) };
 }
 
-export function buildLiveSessionConfig(settings) {
+function delegationPolicy(model, tools) {
+  const delegate = OPENAI_LIVE_DATA.delegateWords[model] ?? OPENAI_LIVE_DATA.delegateWords.default;
+  const toolLines = tools.map(({ name, description }) => `- ${name}: ${description.replace(/\s+/g, ' ').slice(0, MAX_LISTED_DESCRIPTION)}`);
+  return [
+    'Delegation policy:',
+    TOOL_LIST_HEADING,
+    ...toolLines,
+    '',
+    `${delegate} when a request needs one of these tools, before giving an answer that depends on it.`,
+    'Do not guess the result while waiting.',
+  ].join('\n');
+}
+
+function instructionsWithTools({ instructions, model }, tools) {
+  if (!tools.length || instructions.includes(TOOL_LIST_HEADING)) return instructions;
+  return [instructions.trim(), delegationPolicy(model, tools)].filter(Boolean).join('\n\n');
+}
+
+function delegationConfig(settings, tools) {
+  const model = settings.delegationModel.trim() || (tools.length ? OPENAI_LIVE_DATA.delegationModel : '');
+  if (!model) return {};
+  const toolConfig = tools.length ? { tools: functionTools(tools), tool_choice: 'auto' } : {};
+  return { delegation: { type: 'responses', responses: { model, ...toolConfig } } };
+}
+
+export function buildLiveSessionConfig(settings, tools = []) {
   const config = {
     model: settings.model,
-    instructions: settings.instructions,
+    instructions: instructionsWithTools(settings, tools),
     audio: { output: { voice: settings.voice } },
     ...standbyConfig(settings),
+    ...delegationConfig(settings, tools),
   };
   if (settings.speechEagerness !== DEFAULT_EAGERNESS) config.speech_eagerness = settings.speechEagerness;
-  const delegationModel = settings.delegationModel.trim();
-  if (delegationModel) config.delegation = { type: 'responses', responses: { model: delegationModel } };
   return config;
 }
 
-function openRequest(settings) {
-  return { type: 'http.request', method: 'POST', path: '/v1/live/sessions', body: { session: buildLiveSessionConfig(settings) } };
+function openRequest(settings, { tools } = {}) {
+  return { type: 'http.request', method: 'POST', path: '/v1/live/sessions', body: { session: buildLiveSessionConfig(settings, tools) } };
 }
 
 async function exchangeSdp({ http, credential, request, offerSdp }) {
@@ -66,19 +96,54 @@ function isClientDelegation(message) {
   return message.type === 'session.delegation.created' && message.delegation?.target === 'client';
 }
 
-function replyMessages(message) {
+function toolAnswerMessages(answer, state) {
+  noteToolAnswer(state.toolReplies, answer.callId);
+  return [{ type: 'response.item.create', item: functionCallOutput(answer) }, ...takeContinuation(state.toolReplies)];
+}
+
+function replyMessages(message, state) {
+  if (message.type === 'response.event') return takeContinuation(state.toolReplies);
   if (!isClientDelegation(message)) return [];
   return [{ type: 'session.commentary.append', delegation_id: message.delegation.id, content: NO_BACKEND_REPLY }];
 }
 
 function createState() {
-  return { ...createTurns(), standby: false };
+  return { ...createTurns(), standby: false, working: false, backendResponses: new Map(), toolReplies: createToolReplies() };
 }
 
 function standbyEvents(state, standby) {
   if (state.standby === standby) return [];
   state.standby = standby;
   return [{ type: standby ? 'standby.start' : 'standby.end' }];
+}
+
+function workEvents(state) {
+  const busy = isBusy(state.toolReplies);
+  if (state.working === busy) return [];
+  state.working = busy;
+  return [{ type: busy ? 'work.start' : 'work.end' }];
+}
+
+function delegationEvents(message, state) {
+  if (isClientDelegation(message)) return [{ type: 'notice', message: 'notice.noBackend' }];
+  const { id, response_id: responseId } = message.delegation ?? {};
+  if (responseId) state.backendResponses.set(id, responseId);
+  return [];
+}
+
+function backendEvents({ delegation_id: delegationId, event }, state) {
+  const events = [];
+  if (event?.type === 'response.created') {
+    state.backendResponses.set(delegationId, event.response.id);
+    noteResponseStart(state.toolReplies, event.response.id);
+  }
+  if (event?.type === 'response.output_item.done' && event.item?.type === 'function_call') {
+    noteToolCall(state.toolReplies, state.backendResponses.get(delegationId), event.item.call_id);
+    events.push(functionCallEvent(event.item, 'delegate'));
+  }
+  if (BACKEND_ENDINGS.includes(event?.type)) noteResponseEnd(state.toolReplies, event.response.id);
+  if (event?.type === 'response.failed') events.push({ type: 'error', message: event.response.error?.message || 'error.unknown' });
+  return [...events, ...workEvents(state)];
 }
 
 function spokenBeforeBot(message, bot) {
@@ -143,7 +208,9 @@ function normalize(message, state, at) {
     case 'session.usage.updated':
       return usageEvents(message);
     case 'session.delegation.created':
-      return isClientDelegation(message) ? [{ type: 'notice', message: 'notice.noBackend' }] : [];
+      return delegationEvents(message, state);
+    case 'response.event':
+      return backendEvents(message, state);
     case 'session.closed':
       return closedEvents(message, state);
     case 'error':
@@ -187,6 +254,8 @@ export const openaiLiveAdapter = {
   textMessages,
   interruptMessages: () => [],
   farewellMessages,
+  toolSupport: () => ({ calls: true, chooser: 'delegate' }),
+  toolAnswerMessages,
   replyMessages,
   createState,
   normalize,

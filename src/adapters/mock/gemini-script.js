@@ -1,5 +1,5 @@
 import {
-  MOCK_TURN_GAP_MS, cutWordCount, latencyForTurn, speakingMs, spokenWords,
+  MOCK_TURN_GAP_MS, cutWordCount, latencyForTurn, speakingMs, spokenWords, startingAt,
 } from './timeline.js';
 import { OUTPUT_SAMPLE_RATE } from '../../data/engines.js';
 
@@ -7,6 +7,7 @@ const SETUP_COMPLETE_AT_MS = 480;
 const FIRST_TURN_AT_MS = 1400;
 const VOICE_ACTIVITY_DELAY_MS = 200;
 const SERVER_SILENCE_MS = 800;
+const TOOL_CALL_AFTER_MS = 420;
 const AUDIO_MIME_TYPE = `audio/pcm;rate=${OUTPUT_SAMPLE_RATE}`;
 const INPUT_AUDIO_TOKENS_PER_SECOND = 28;
 const OUTPUT_AUDIO_TOKENS_PER_SECOND = 25;
@@ -68,12 +69,23 @@ function replyEntries(text, voice, startMs, latencyMs, inputMs) {
   };
 }
 
-export function createGeminiMockScript({ dialogue, typedReply, voice = null }) {
-  let typedCount = 0;
+function callEntries(toolScene, startMs) {
+  const callAtMs = startMs + TOOL_CALL_AFTER_MS;
+  const functionCalls = [{ id: 'function-call-mock-1', name: toolScene.tool, args: toolScene.args }];
+  const entries = [
+    { delayMs: callAtMs, message: { toolCall: { functionCalls } } },
+    { delayMs: callAtMs + 20, message: { serverContent: { turnComplete: true } } },
+  ];
+  return { entries, callAtMs };
+}
 
-  function dialogueEntries() {
+export function createGeminiMockScript({ dialogue, typedReply, toolScene, voice = null }) {
+  let typedCount = 0;
+  let resumeAtMs = null;
+
+  function dialogueEntries(startMs = FIRST_TURN_AT_MS) {
     const entries = [];
-    let cursorMs = FIRST_TURN_AT_MS;
+    let cursorMs = startMs;
     dialogue.forEach((turn, index) => {
       const input = inputEntries(turn.user, cursorMs);
       const latencyMs = latencyForTurn(index);
@@ -98,11 +110,28 @@ export function createGeminiMockScript({ dialogue, typedReply, voice = null }) {
     return entries;
   }
 
-  function opening() {
-    return [{ delayMs: SETUP_COMPLETE_AT_MS, message: { setupComplete: {} } }, ...dialogueEntries()];
+  function toolSceneEntries() {
+    const input = inputEntries(toolScene.user, FIRST_TURN_AT_MS);
+    const call = callEntries(toolScene, input.stopMs + VOICE_ACTIVITY_DELAY_MS);
+    resumeAtMs = call.callAtMs;
+    return [...input.entries, ...call.entries];
+  }
+
+  function toolReplyEntries({ response }) {
+    const startMs = resumeAtMs;
+    const answer = replyEntries('error' in response ? toolScene.failedBot : toolScene.bot, voice, startMs, latencyForTurn(0), 0);
+    resumeAtMs = null;
+    return startingAt([...answer.entries, ...dialogueEntries(answer.endMs + MOCK_TURN_GAP_MS)], startMs);
+  }
+
+  function opening(request) {
+    const declared = request.setup.tools?.flatMap((toolGroup) => toolGroup.functionDeclarations) ?? [];
+    const hasToolScene = declared.some((tool) => tool.name === toolScene.tool);
+    return [{ delayMs: SETUP_COMPLETE_AT_MS, message: { setupComplete: {} } }, ...(hasToolScene ? toolSceneEntries() : dialogueEntries())];
   }
 
   function reply(message) {
+    if (message.toolResponse && resumeAtMs !== null) return toolReplyEntries(message.toolResponse.functionResponses[0]);
     if (typeof message.realtimeInput?.text !== 'string') return [];
     typedCount += 1;
     return replyEntries(typedReply, voice, 0, latencyForTurn(typedCount), 0).entries;
