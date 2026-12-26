@@ -59,7 +59,7 @@ export function createMetrics() {
     if (event.type === 'audio.out.start') recordBotAudioStart(event);
     if (event.type === 'interrupted') interruptions += 1;
     if (event.type === 'tool.call') toolCalls += 1;
-    if (event.type === 'tool.result') toolDurationsMs.push(event.durationMs);
+    if (event.type === 'tool.result' && event.state !== 'asked') toolDurationsMs.push(event.durationMs);
     if (event.type === 'usage' && typeof event.usage.contextRatio === 'number') contextRatio = event.usage.contextRatio;
     return summary();
   }

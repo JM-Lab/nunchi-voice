@@ -60,7 +60,7 @@ export type SessionEvent =
   | { type: 'vad.start' | 'vad.stop' | 'work.start' | 'work.end' | 'standby.start' | 'standby.end'; at: number }
   | { type: 'tool.call'; callId: string; name: string; args: Record<string, unknown>; argsText?: string; origin: 'model' | 'delegate'; at: number }
   | { type: 'tool.cancel'; callIds: string[]; at: number }
-  | { type: 'tool.result'; callId: string; name: string; output: unknown; isError: boolean; durationMs: number; at: number }
+  | { type: 'tool.result'; callId: string; name: string; output: unknown; isError: boolean; state: string; durationMs: number; at: number }
   | { type: 'usage'; usage: Record<string, number>; at: number }
   | { type: 'disconnected'; reason: string; code?: number | null; at: number }
   | { type: 'notice'; message: string; at: number }

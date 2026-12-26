@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { safeAddress } from '../src/mcp-proxy/address.js';
 import { DEFAULT_NAME_RULE, aliasFromAddress, assignSentNames, cleanAlias } from '../src/mcp-proxy/names.js';
-import { modeOf } from '../src/mcp-proxy/policy.js';
+import { defaultModeOf } from '../src/mcp-proxy/policy.js';
 import { toModelResult } from '../src/mcp-proxy/results.js';
 import { readSetup, writeSetup } from '../src/mcp-proxy/setup.js';
 import { readTools } from '../src/mcp-proxy/tools.js';
@@ -55,12 +55,11 @@ test('a tool list from outside is read again: bad items, repeats and tools hidde
 test('only a tool that says it is read-only runs without asking, and a choice for the tool wins over the server', () => {
   const readOnly = { annotations: { readOnlyHint: true } };
   const unknown = { annotations: {} };
-  assert.equal(modeOf({ tool: readOnly, sourceApproval: 'hint' }), 'auto');
-  assert.equal(modeOf({ tool: unknown, sourceApproval: 'hint' }), 'ask');
-  assert.equal(modeOf({ tool: readOnly, sourceApproval: 'ask' }), 'ask');
-  assert.equal(modeOf({ tool: unknown, sourceApproval: 'auto' }), 'auto');
-  assert.equal(modeOf({ tool: unknown, toolApproval: 'ask', sourceApproval: 'auto' }), 'ask');
-  assert.equal(modeOf({ tool: unknown, toolMode: 'off', toolApproval: 'ask', sourceApproval: 'auto' }), 'off');
+  assert.equal(defaultModeOf({ tool: readOnly, sourceApproval: 'hint' }), 'auto');
+  assert.equal(defaultModeOf({ tool: unknown, sourceApproval: 'hint' }), 'ask');
+  assert.equal(defaultModeOf({ tool: readOnly, sourceApproval: 'ask' }), 'ask');
+  assert.equal(defaultModeOf({ tool: unknown, sourceApproval: 'auto' }), 'auto');
+  assert.equal(defaultModeOf({ tool: unknown, toolApproval: 'ask', sourceApproval: 'auto' }), 'ask');
 });
 
 test('a tool result becomes one value a model can read', () => {

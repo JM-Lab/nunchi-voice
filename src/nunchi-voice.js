@@ -72,6 +72,7 @@ function mountOnce(root, config, onLanguageChange, carried) {
     captions: preferences.readFlag('captions'),
     applyMessage: null,
     openGroups: new Map(carried?.openGroups ?? []),
+    openSources: new Set(carried?.openSources ?? []),
     demoVoice: null,
     viewedRecord: null,
     connectingServers: false,
@@ -101,10 +102,19 @@ function mountOnce(root, config, onLanguageChange, carried) {
     clientInfo: CLIENT_INFO,
     screen: {
       element: mcpDialog.screen,
-      options: { lang: screenLanguage, storagePrefix: `${config.storagePrefix}.mcp`, stylesheetUrl: new URL('mcp-inspector.css', config.assetBaseUrl).href },
+      options: {
+        lang: screenLanguage,
+        storagePrefix: `${config.storagePrefix}.mcp`,
+        stylesheetUrl: new URL('mcp-inspector.css', config.assetBaseUrl).href,
+      },
     },
+    isTalking: () => onLiveApi() && runner.canMuteMicrophone() && !runner.micMuted(),
+    onSay: (text) => runner.sendText(text),
     onChange: noteToolsChanged,
-    onCall: conversation.showToolCall,
+    onCall: (call) => {
+      conversation.showToolCall(call);
+      voiceMode.showToolCall(call);
+    },
   }) : null;
   const eventLog = createEventLogPanel(parts.eventLog, { translate });
   const voiceMode = createVoiceMode(parts.voiceMode, {
@@ -121,6 +131,7 @@ function mountOnce(root, config, onLanguageChange, carried) {
       preferences.writeFlag('captions', view.captions);
       renderVoiceMode();
     },
+    onToolDecision: (callId, decision) => tools.decide(callId, decision),
   });
   const sessionAudio = createSessionAudio({
     modelWaveform: combineViews(createWaveform(parts.modelWave, { translate, titleKey: 'audio.modelTitle', iconName: 'speaker' }), voiceMode.modelChannel),
@@ -224,7 +235,18 @@ function mountOnce(root, config, onLanguageChange, carried) {
   function toolsView() {
     const { calls, chooser } = toolSupport();
     if (!tools || !calls) return null;
-    return { sources: tools.sources(), offeredCount: offeredTools().length, chooser, isDemo: !onLiveApi(), onSourceToggle: tools.setEnabled, onServersOpen: (sourceId) => showServers(() => tools.servers.open(sourceId)) };
+    return {
+      sources: tools.sources(),
+      entries: tools.entries(),
+      offeredCount: offeredTools().length,
+      chooser,
+      isDemo: !onLiveApi(),
+      isSourceOpen: (sourceId) => view.openSources.has(sourceId),
+      onSourceFold: (sourceId, open) => (open ? view.openSources.add(sourceId) : view.openSources.delete(sourceId)),
+      onSourceChange: tools.changeSource,
+      onToolMode: tools.setToolMode,
+      onServersOpen: (sourceId) => showServers(() => tools.servers.open(sourceId)),
+    };
   }
 
   function focusedSettingId() {
@@ -372,7 +394,7 @@ function mountOnce(root, config, onLanguageChange, carried) {
   }
 
   function carry() {
-    return { presetId: presets.chosenId(), openGroups: [...view.openGroups] };
+    return { presetId: presets.chosenId(), openGroups: [...view.openGroups], openSources: [...view.openSources] };
   }
 
   function renderMetrics() {

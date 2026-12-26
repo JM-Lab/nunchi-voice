@@ -5,7 +5,7 @@ import { drawTrace, loadFromInspector, mountInspector } from './inspector.js';
 import { createLocalUpstream } from './local-upstream.js';
 import { createMcpUpstream } from './mcp-upstream.js';
 import { DEFAULT_NAME_RULE, assignSentNames, cleanAlias, freeAlias } from './names.js';
-import { SOURCE_APPROVALS, TOOL_MODES, createAllowances, modeOf } from './policy.js';
+import { SOURCE_APPROVALS, TOOL_MODES, createAllowances, defaultModeOf } from './policy.js';
 import { newLocalSettings, newServerSettings, readCallTimeout, readSetup, writeSetup } from './setup.js';
 import { codedError, jsonCopy } from './values.js';
 
@@ -73,17 +73,23 @@ export function createMcpProxy({
 
   function entriesOf({ id, upstream, settings }) {
     const isAvailable = upstream.state().phase === 'ready';
-    return upstream.tools().map(({ run, approval: toolApproval, ...tool }) => ({
-      sourceId: id,
-      upstream,
-      tool,
-      alias: settings.alias ?? '',
-      toolName: tool.name,
-      mode: modeOf({ tool, toolMode: settings.toolModes.get(tool.name), toolApproval, sourceApproval: settings.approval }),
-      isEnabled: settings.enabled,
-      isAvailable,
-      isManual: run === null,
-    }));
+    return upstream.tools().map(({ run, approval: toolApproval, ...tool }) => {
+      const chosenMode = settings.toolModes.get(tool.name) ?? null;
+      const defaultMode = defaultModeOf({ tool, toolApproval, sourceApproval: settings.approval });
+      return {
+        sourceId: id,
+        upstream,
+        tool,
+        alias: settings.alias ?? '',
+        toolName: tool.name,
+        mode: chosenMode ?? defaultMode,
+        chosenMode,
+        defaultMode,
+        isEnabled: settings.enabled,
+        isAvailable,
+        isManual: run === null,
+      };
+    });
   }
 
   function changed() {
@@ -94,8 +100,8 @@ export function createMcpProxy({
   }
 
   function describeEntry(entry) {
-    const { sourceId, sentName, mode, isAvailable, isManual, tool } = entry;
-    return { sourceId, sentName, mode, isOffered: isOffered(entry), isAvailable, isManual, tool: jsonCopy(tool, {}) };
+    const { sourceId, sentName, mode, chosenMode, defaultMode, isAvailable, isManual, tool } = entry;
+    return { sourceId, sentName, mode, chosenMode, defaultMode, isOffered: isOffered(entry), isAvailable, isManual, tool: jsonCopy(tool, {}) };
   }
 
   function describeSource(source) {

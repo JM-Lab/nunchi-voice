@@ -29,8 +29,8 @@ export function createSessionRecorder({ startedAt, connectionMode, platformId, a
     turns.set(`tool:${callId}`, { role: 'tool', text: '', name, args: toolText(args) });
   }
 
-  function recordToolResult({ callId, output, isError, durationMs }) {
-    Object.assign(turns.get(`tool:${callId}`) ?? {}, { output: toolText(output), isError, durationMs: Math.round(durationMs) });
+  function recordToolResult({ callId, output, isError, state, durationMs }) {
+    Object.assign(turns.get(`tool:${callId}`) ?? {}, { output: toolText(output), isError, state, durationMs: Math.round(durationMs) });
   }
 
   function recordEvent(event, summary) {

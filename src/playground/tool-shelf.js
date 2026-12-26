@@ -1,4 +1,6 @@
+import { systemClock } from '../lib/clock.js';
 import { createSampleTools } from '../lib/sample-tools.js';
+import { createSpokenApproval } from '../lib/spoken-approval.js';
 import { createMcpProxy } from '../mcp-proxy.js';
 import { createServerScreen } from './server-screen.js';
 
@@ -6,18 +8,18 @@ const loadBundledInspector = () => import('./inspector.js');
 const SAMPLE_TOOLS_ID = 'sample';
 const BAD_ARGUMENTS = 'The arguments of this tool call were not a JSON object.';
 
-export function createToolShelf({ translate, toolSetup, screen, clientInfo, loadInspector = loadBundledInspector, onChange, onCall }) {
+export function createToolShelf({ translate, toolSetup, screen, clientInfo, loadInspector = loadBundledInspector, clock = systemClock, isTalking = () => false, onSay = () => {}, onChange, onCall }) {
   const undecided = new Map();
   const madeCalls = new Map();
+  const approvals = new Map();
   const proxy = createMcpProxy({
     setup: toolSetup,
     loadInspector,
     clientInfo,
-    approve: ({ callId }) => new Promise((resolve) => {
-      undecided.set(callId, resolve);
-    }),
+    approve: decideOn,
   });
 
+  const spoken = createSpokenApproval({ clock, onClose: showAgain });
   const servers = createServerScreen({ proxy, ...screen });
 
   function sourceOf(sourceId) {
@@ -29,11 +31,50 @@ export function createToolShelf({ translate, toolSetup, screen, clientInfo, load
     return proxy.tools().filter(usable);
   }
 
+  function noteApproval(callId, change) {
+    approvals.set(callId, { ...approvals.get(callId), ...change });
+  }
+
+  function waitForButton(call) {
+    return new Promise((resolve) => {
+      undecided.set(call.callId, { call, resolve });
+    });
+  }
+
+  function takeAnswer({ callId }, { decision, words }) {
+    noteApproval(callId, { allowedWords: words ?? null });
+    return decision;
+  }
+
+  function decideOn(call, { tool }) {
+    const isButtonOnly = tool.annotations.destructiveHint === true;
+    if (isButtonOnly || !isTalking()) {
+      noteApproval(call.callId, { approvalBy: isButtonOnly ? 'button' : null });
+      showAgain(call.callId);
+      return waitForButton(call);
+    }
+    const answer = spoken.answerTo(call);
+    if (answer) return takeAnswer(call, answer);
+    if (!spoken.isAsked(call)) {
+      noteApproval(call.callId, { approvalBy: 'voice' });
+      spoken.ask(call);
+      return 'later';
+    }
+    const isReplyComing = spoken.whenAnswered(call, (lateAnswer) => undecided.get(call.callId)?.resolve(takeAnswer(call, lateAnswer)));
+    if (!isReplyComing) spoken.drop(call);
+    return waitForButton(call);
+  }
+
+  function showAgain(callId) {
+    if (madeCalls.has(callId)) noteCall(madeCalls.get(callId));
+  }
+
   function noteCall(call) {
-    if (call.waitingFor !== 'approval') undecided.delete(call.callId);
-    const source = sourceOf(call.sourceId);
-    madeCalls.set(call.callId, call);
-    onCall({ ...call, sourceLabel: source?.label ?? '', isServerTool: source?.kind === 'mcp' });
+    const { callId, sourceId } = call;
+    if (call.waitingFor !== 'approval') undecided.delete(callId);
+    const source = sourceOf(sourceId);
+    madeCalls.set(callId, call);
+    onCall({ ...call, ...approvals.get(callId), isQuestionOpen: spoken.isOpen(callId), sourceLabel: source?.label ?? '', isServerTool: source?.kind === 'mcp' });
   }
 
   function openCall(callId) {
@@ -42,7 +83,15 @@ export function createToolShelf({ translate, toolSetup, screen, clientInfo, load
   }
 
   function decide(callId, decision) {
-    undecided.get(callId)?.(decision);
+    const waiting = undecided.get(callId);
+    if (waiting) {
+      spoken.drop(waiting.call);
+      waiting.resolve(decision);
+      return;
+    }
+    const modelHasToKnow = spoken.decide(callId, decision);
+    showAgain(callId);
+    if (modelHasToKnow) onSay(translate(decision === 'deny' ? 'tool.say.deny' : 'tool.say.allow'));
   }
 
   async function run({ callId, name, args, argsText }, answer) {
@@ -54,6 +103,7 @@ export function createToolShelf({ translate, toolSetup, screen, clientInfo, load
   }
 
   function handle(event, answer) {
+    spoken.hear(event);
     if (event.type === 'tool.call') run(event, answer);
     if (event.type === 'tool.cancel') event.callIds.forEach(proxy.cancel);
   }
@@ -65,14 +115,22 @@ export function createToolShelf({ translate, toolSetup, screen, clientInfo, load
   return {
     servers,
     sources: proxy.sources,
+    entries: proxy.entries,
     offered,
-    setEnabled: (sourceId, enabled) => proxy.setSource(sourceId, { enabled }),
+    changeSource: proxy.setSource,
+    setToolMode: proxy.setToolMode,
     handle,
     decide,
     openCall,
     showTrace: proxy.showTrace,
-    forgetCalls: () => madeCalls.clear(),
-    endSession: proxy.endSession,
+    forgetCalls: () => {
+      madeCalls.clear();
+      approvals.clear();
+    },
+    endSession: () => {
+      spoken.clear();
+      proxy.endSession();
+    },
     getSetup: proxy.getSetup,
     applySetup: proxy.applySetup,
     destroy: proxy.destroy,

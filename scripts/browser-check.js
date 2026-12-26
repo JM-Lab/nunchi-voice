@@ -450,6 +450,10 @@ async function rehearseLiveCheck(baseUrl) {
   }
 }
 
+function chooseIn(fieldName, value) {
+  return `(() => { const field = inApp('[id$="-${fieldName}"]'); field.value = ${JSON.stringify(value)}; field.dispatchEvent(new Event('change', { bubbles: true })); })()`;
+}
+
 async function runServerScenario(baseUrl) {
   const failures = [];
   const expect = (condition, message) => {
@@ -499,6 +503,40 @@ async function runServerScenario(baseUrl) {
     await page.waitFor(stateIs('ready'));
     expect(orders.received.length > callsBefore, 'a saved server was not connected at the start');
     expect(await page.evaluate("fakeProvider.socket().sent[0].setup.tools.flatMap((group) => group.functionDeclarations ?? []).length") === 2, 'the tools of a saved server were not offered');
+    await page.evaluate(click('session-toggle'));
+    await page.waitFor(SESSION_ENDED);
+
+    await page.evaluate("inApp('.source-details').open = true");
+    await page.evaluate(chooseIn('tools-server-0-mode-0', 'ask'));
+    await page.evaluate(chooseIn('tools-server-0-mode-1', 'off'));
+    await page.evaluate(chooseIn('tools-server-0-alias', 'my shop'));
+    expect(await page.evaluate("inApp('.source-details').open && inApp('[id$=\"-tools-server-0-alias\"]').value === 'my_shop'"), 'a changed short name was not taken, or closed the tool settings');
+    await checkLayout(page, expect, 'tool settings');
+    await page.evaluate(click('voice-open'));
+    await page.waitFor(stateIs('ready'));
+    const offered = await page.evaluate("fakeProvider.socket().sent[0].setup.tools.flatMap((group) => group.functionDeclarations ?? []).map((tool) => tool.name)");
+    expect(offered.join() === 'my_shop__order_status', `the tool settings were not used: ${offered.join()}`);
+    const runsBefore = orders.received.length;
+    await callFromModel('call_asked', offered[0]);
+    await page.waitFor("inApp('.voice-ask').checkVisibility()");
+    expect(orders.received.length === runsBefore, 'a tool ran before anybody allowed it');
+    await checkLayout(page, expect, 'approval in voice mode');
+    expect(await page.evaluate(cardState(0)) === 'asked', 'the model was not told to ask while the person talks');
+    await page.evaluate("inApp('.voice-ask button').click()");
+    expect(await page.evaluate("!inApp('.voice-ask').checkVisibility() && allInApp('.bubble.user').at(-1).textContent.includes('Yes, go ahead.')"), 'the button of a question did not answer it');
+    await callFromModel('call_allowed', offered[0]);
+    await page.waitFor(`${cardState(1)} === 'done'`);
+
+    const runsSoFar = orders.received.length;
+    await callFromModel('call_spoken', offered[0]);
+    await page.waitFor(`${cardState(2)} === 'asked'`);
+    expect(await page.evaluate("!allInApp('.tool-card')[2].querySelector('.tool-decision').hidden"), 'the card of an open question has no buttons');
+    await page.evaluate("fakeProvider.lines.answer('Shall I look it up?')");
+    await page.evaluate("fakeProvider.lines.hear('Yes, please.')");
+    expect(orders.received.length === runsSoFar, 'a tool ran before the model called it again');
+    await callFromModel('call_spoken_again', offered[0]);
+    await page.waitFor(`${cardState(3)} === 'done'`);
+    expect(await page.evaluate("allInApp('.tool-card')[3].querySelector('.tool-note').textContent.includes('Yes, please.')"), 'the words that allowed a tool are not on its card');
     expect(page.problems.length === 0, `console problems: ${page.problems.join(' | ')}`);
   } catch (error) {
     failures.push(`mcp server: ${error.message}`);

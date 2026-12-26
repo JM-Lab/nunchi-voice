@@ -8,7 +8,7 @@ const LOCAL_URL = 'http://localhost:3001/mcp';
 const LOCAL_ID = `mcp:${LOCAL_URL}`;
 const ECHO = { name: 'echo', inputSchema: { type: 'object', properties: {} }, annotations: { readOnlyHint: true } };
 
-function newShelf({ servers = [{ key: 'local', name: 'Local', url: LOCAL_URL, tools: [ECHO] }], toolSetup, loadInspector } = {}) {
+function newShelf({ servers = [{ key: 'local', name: 'Local', url: LOCAL_URL, tools: [ECHO] }], toolSetup, loadInspector, ...talk } = {}) {
   const inspector = createFakeInspector(servers);
   const element = createFakeElement();
   const calls = [];
@@ -22,6 +22,7 @@ function newShelf({ servers = [{ key: 'local', name: 'Local', url: LOCAL_URL, to
       loads.push(true);
       return inspector.loadInspector();
     }),
+    ...talk,
     onChange: () => {},
     onCall: (call) => calls.push(call),
   });
@@ -83,4 +84,96 @@ test('a call of the model opens in the server screen on its tool, with the value
   assert.deepEqual([calls.at(-1).state, calls.at(-1).isServerTool, calls.at(-1).sourceLabel], ['done', true, 'Local']);
   await shelf.openCall('c1');
   assert.deepEqual(inspector.mounted.opened, [['local', { tab: 'tools', item: 'echo', values: { text: 'hi' } }]]);
+});
+
+test('a tool can be turned off or made to ask, and the short name of its server changes what the model sees', async () => {
+  const { shelf, calls } = newShelf({ toolSetup: savedSetup });
+  await shelf.servers.connectSaved();
+  const [{ chosenMode, defaultMode }] = shelf.entries().filter((entry) => entry.sourceId === LOCAL_ID);
+  assert.deepEqual([chosenMode, defaultMode], [null, 'auto']);
+  shelf.changeSource(LOCAL_ID, { alias: 'my shop' });
+  shelf.setToolMode(LOCAL_ID, 'echo', 'off');
+  assert.deepEqual(shelf.offered({ connectionMode: 'live' }), []);
+  shelf.setToolMode(LOCAL_ID, 'echo', 'ask');
+  assert.deepEqual(shelf.offered({ connectionMode: 'live' }).map((tool) => tool.name), ['my_shop__echo']);
+  const answered = new Promise((resolve) => {
+    shelf.handle({ type: 'tool.call', callId: 'c1', name: 'my_shop__echo', args: {} }, (callId, outcome) => resolve(outcome));
+  });
+  assert.equal(calls.at(-1).waitingFor, 'approval');
+  shelf.decide('c1', 'deny');
+  assert.equal((await answered).isError, true);
+  assert.equal(calls.at(-1).state, 'declined');
+  shelf.setToolMode(LOCAL_ID, 'echo', null);
+  assert.equal(shelf.entries().find((entry) => entry.sourceId === LOCAL_ID).mode, 'auto');
+  assert.deepEqual(shelf.getSetup().servers.map(({ alias, tools }) => ({ alias, tools })), [{ alias: 'my_shop', tools: {} }]);
+});
+
+const CANCEL = { name: 'cancel', inputSchema: { type: 'object', properties: {} }, annotations: {} };
+const DELETE = { name: 'delete', inputSchema: { type: 'object', properties: {} }, annotations: { destructiveHint: true } };
+
+async function newTalk({ isTalking = () => true } = {}) {
+  const said = [];
+  const talk = newShelf({ servers: [{ key: 'local', name: 'Local', url: LOCAL_URL, tools: [CANCEL, DELETE] }], toolSetup: savedSetup, isTalking, onSay: (text) => said.push(text) });
+  await talk.shelf.servers.connectSaved();
+  const answers = new Map();
+  const call = async (callId, name) => {
+    talk.shelf.handle({ type: 'tool.call', callId, name: `local__${name}`, args: { id: 7 } }, (answeredId, outcome) => answers.set(answeredId, outcome));
+    await new Promise((resolve) => setTimeout(resolve));
+  };
+  const hear = (...events) => events.forEach((event) => talk.shelf.handle(event, () => {}));
+  const shown = (callId) => talk.calls.filter((entry) => entry.callId === callId).at(-1);
+  return { ...talk, said, answers, call, hear, shown };
+}
+
+const MODEL_ASKS = { type: 'bot.partial', turnId: 'b1', delta: 'Shall I cancel it?' };
+
+test('while a person talks, the model is told to ask, and a spoken yes lets the same call run', async () => {
+  const { inspector, answers, call, hear, shown } = await newTalk();
+  await call('c1', 'cancel');
+  assert.deepEqual([answers.get('c1').state, answers.get('c1').isError], ['asked', false]);
+  assert.match(answers.get('c1').output, /Ask the user/);
+  assert.deepEqual([shown('c1').isQuestionOpen, shown('c1').approvalBy], [true, 'voice']);
+  hear(MODEL_ASKS, { type: 'user.final', turnId: 'u2', text: 'Yes.' });
+  assert.equal(inspector.requests.length, 0);
+  await call('c2', 'cancel');
+  assert.deepEqual([answers.get('c2').state, shown('c2').allowedWords], ['done', 'Yes.']);
+  assert.equal(shown('c1').isQuestionOpen, false);
+  assert.equal(inspector.requests.length, 1);
+});
+
+test('a model that calls again without asking gets no further: a button has to allow it', async () => {
+  const { inspector, answers, call, shown, shelf } = await newTalk();
+  await call('c1', 'cancel');
+  await call('c2', 'cancel');
+  assert.deepEqual([shown('c2').waitingFor, shown('c1').isQuestionOpen, answers.has('c2')], ['approval', false, false]);
+  shelf.decide('c2', 'once');
+  await new Promise((resolve) => setTimeout(resolve));
+  assert.deepEqual([answers.get('c2').state, inspector.requests.length], ['done', 1]);
+});
+
+test('the button of an open question answers for the person, in words the model hears', async () => {
+  const { answers, call, said, shown, shelf } = await newTalk();
+  await call('c1', 'cancel');
+  shelf.decide('c1', 'session');
+  assert.deepEqual([said, shown('c1').isQuestionOpen], [['Yes, go ahead.'], false]);
+  await call('c2', 'cancel');
+  await call('c3', 'cancel');
+  assert.deepEqual([answers.get('c2').state, answers.get('c3').state], ['done', 'done']);
+  const refused = await newTalk();
+  await refused.call('c1', 'cancel');
+  refused.shelf.decide('c1', 'deny');
+  assert.deepEqual(refused.said, ['No, do not do that.']);
+});
+
+test('a destructive tool, and any tool while nobody talks, waits for the button only', async () => {
+  const { call, hear, shown, answers, shelf } = await newTalk();
+  await call('c1', 'delete');
+  assert.deepEqual([shown('c1').waitingFor, shown('c1').approvalBy], ['approval', 'button']);
+  hear(MODEL_ASKS, { type: 'user.final', turnId: 'u2', text: 'Yes.' });
+  assert.equal(answers.has('c1'), false);
+  shelf.endSession();
+  const typing = await newTalk({ isTalking: () => false });
+  await typing.call('c1', 'cancel');
+  assert.deepEqual([typing.shown('c1').waitingFor, typing.shown('c1').approvalBy], ['approval', null]);
+  typing.shelf.endSession();
 });

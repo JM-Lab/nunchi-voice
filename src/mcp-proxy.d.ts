@@ -1,8 +1,8 @@
 export type ToolMode = 'auto' | 'ask' | 'off';
 export type SourceApproval = 'hint' | 'ask' | 'auto';
 export type SourcePhase = 'idle' | 'connecting' | 'needsSignIn' | 'ready' | 'failed';
-export type ApprovalDecision = 'once' | 'session' | 'deny';
-export type CallState = 'waiting' | 'running' | 'done' | 'failed' | 'declined' | 'cancelled';
+export type ApprovalDecision = 'once' | 'session' | 'later' | 'deny';
+export type CallState = 'waiting' | 'running' | 'done' | 'failed' | 'declined' | 'cancelled' | 'asked';
 
 export interface ToolAnnotations {
   readOnlyHint?: boolean;
@@ -37,6 +37,8 @@ export interface ToolEntry {
   sourceId: string;
   sentName: string;
   mode: ToolMode;
+  chosenMode: ToolMode | null;
+  defaultMode: 'auto' | 'ask';
   isOffered: boolean;
   isAvailable: boolean;
   isManual: boolean;
@@ -85,7 +87,7 @@ export interface CallOutcome {
   output: unknown;
   isError: boolean;
   durationMs: number;
-  state: 'done' | 'failed' | 'declined' | 'cancelled';
+  state: 'done' | 'failed' | 'declined' | 'cancelled' | 'asked';
 }
 
 export interface ProxySetup {

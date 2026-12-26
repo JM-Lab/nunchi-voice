@@ -27,7 +27,7 @@ test('a call shows as a card with its arguments, then its result and the time it
   assert.equal(state(), 'running');
   assert.deepEqual(texts(cards()[0], '.tool-name'), ['files__read']);
   assert.match(cards()[0].querySelector('.tool-text').textContent, /"path": "a.txt"/);
-  panel.handle({ type: 'tool.result', callId: 'c1', output: '<b>hello</b>', isError: false, durationMs: 420 }, SUMMARY);
+  panel.handle({ type: 'tool.result', callId: 'c1', output: '<b>hello</b>', isError: false, state: 'done', durationMs: 420 }, SUMMARY);
   assert.equal(state(), 'done');
   assert.deepEqual(texts(cards()[0], '.tag'), ['done 0.42s']);
   assert.equal(cards()[0].querySelectorAll('.tool-text')[1].textContent, '<b>hello</b>', 'a result is shown as text');
@@ -45,7 +45,7 @@ test('a call that needs a yes shows three answers, and they go away once it is s
   findByText(decisionRow(), 'button', 'Allow for this session').dispatch('click');
   assert.deepEqual(decisions, [['c1', 'session']]);
   panel.showToolCall({ callId: 'c1', state: 'declined', output: 'The user declined this tool call.' });
-  panel.handle({ type: 'tool.result', callId: 'c1', output: 'The user declined this tool call.', isError: true, durationMs: 0 }, SUMMARY);
+  panel.handle({ type: 'tool.result', callId: 'c1', output: 'The user declined this tool call.', isError: true, state: 'failed', durationMs: 0 }, SUMMARY);
   assert.equal(state(), 'declined', 'the reason stays clearer than "failed"');
   assert.equal(decisionRow().hidden, true);
 });
@@ -93,7 +93,7 @@ test('a json answer is laid out, and other text stays as the tool wrote it', () 
   const shownResult = () => cards().at(-1).querySelectorAll('.tool-text')[1].textContent;
   for (const [callId, output, shown] of [['c1', '{"day":"Friday"}', '{\n  "day": "Friday"\n}'], ['c2', '007', '007'], ['c3', 'null', 'null']]) {
     panel.handle({ ...CALL, callId }, SUMMARY);
-    panel.handle({ type: 'tool.result', callId, output, isError: false, durationMs: 1 }, SUMMARY);
+    panel.handle({ type: 'tool.result', callId, output, isError: false, state: 'done', durationMs: 1 }, SUMMARY);
     assert.equal(shownResult(), shown);
   }
 });
@@ -124,4 +124,24 @@ test('the exchange opens by itself when the tool never answered, not when the to
   panel.showToolCall({ callId: 'c1', state: 'failed', reason: 'toolError', trace: { events: [] }, output: 'Closed.' });
   panel.showToolCall({ callId: 'c2', state: 'failed', reason: 'timedOut', trace: { events: [] }, output: 'No answer.' });
   assert.deepEqual([isOpen(0), isOpen(1)], [false, true]);
+});
+
+test('a call asked about in the conversation says how to answer, keeps its buttons, and the next one says which words allowed it', () => {
+  const { panel, cards, state } = setup();
+  const note = (index) => cards()[index].querySelector('.tool-note');
+  const buttons = (index) => cards()[index].querySelector('.tool-decision');
+  panel.handle(CALL, SUMMARY);
+  panel.showToolCall({ callId: 'c1', state: 'asked', isQuestionOpen: true, approvalBy: 'voice' });
+  panel.handle({ type: 'tool.result', callId: 'c1', output: 'Ask the user.', isError: false, state: 'asked', durationMs: 0 }, SUMMARY);
+  assert.deepEqual([state(0), note(0).textContent, buttons(0).hidden], ['asked', 'You can answer by voice.', false]);
+  panel.showToolCall({ callId: 'c1', state: 'asked', isQuestionOpen: false, approvalBy: 'voice' });
+  assert.deepEqual([buttons(0).hidden, note(0).hidden], [true, true]);
+  panel.handle({ ...CALL, callId: 'c2' }, SUMMARY);
+  panel.showToolCall({ callId: 'c2', state: 'done', allowedWords: 'Yes.' });
+  assert.equal(note(1).textContent, 'Allowed when you said "Yes."');
+  panel.showToolCall({ callId: 'c2', state: 'done', allowedWords: '' });
+  assert.match(note(1).textContent, /no transcript/);
+  panel.handle({ ...CALL, callId: 'c3' }, SUMMARY);
+  panel.showToolCall({ callId: 'c3', state: 'waiting', waitingFor: 'approval', approvalBy: 'button' });
+  assert.match(note(2).textContent, /only a button/);
 });

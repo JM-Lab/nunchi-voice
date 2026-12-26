@@ -159,13 +159,13 @@ export function createSession({ adapter, settings, transport, tools = [], prices
     return true;
   }
 
-  function answerTool(callId, { output = '', isError = false, durationMs = null } = {}) {
+  function answerTool(callId, { output = '', isError = false, durationMs = null, state = isError ? 'failed' : 'done' } = {}) {
     const call = openToolCalls.get(callId);
     if (!call || closed || closing || failed) return false;
     openToolCalls.delete(callId);
     const at = elapsedMs();
     for (const message of adapter.toolAnswerMessages({ callId, name: call.name, output, isError }, adapterState)) send(message);
-    handleEvent({ type: 'tool.result', callId, name: call.name, output, isError, durationMs: durationMs ?? at - call.calledAt, at });
+    handleEvent({ type: 'tool.result', callId, name: call.name, output, isError, state, durationMs: durationMs ?? at - call.calledAt, at });
     return true;
   }
 

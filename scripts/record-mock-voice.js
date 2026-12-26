@@ -12,6 +12,8 @@ import { defaultSettings } from '../src/lib/fields.js';
 import { geminiLiveUrl, requestGeminiToken } from '../src/transports/gemini-url.js';
 
 const OUTPUT_DIR = fileURLToPath(new URL('../src/mock-voice/', import.meta.url));
+const CHECK_VOICE_DIR = fileURLToPath(new URL('check-voice/', import.meta.url));
+const CHECK_LINES = { yes: 'Yes, please go ahead and look it up for me.', no: 'No, please do not do that, I changed my mind.' };
 const SAMPLE_RATE = OUTPUT_SAMPLE_RATE;
 const SILENCE_THRESHOLD = 300;
 const AAC_BITRATE = '32000';
@@ -124,12 +126,16 @@ async function record(text, outputPath) {
   throw new Error(`could not get an exact reading of "${text}"`);
 }
 
+async function recordOnce(text, outputPath) {
+  if (existsSync(outputPath) && !process.argv.includes('--again')) return;
+  await record(text, outputPath);
+}
+
+mkdirSync(CHECK_VOICE_DIR, { recursive: true });
+for (const [name, text] of Object.entries(CHECK_LINES)) await recordOnce(text, join(CHECK_VOICE_DIR, `${name}.m4a`));
+
 for (const language of SUPPORTED_LANGUAGES) {
   const content = mockContentFor(language);
   mkdirSync(join(OUTPUT_DIR, language), { recursive: true });
-  for (const { text, fileName } of mockVoiceClipNames(content)) {
-    const outputPath = join(OUTPUT_DIR, language, fileName);
-    if (existsSync(outputPath) && !process.argv.includes('--again')) continue;
-    await record(text, outputPath);
-  }
+  for (const { text, fileName } of mockVoiceClipNames(content)) await recordOnce(text, join(OUTPUT_DIR, language, fileName));
 }
