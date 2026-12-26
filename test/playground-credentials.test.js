@@ -86,7 +86,7 @@ test('options get defaults, a storage that throws is tolerated, and features are
   assert.equal(config.storagePrefix, 'nunchi-voice');
   assert.equal(config.language, null);
   assert.deepEqual(config.presets, []);
-  assert.deepEqual(config.features, { keyInput: true, demo: true, history: true, about: true, defaultPresets: true });
+  assert.deepEqual(config.features, { keyInput: true, demo: true, history: true, about: true, defaultPresets: true, tools: true });
   assert.equal(config.onSessionEnd, null);
   const custom = readOptions({ assetBaseUrl: '/static/', storagePrefix: 'mine', features: { demo: false, history: 'no', unknown: true } }, 'unused');
   assert.equal(custom.assetBaseUrl, '/static/');

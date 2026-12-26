@@ -105,9 +105,9 @@ test('keys come from the environment by platform, and flags from the command lin
   assert.equal(keyFrom({ OPENAI_API_KEY: 'openai-key' }, 'openai'), 'openai-key');
   assert.equal(keyFrom({ XAI_API_KEY: 'a-later-platform' }, 'xai'), 'a-later-platform', 'a new platform needs no entry here');
   assert.equal(keyFrom({ OPENAI_API_KEY: '  ' }, 'openai'), null);
-  assert.deepEqual(readArguments([]), { rehearse: false, keyInBrowser: false, allModels: false, only: [] });
-  assert.deepEqual(readArguments(['--rehearse', '--key-in-browser', '--all-models', '--only=openai-live,gemini-3.8-live']), {
-    rehearse: true, keyInBrowser: true, allModels: true, only: ['openai-live', 'gemini-3.8-live'],
+  assert.deepEqual(readArguments([]), { rehearse: false, keyInBrowser: false, allModels: false, withTools: false, only: [] });
+  assert.deepEqual(readArguments(['--rehearse', '--key-in-browser', '--all-models', '--tools', '--only=openai-live,gemini-3.8-live']), {
+    rehearse: true, keyInBrowser: true, allModels: true, withTools: true, only: ['openai-live', 'gemini-3.8-live'],
   });
 });
 

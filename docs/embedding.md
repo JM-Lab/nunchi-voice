@@ -64,7 +64,7 @@ Besides `nunchi-voice/auto` (the tag above), the package has five entry points. 
 | Import | What it gives you |
 | --- | --- |
 | `nunchi-voice` | `mountPlayground`: the whole screen |
-| `nunchi-voice/engine` | `ADAPTERS`, `findAdapter`, `PLATFORMS`, `createSession`, `createLiveTransport`, `liveAudioDelivery`, `createDemoTransport`, `loadDemoVoice`, `defaultSettings`, `sanitizeSettings`, `createMetrics`, `createSessionRecorder`, `MODEL_PRICES`, `PRICE_TABLE_DATE`: one client for every engine, no screen |
+| `nunchi-voice/engine` | `ADAPTERS`, `findAdapter`, `PLATFORMS`, `createSession`, `createLiveTransport`, `liveAudioDelivery`, `createDemoTransport`, `loadDemoVoice`, `createSampleTools`, `defaultSettings`, `sanitizeSettings`, `createMetrics`, `createSessionRecorder`, `MODEL_PRICES`, `PRICE_TABLE_DATE`: one client for every engine, no screen |
 | `nunchi-voice/audio` | `createSessionAudio`, `openMicrophone`, `microphoneConstraints`, `MICROPHONE_FIELDS`, `createPcmPlayer`, `startPcmCapture`, `createStreamMonitor`, `createLevelAnalyser`: playback, microphone and level meters |
 | `nunchi-voice/components` | `mountConversation`, `mountEventLog`, `mountMetrics`, `mountWaveform`: each screen part in its own Shadow DOM, with the same colors, text and themes as the playground |
 | `nunchi-voice/mcp-proxy` | `createMcpProxy`: offers the tools of MCP servers and of your page to any model with function tools |
@@ -105,6 +105,16 @@ session.on('event', (event) => {
 session.start();
 ```
 
+To let the model call tools, pass `tools` and answer each `tool.call` event. Any function tool works, and `nunchi-voice/mcp-proxy` can supply and run them:
+
+```js
+const session = createSession({ adapter, settings, transport, tools: proxy.tools() });
+session.on('event', async (event) => {
+  if (event.type === 'tool.call') session.answerTool(event.callId, await proxy.call(event.name, event.args, { callId: event.callId }));
+  if (event.type === 'tool.cancel') event.callIds.forEach(proxy.cancel);
+});
+```
+
 `getCredential` returns the same `{ apiKey }`, `{ token }` or `{ exchangeSdp }` as the `credentials` [option](#options). A session that fails or that the provider ends reaches `failed` or `closed` by itself, so that is the one place to tidy up. Every part has `destroy()`, and `connect()` again to follow a new session. Types ship with each entry.
 
 ## Layout
@@ -126,7 +136,9 @@ It renders inside a Shadow DOM, so your page's CSS does not reach in and its CSS
 | `fields` | built-in | `{ [adapterId or 'microphone']: { [fieldKey]: { options, default, min, max, step, hidden, locked } } }`. `hidden` still sends the value, `locked` shows it but neither the person nor a preset, `initial` or `applySettings` can change it (set its value with `default`), and `options` on a free text field (voice, transcription model) turns it into a closed list. |
 | `initial` | defaults | a settings snapshot to start from |
 | `presets` | none | `[{ id, name, common, engines, platformId?, model? }]`, listed after the built-in presets in a picker above the platform. `common` holds the shared settings (`instructions`, `language`, `prefixPaddingMs`, `silenceDurationMs`) and `engines` each engine's own (`{ 'gemini-live': { voice: 'Puck' } }`). Without `platformId` or `model` a preset keeps the engine that is chosen. Choosing a preset resets everything it leaves out to the defaults, so one without `instructions` empties the system prompt. The component never saves presets itself. |
-| `features` | all on | `{ keyInput, demo, history, about, defaultPresets }`. With `keyInput: false` keys only come from `credentials`; with `defaultPresets: false` only your presets are listed. |
+| `features` | all on | `{ keyInput, demo, history, about, defaultPresets, tools }`. With `keyInput: false` keys only come from `credentials`; with `defaultPresets: false` only your presets are listed; with `tools: false` there is no tools group and nothing is declared to the model. |
+| `toolSetup` | none | which tools are on, as `getToolSetup()` or `onToolSetupChange` gave it. Without it every tool is off. |
+| `onToolSetupChange` | none | called with the tool setup whenever it changes. Save it and pass it back as `toolSetup`; it holds no token. |
 | `onSettingsChange` | none | called with a snapshot whenever the person changes a setting or picks a preset |
 | `onSavePreset` | none | shows a save button. The person names the preset and you get the current snapshot with its `name`; call `setPresets` to list it. |
 | `onDeletePreset` | none | shows a delete button on your presets (not the built-in ones) and hands you `{ id, name }` |
@@ -134,7 +146,7 @@ It renders inside a Shadow DOM, so your page's CSS does not reach in and its CSS
 
 ## Methods
 
-`getSettings()` returns a snapshot `{ platformId, adapterId, model, common, engines, settings, microphone }`, the same shape as a preset and never with a key. `settings` is what the chosen engine will actually use: its defaults, then `common`, then its entry in `engines`. A snapshot with only a flat `settings` object is read too. `applySettings(snapshot)` applies a whole snapshot while no session runs (a setting it leaves out goes back to its default, while microphone values are merged into the current ones) and returns `false` during a session or for anything that is not an object. `setPresets(list)` replaces the preset list. `destroy()` removes the playground, stops any session and drops its listeners; the element keeps an empty shadow root, so mount again into the same element or use a new one.
+`getSettings()` returns a snapshot `{ platformId, adapterId, model, common, engines, settings, microphone }`, the same shape as a preset and never with a key. `settings` is what the chosen engine will actually use: its defaults, then `common`, then its entry in `engines`. A snapshot with only a flat `settings` object is read too. `applySettings(snapshot)` applies a whole snapshot while no session runs (a setting it leaves out goes back to its default, while microphone values are merged into the current ones) and returns `false` during a session or for anything that is not an object. `setPresets(list)` replaces the preset list. `getToolSetup()` and `applyToolSetup(toolSetup)` read and change which tools are on; a session keeps the tools it started with. `destroy()` removes the playground, stops any session and drops its listeners; the element keeps an empty shadow root, so mount again into the same element or use a new one.
 
 ## Colors, fonts and parts
 

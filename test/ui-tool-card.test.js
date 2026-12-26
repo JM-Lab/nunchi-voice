@@ -1,0 +1,88 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createTranslator } from '../src/i18n/index.js';
+import { createConversationPanel } from '../src/ui/conversation-panel.js';
+import { findByText, installFakeDom, texts } from './helpers/fake-dom.js';
+
+const dom = installFakeDom();
+const translate = createTranslator('en');
+const SUMMARY = { latencyByTurn: {} };
+const CALL = { type: 'tool.call', callId: 'c1', name: 'files__read', args: { path: 'a.txt' }, origin: 'model' };
+
+function setup() {
+  const decisions = [];
+  const container = dom.container('section');
+  const panel = createConversationPanel(container, { translate, onSendText: () => true, onToolDecision: (...decision) => decisions.push(decision) });
+  const cards = () => container.querySelectorAll('.tool-card');
+  const state = (index = 0) => cards()[index].dataset.state;
+  return { container, panel, decisions, cards, state };
+}
+
+test('a call shows as a card with its arguments, then its result and the time it took', () => {
+  const { container, panel, cards, state } = setup();
+  panel.setIdleHint('Listening.');
+  panel.handle(CALL, SUMMARY);
+  assert.equal(container.querySelector('.empty'), null);
+  assert.equal(state(), 'running');
+  assert.deepEqual(texts(cards()[0], '.tool-name'), ['files__read']);
+  assert.match(cards()[0].querySelector('.tool-text').textContent, /"path": "a.txt"/);
+  panel.handle({ type: 'tool.result', callId: 'c1', output: '<b>hello</b>', isError: false, durationMs: 420 }, SUMMARY);
+  assert.equal(state(), 'done');
+  assert.deepEqual(texts(cards()[0], '.tag'), ['done 0.42s']);
+  assert.equal(cards()[0].querySelectorAll('.tool-text')[1].textContent, '<b>hello</b>', 'a result is shown as text');
+});
+
+test('a call that needs a yes shows three answers, and they go away once it is settled', () => {
+  const { panel, decisions, cards, state } = setup();
+  panel.handle(CALL, SUMMARY);
+  const decisionRow = () => cards()[0].querySelector('.tool-decision');
+  assert.equal(decisionRow().hidden, true);
+  panel.showToolCall({ callId: 'c1', state: 'waiting', waitingFor: 'approval', sourceLabel: 'Files' });
+  assert.equal(decisionRow().hidden, false);
+  assert.equal(cards()[0].querySelector('.tool-details').open, true, 'the arguments are in view while a person decides');
+  assert.deepEqual(texts(cards()[0], '.tool-source'), ['Files']);
+  findByText(decisionRow(), 'button', 'Allow for this session').dispatch('click');
+  assert.deepEqual(decisions, [['c1', 'session']]);
+  panel.showToolCall({ callId: 'c1', state: 'declined', output: 'The user declined this tool call.' });
+  panel.handle({ type: 'tool.result', callId: 'c1', output: 'The user declined this tool call.', isError: true, durationMs: 0 }, SUMMARY);
+  assert.equal(state(), 'declined', 'the reason stays clearer than "failed"');
+  assert.equal(decisionRow().hidden, true);
+});
+
+test('a cancelled call, and one left open when the session ends, both say cancelled', () => {
+  const { panel, state } = setup();
+  panel.handle(CALL, SUMMARY);
+  panel.handle({ ...CALL, callId: 'c2' }, SUMMARY);
+  panel.handle({ type: 'tool.cancel', callIds: ['c1'] }, SUMMARY);
+  assert.deepEqual([state(0), state(1)], ['cancelled', 'running']);
+  panel.handle({ type: 'state', state: 'closed' }, SUMMARY);
+  assert.equal(state(1), 'cancelled');
+});
+
+test('arguments that were not json are shown as they came', () => {
+  const { panel, cards } = setup();
+  panel.handle({ ...CALL, args: {}, argsText: '{"path":' }, SUMMARY);
+  assert.equal(cards()[0].querySelector('.tool-text').textContent, '{"path":');
+});
+
+test('a stored session shows its tool calls between the turns', () => {
+  const { container, panel, state } = setup();
+  panel.showRecord({
+    heading: 'Yesterday',
+    notes: [],
+    turns: [
+      { role: 'user', text: 'Read it' },
+      { role: 'tool', text: '', name: 'files__read', args: '{"path":"a.txt"}', output: 'hello', isError: false, durationMs: 80 },
+      { role: 'tool', text: '', name: 'files__list', args: '{}' },
+      { role: 'bot', text: 'It says hello.' },
+    ],
+  });
+  assert.deepEqual([state(0), state(1)], ['done', 'cancelled']);
+  assert.equal(container.querySelectorAll('.bubble').length, 2);
+});
+
+test('a cancelled answer that never said a word leaves no empty bubble', () => {
+  const { container, panel } = setup();
+  panel.handle({ type: 'bot.final', turnId: 'r1', text: null, cancelled: true }, SUMMARY);
+  assert.equal(container.querySelectorAll('.bubble').length, 0);
+});

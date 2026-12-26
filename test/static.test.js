@@ -9,7 +9,7 @@ import { REPOSITORY_URL } from '../src/lib/meta.js';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const PUBLISHED_FILES = `${REPOSITORY_URL.replace('//github.com', '//raw.githubusercontent.com')}/HEAD/`;
-const DYNAMIC_KEY_PREFIXES = ['field.', 'help.', 'group.', 'option.', 'state.', 'tab.', 'connection.'];
+const DYNAMIC_KEY_PREFIXES = ['field.', 'help.', 'group.', 'option.', 'state.', 'tab.', 'connection.', 'tool.state.', 'tool.decide.'];
 const DYNAMIC_KEY_PATTERNS = [/^preset\.[a-z]+\.(?:name|instructions)$/];
 const read = (relativePath) => readFileSync(join(ROOT, relativePath), 'utf8');
 
@@ -30,6 +30,13 @@ test('the page may only talk to the hosts the transports use, and all of those a
   for (const origin of usedOrigins) assert.ok(connectSources.includes(origin), origin);
   assert.deepEqual(directives.find(([name]) => name === 'default-src'), ['default-src', "'self'"]);
   assert.equal(directives.some(([name]) => name === 'script-src'), false, 'scripts fall back to self only');
+});
+
+test('every file the page script imports is copied or built, so the published page starts', () => {
+  const imported = [...read('src/auto.js').matchAll(/from '\.\/([^']+)\.js'/g)].map((match) => match[1]);
+  const buildScript = read('scripts/build.js');
+  assert.ok(imported.length >= 3);
+  for (const name of imported) assert.ok(buildScript.includes(`'${name}.js'`) || buildScript.includes(`'${name}'`), name);
 });
 
 test('the page loads only its own files and has no inline script or handler', () => {

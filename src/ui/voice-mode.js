@@ -19,6 +19,7 @@ export function createVoiceMode(dialog, { translate, idFor, onLeave, onEnd, onTo
   const view = { sessionState: 'idle', connectionMode: 'live', micMuted: false, micAvailable: false, captions: false, modelLine: '' };
   const captionLine = { turnId: null, text: '' };
   let userSpeaking = false;
+  const runningTools = new Set();
   let modelWorking = false;
   let onStandby = false;
   let frameRequest = null;
@@ -48,6 +49,7 @@ export function createVoiceMode(dialog, { translate, idFor, onLeave, onEnd, onTo
     if (view.sessionState !== 'ready') return 'voice.connecting';
     if (now - voiceCanvas.lastActiveAt('model') < ACTIVE_HOLD_MS) return 'voice.speaking';
     if (userSpeaking || now - voiceCanvas.lastActiveAt('user') < ACTIVE_HOLD_MS) return 'voice.hearing';
+    if (runningTools.size) return 'voice.tool';
     if (modelWorking) return 'voice.working';
     if (onStandby) return 'voice.standby';
     if (view.micAvailable && view.micMuted) return 'voice.muted';
@@ -93,6 +95,9 @@ export function createVoiceMode(dialog, { translate, idFor, onLeave, onEnd, onTo
   function handle(event) {
     if (event.type === 'vad.start') userSpeaking = true;
     if (event.type === 'vad.stop' || event.type === 'user.final') userSpeaking = false;
+    if (event.type === 'tool.call') runningTools.add(event.callId);
+    if (event.type === 'tool.result') runningTools.delete(event.callId);
+    if (event.type === 'tool.cancel') event.callIds.forEach((callId) => runningTools.delete(callId));
     if (event.type === 'work.start') modelWorking = true;
     if (event.type === 'work.end') modelWorking = false;
     if (event.type === 'standby.start') onStandby = true;
@@ -108,6 +113,7 @@ export function createVoiceMode(dialog, { translate, idFor, onLeave, onEnd, onTo
     Object.assign(view, nextView);
     if (view.sessionState !== 'ready') {
       modelWorking = false;
+      runningTools.clear();
       onStandby = false;
     }
     modelLine.textContent = view.modelLine;

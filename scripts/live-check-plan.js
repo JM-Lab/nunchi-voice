@@ -15,6 +15,7 @@ export function readArguments(flags) {
     rehearse: flags.includes('--rehearse'),
     keyInBrowser: flags.includes('--key-in-browser'),
     allModels: flags.includes('--all-models'),
+    withTools: flags.includes('--tools'),
     only: valueOf('--only').split(',').filter(Boolean),
   };
 }

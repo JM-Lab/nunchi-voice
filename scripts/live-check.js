@@ -15,6 +15,11 @@ const BUILD_SCRIPT = fileURLToPath(new URL('build.js', import.meta.url));
 const MADE_UP_KEY = 'nunchi-voice-live-check-made-up-key';
 const BRIEF_PROMPT = 'You are checking a voice connection. Answer in one short sentence.';
 const TYPED_REQUEST = 'Reply with exactly one word: pong';
+const TOOL_REQUEST = 'Use your tools to get the sample weather in Seoul and to roll one die. Then say the temperature and the roll in one short sentence.';
+const TOOLS_ASKED = ['get_sample_weather', 'roll_dice'];
+const SEOUL_TEMPERATURE = /21|twenty[- ]one/i;
+const SAMPLE_TOOLS_SWITCH = "inApp('input[id$=\"-tools-sample\"]')";
+const TOOL_CARDS = "allInApp('.tool-card').map((card) => ({ name: card.querySelector('.tool-name').textContent, state: card.dataset.state }))";
 const SPOKEN_CLIP = 'mock-voice/en/bot-0.m4a';
 const HTTP_REFUSAL = /HTTP 4\d\d/;
 const CONNECT_TIMEOUT_MS = 30000;
@@ -73,9 +78,10 @@ async function reach({ target, baseUrl, initScript }) {
   }
 }
 
-async function connect({ page, target, typedKey }) {
+async function connect({ page, target, typedKey, withTools }) {
   await page.evaluate(chooseModel(target.platformId, target.modelId));
   await page.evaluate(setField('field-instructions', BRIEF_PROMPT, 'input'));
+  if (withTools) await page.evaluate(`${SAMPLE_TOOLS_SWITCH}.click()`);
   if (typedKey) await startWithKey(page, typedKey);
   else await page.evaluate(click('session-toggle'));
   await page.waitFor(STARTED_OR_FAILED, { timeoutMs: CONNECT_TIMEOUT_MS });
@@ -105,6 +111,20 @@ async function typed({ page }) {
   return `answered "${await page.evaluate(ANSWER_WORDS)}"`;
 }
 
+async function tools({ page }) {
+  await page.evaluate(sendTyped(TOOL_REQUEST));
+  const finishedTools = async () => (await page.evaluate(TOOL_CARDS)).filter((card) => card.state === 'done').map((card) => card.name);
+  await page.waitFor(`${JSON.stringify(TOOLS_ASKED)}.every((name) => ${TOOL_CARDS}.some((card) => card.name === name && card.state === 'done'))`, { timeoutMs: ANSWER_TIMEOUT_MS })
+    .catch(async () => {
+      throw new Error(`the model did not call both tools (${(await finishedTools()).join(', ') || 'none'}), answered "${await page.evaluate(ANSWER_WORDS)}"`);
+    });
+  await page.waitFor(`${SEOUL_TEMPERATURE}.test(${ANSWER_WORDS})`, { timeoutMs: ANSWER_TIMEOUT_MS }).catch(async () => {
+    throw new Error(`the answer does not use the result: "${await page.evaluate(ANSWER_WORDS)}"`);
+  });
+  await page.waitFor("allInApp('.bubble.partial').length === 0", { timeoutMs: ANSWER_TIMEOUT_MS });
+  return `called ${(await finishedTools()).join(', ')}, answered "${await page.evaluate(ANSWER_WORDS)}"`;
+}
+
 async function stop({ page, secrets }) {
   await page.evaluate(click('session-toggle'));
   await page.waitFor(stateIs('closed'), { timeoutMs: CLOSE_TIMEOUT_MS });
@@ -118,6 +138,7 @@ async function stop({ page, secrets }) {
 }
 
 const TALK_STEPS = [connect, speech, typed, stop];
+const TALK_STEPS_WITH_TOOLS = [connect, speech, typed, tools, stop];
 
 async function preparePage(page, { baseUrl, keyHost, platformIds, rehearse }) {
   if (!keyHost) {
@@ -132,14 +153,14 @@ async function preparePage(page, { baseUrl, keyHost, platformIds, rehearse }) {
   if (rehearse) await page.evaluate('fakeProvider.answersAlone = true');
 }
 
-async function talk({ target, baseUrl, initScript, keyHost, typedKey, platformIds, rehearse, secrets }) {
+async function talk({ target, baseUrl, initScript, keyHost, typedKey, platformIds, rehearse, secrets, withTools }) {
   const results = [];
   const page = await openPage({ ...VIEWPORT, initScript });
-  const context = { page, target, typedKey, secrets, clipUrl: new URL(SPOKEN_CLIP, baseUrl).href };
+  const context = { page, target, typedKey, secrets, withTools, clipUrl: new URL(SPOKEN_CLIP, baseUrl).href };
   let stepName = 'open';
   try {
     await preparePage(page, { baseUrl, keyHost, platformIds, rehearse });
-    for (const step of TALK_STEPS) {
+    for (const step of withTools ? TALK_STEPS_WITH_TOOLS : TALK_STEPS) {
       stepName = step.name;
       results.push(result(stepName, 'ok', await step(context)));
     }
@@ -164,7 +185,7 @@ async function listen(server) {
   return server;
 }
 
-export async function runLiveCheck({ baseUrl, environment = {}, rehearse = false, keyInBrowser = false, only = [], allModels = false }) {
+export async function runLiveCheck({ baseUrl, environment = {}, rehearse = false, keyInBrowser = false, only = [], allModels = false, withTools = false }) {
   const targets = targetsFor({ only, allModels });
   const platformIds = [...new Set(targets.map((target) => target.platformId))];
   const keys = Object.fromEntries(platformIds.map((platformId) => [platformId, rehearse ? ACCEPTED_KEY : keyFrom(environment, platformId)]));
@@ -179,7 +200,7 @@ export async function runLiveCheck({ baseUrl, environment = {}, rehearse = false
     for (const target of targets) {
       const results = [await reach({ target, baseUrl, initScript })];
       const key = keys[target.platformId];
-      if (key) results.push(...await talk({ target, baseUrl, initScript, keyHost, typedKey: keyHost ? null : key, platformIds, rehearse, secrets }));
+      if (key) results.push(...await talk({ target, baseUrl, initScript, keyHost, typedKey: keyHost ? null : key, platformIds, rehearse, secrets, withTools }));
       else results.push(result('talk', 'skip', `set ${keyVariablesFor(target.platformId)[0]} to talk to this engine`));
       reports.push({ engine: target.adapter.id, model: target.modelId, results: results.map((entry) => ({ ...entry, detail: scrub(entry.detail) })) });
     }

@@ -2,7 +2,7 @@ import { APP_NAME } from '../lib/meta.js';
 import { isPlainObject } from '../lib/plain-object.js';
 import { usableStorage } from '../lib/usable-storage.js';
 
-const FEATURE_DEFAULTS = { keyInput: true, demo: true, history: true, about: true, defaultPresets: true };
+const FEATURE_DEFAULTS = { keyInput: true, demo: true, history: true, about: true, defaultPresets: true, tools: true };
 
 export function readFeatures(candidate) {
   const source = isPlainObject(candidate) ? candidate : {};
@@ -25,6 +25,8 @@ export function readOptions(options, defaultAssetBaseUrl) {
     onSettingsChange: options.onSettingsChange ?? null,
     onSavePreset: options.onSavePreset ?? null,
     onDeletePreset: options.onDeletePreset ?? null,
+    toolSetup: options.toolSetup ?? null,
+    onToolSetupChange: options.onToolSetupChange ?? null,
     onSessionEnd: options.onSessionEnd ?? null,
     credentials: options.credentials ?? {},
     features: readFeatures(options.features),

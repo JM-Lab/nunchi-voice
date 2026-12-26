@@ -1,6 +1,13 @@
 import { element } from './dom.js';
 import { dollarsText, secondsText } from './format.js';
 
+function toolRows(summary, translate) {
+  return [
+    ['metrics.toolCalls', String(summary.toolCalls)],
+    ['metrics.averageToolTime', secondsText(summary.averageToolMs, translate)],
+  ];
+}
+
 function metricRows(summary, cost, translate) {
   return [
     ['metrics.connect', secondsText(summary.connectMs, translate)],
@@ -12,6 +19,7 @@ function metricRows(summary, cost, translate) {
     ['metrics.sessionTime', secondsText(summary.sessionSeconds * 1000, translate, 1)],
     ['metrics.contextRatio', typeof summary.contextRatio === 'number' ? `${Math.round(summary.contextRatio * 100)}%` : null],
     ['metrics.cost', dollarsText(cost)],
+    ...(summary.toolCalls ? toolRows(summary, translate) : []),
   ];
 }
 

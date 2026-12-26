@@ -21,6 +21,7 @@ import { callHost, readOptions } from './playground/options.js';
 import { createPresetShelf } from './playground/preset-shelf.js';
 import { CONNECTION_MODES, DEMO_ICON, createSessionBar } from './playground/session-bar.js';
 import { createSessionRunner } from './playground/session-runner.js';
+import { createToolShelf } from './playground/tool-shelf.js';
 import { createConversationPanel } from './ui/conversation-panel.js';
 import { createEventLogPanel } from './ui/event-log-panel.js';
 import { MIDDLE_DOT } from './ui/format.js';
@@ -84,7 +85,9 @@ function mountOnce(root, config, onLanguageChange, carried) {
     translate,
     onSendText: (text) => runner.sendText(text),
     onVoiceMode: () => openVoiceMode(),
+    onToolDecision: (callId, decision) => tools?.decide(callId, decision),
   });
+  const tools = features.tools ? createToolShelf({ translate, toolSetup: config.toolSetup, onChange: noteToolsChanged, onCall: conversation.showToolCall }) : null;
   const eventLog = createEventLogPanel(parts.eventLog, { translate });
   const voiceMode = createVoiceMode(parts.voiceMode, {
     translate,
@@ -153,6 +156,25 @@ function mountOnce(root, config, onLanguageChange, carried) {
     onChooseConnection: chooseConnection,
   });
 
+  function noteToolsChanged() {
+    callHost(config.onToolSetupChange, tools.getSetup());
+    renderSettings();
+  }
+
+  function toolSupport() {
+    return setup.adapter().toolSupport?.(setup.settings()) ?? { calls: false };
+  }
+
+  function offeredTools() {
+    return tools && toolSupport().calls ? tools.offered({ connectionMode: view.connectionMode }) : [];
+  }
+
+  function toolsView() {
+    const { calls, chooser } = toolSupport();
+    if (!tools || !calls) return null;
+    return { sources: tools.sources(), offeredCount: offeredTools().length, chooser, onSourceToggle: tools.setEnabled };
+  }
+
   function focusedSettingId() {
     const focused = parts.scope.getRootNode?.().activeElement;
     return focused && parts.settings.contains?.(focused) ? focused.id : '';
@@ -178,6 +200,7 @@ function mountOnce(root, config, onLanguageChange, carried) {
       connectionMode: view.connectionMode,
       commonKeys: COMMON_SETTING_KEYS,
       unusedCommonKeys: setup.unusedCommonKeys(),
+      tools: toolsView(),
       isGroupOpen: (group, openByDefault) => view.openGroups.get(group) ?? (openByDefault || !isNarrow()),
       onGroupToggle: (group, open) => view.openGroups.set(group, open),
       onPlatformChange: (platformId) => {
@@ -385,6 +408,7 @@ function mountOnce(root, config, onLanguageChange, carried) {
   function showSessionEvent(event, summary) {
     conversation.handle(event, summary);
     voiceMode.handle(event);
+    tools?.handle(event, runner.answerTool);
     if (event.type === 'state') {
       renderSessionControls();
       renderIdleHint();
@@ -395,6 +419,7 @@ function mountOnce(root, config, onLanguageChange, carried) {
   }
 
   function showSessionEnd(record) {
+    tools?.endSession();
     if (record && features.history) historyStore.add(record);
     if (record) callHost(config.onSessionEnd, record);
     view.applyMessage = null;
@@ -464,7 +489,7 @@ function mountOnce(root, config, onLanguageChange, carried) {
     view.applyMessage = null;
     conversation.reset();
     eventLog.reset();
-    runner.start({ connectionMode: view.connectionMode, platformId: platform.id, adapter, settings: setup.settings(), micSettings: setup.microphone() });
+    runner.start({ connectionMode: view.connectionMode, platformId: platform.id, adapter, settings: setup.settings(), tools: offeredTools(), micSettings: setup.microphone() });
     renderConnectionMode();
     renderAudioToggles();
     renderSettings();
@@ -489,6 +514,7 @@ function mountOnce(root, config, onLanguageChange, carried) {
     voiceMode.close();
     keyFlow.close();
     stopListening.abort();
+    tools?.destroy();
     target.replaceChildren();
   }
 
@@ -508,7 +534,7 @@ function mountOnce(root, config, onLanguageChange, carried) {
   renderMetrics();
   refreshTextInput();
   listen();
-  return { destroy, getSettings: setup.snapshot, applySettings, setPresets, carry };
+  return { destroy, getSettings: setup.snapshot, applySettings, setPresets, getToolSetup: () => tools?.getSetup() ?? null, applyToolSetup: (toolSetup) => tools?.applySetup(toolSetup), carry };
 }
 
 export function mountPlayground(root, options = {}) {
@@ -517,6 +543,7 @@ export function mountPlayground(root, options = {}) {
   const mount = (carriedState) => {
     mounted = mountOnce(root, config, (nextLanguage) => {
       config.initial = mounted.getSettings();
+      config.toolSetup = mounted.getToolSetup();
       const carried = mounted.carry();
       mounted.destroy();
       config.language = nextLanguage;
@@ -532,5 +559,7 @@ export function mountPlayground(root, options = {}) {
       config.presets = presets;
       mounted.setPresets(presets);
     },
+    getToolSetup: () => mounted.getToolSetup(),
+    applyToolSetup: (toolSetup) => mounted.applyToolSetup(toolSetup),
   };
 }

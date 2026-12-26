@@ -17,6 +17,12 @@ const SCENARIOS = [
   { name: 'phone, korean, realtime', language: 'ko', platformId: 'openai', modelId: 'gpt-realtime-2.1', viewport: PHONE },
   { name: 'small phone, english, gemini live', language: 'en', platformId: 'google', modelId: 'gemini-3.8-live', viewport: SMALL_PHONE },
 ];
+const TOOL_SCENARIOS = [
+  { name: 'tools with gemini on a desktop', viewport: DESKTOP, language: 'en', platformId: 'google', modelId: 'gemini-3.8-live' },
+  { name: 'tools with realtime on a phone', viewport: PHONE, language: 'ko', platformId: 'openai', modelId: 'gpt-realtime-2.1' },
+  { name: 'tools with gpt-live on a small phone', viewport: SMALL_PHONE, language: 'en', platformId: 'openai', modelId: 'gpt-live-1.2' },
+];
+const SAMPLE_TOOLS_SWITCH = "inApp('input[id$=\"-tools-sample\"]')";
 const PHONE_SIDEWAYS = { width: 874, height: 300, mobile: true, scale: 2 };
 const TABS = ['settings', 'conversation', 'debug'];
 const RESIZE_SETTLE_MS = 400;
@@ -219,6 +225,40 @@ async function runScenario(scenario, baseUrl) {
   return failures;
 }
 
+async function runToolScenario(scenario, baseUrl) {
+  const failures = [];
+  const expect = (condition, message) => {
+    if (!condition) failures.push(`${scenario.name}: ${message}`);
+  };
+  const { toolScene } = mockContentFor(scenario.language);
+  const page = await openPage(scenario.viewport);
+  try {
+    await page.goto(`${baseUrl}?lang=${scenario.language}`);
+    await page.evaluate(chooseEngine(scenario.platformId, scenario.modelId));
+    await page.evaluate(`${SAMPLE_TOOLS_SWITCH}.click()`);
+    await page.evaluate(click('session-toggle'));
+    await page.waitFor(`inApp('.tool-card')?.dataset.state === 'done'`, { timeoutMs: 15000 });
+    expect(await page.evaluate(textOf('.tool-name')) === toolScene.tool, 'the card names another tool');
+    await page.evaluate("inApp('.tool-details').open = true");
+    await checkLayout(page, expect, 'open tool card');
+    await page.waitFor(`${count('.bubble.bot:not(.partial)')} >= 1`, { timeoutMs: 20000 });
+    expect(await page.evaluate(textOf('.bubble.bot .text')) === toolScene.bot, 'the answer does not match the script');
+    expect(await page.evaluate(`${SAMPLE_TOOLS_SWITCH}.disabled`), 'the tools can be switched while a session runs');
+    await page.evaluate(click('session-toggle'));
+    await page.waitFor(SESSION_ENDED);
+    const [record] = await page.evaluate(savedRecords('nunchi-voice'));
+    expect(record?.turns.some((turn) => turn.role === 'tool' && turn.isError === false), 'the record has no tool call');
+    await page.goto(`${baseUrl}?lang=${scenario.language}`);
+    expect(await page.evaluate(`${SAMPLE_TOOLS_SWITCH}.checked`), 'the page forgot that the sample tools are on');
+    expect(page.problems.length === 0, `console problems: ${page.problems.join(' | ')}`);
+  } catch (error) {
+    failures.push(`${scenario.name}: ${error.message}`);
+  } finally {
+    await page.close();
+  }
+  return failures;
+}
+
 async function runTurnedPhone(baseUrl) {
   const failures = [];
   const expect = (condition, message) => {
@@ -399,7 +439,7 @@ async function runReadmePage() {
 async function rehearseLiveCheck(baseUrl) {
   const named = (message) => `rehearsal of the live check: ${message}`;
   try {
-    const reports = await runLiveCheck({ baseUrl, rehearse: true });
+    const reports = await runLiveCheck({ baseUrl, rehearse: true, withTools: true });
     return reports.flatMap((report) => report.results
       .filter((entry) => entry.outcome === 'FAIL')
       .map((entry) => named(`${report.engine}, ${entry.step}: ${entry.detail}`)));
@@ -410,17 +450,18 @@ async function rehearseLiveCheck(baseUrl) {
 
 const server = createStaticServer({ subPath: SUB_PATH });
 const baseUrl = `http://127.0.0.1:${await listenOnAnyPort(server)}${SUB_PATH}/`;
-const failures = (await Promise.all([
-  ...SCENARIOS.map((scenario) => runScenario(scenario, baseUrl)),
-  runTurnedPhone(baseUrl),
-  runEmbedded(baseUrl),
-  runParts(baseUrl),
-  runReadmePage(),
-  runLiveScenarios(baseUrl),
-  rehearseLiveCheck(baseUrl),
-])).flat();
+const CHECKS = {
+  screens: { size: SCENARIOS.length, run: () => SCENARIOS.map((scenario) => runScenario(scenario, baseUrl)) },
+  tools: { size: TOOL_SCENARIOS.length, run: () => TOOL_SCENARIOS.map((scenario) => runToolScenario(scenario, baseUrl)) },
+  hosts: { size: 4, run: () => [runTurnedPhone(baseUrl), runEmbedded(baseUrl), runParts(baseUrl), runReadmePage()] },
+  live: { size: LIVE_SCENARIO_COUNT + 1, run: () => [runLiveScenarios(baseUrl), rehearseLiveCheck(baseUrl)] },
+};
+const only = process.argv.find((argument) => argument.startsWith('--only='))?.slice('--only='.length);
+const chosen = Object.entries(CHECKS).filter(([name]) => !only || name === only).map(([, check]) => check);
+if (!chosen.length) throw new Error(`--only takes one of ${Object.keys(CHECKS).join(', ')}`);
+const failures = (await Promise.all(chosen.flatMap((check) => check.run()))).flat();
 server.close();
 for (const failure of failures) console.error(`FAIL ${failure}`);
-const checkedCount = SCENARIOS.length + 5 + LIVE_SCENARIO_COUNT;
+const checkedCount = chosen.reduce((sum, check) => sum + check.size, 0);
 console.log(failures.length ? `${failures.length} problems in ${checkedCount} scenarios` : `browser check passed: ${checkedCount} scenarios`);
 process.exit(failures.length ? 1 : 0);

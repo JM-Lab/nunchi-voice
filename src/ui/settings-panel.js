@@ -2,6 +2,7 @@ import { coerceFieldValue, visibleFields } from '../lib/fields.js';
 import { element } from './dom.js';
 import { iconButton, labelWithIcon } from './icons.js';
 import { createInfoTip } from './info-tip.js';
+import { toolsSection } from './tools-panel.js';
 
 function optionLabel(value, translate) {
   return translate.has(`option.${value}`) ? translate(`option.${value}`) : value;
@@ -234,6 +235,7 @@ function fieldBlocks(props, context) {
     commonFields.length ? element('p', { className: 'subhead' }, translate('settings.commonTitle')) : null,
     ...groupSections(commonFields, settings, context, { openByDefault: true }),
     unusedCommonNote(props),
+    ...toolsSection(props),
     ownFields.length ? element('p', { className: 'subhead' }, translate('settings.engineTitle', { engine: translate(adapter.labelKey) })) : null,
     ...groupSections(ownFields, settings, context),
   ];
