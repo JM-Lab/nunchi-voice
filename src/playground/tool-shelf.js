@@ -6,14 +6,23 @@ import { createServerScreen } from './server-screen.js';
 
 const loadBundledInspector = () => import('./inspector.js');
 const SAMPLE_TOOLS_ID = 'sample';
+const PAGE_TOOLS_ID = 'page';
 const BAD_ARGUMENTS = 'The arguments of this tool call were not a JSON object.';
 
-export function createToolShelf({ translate, toolSetup, screen, clientInfo, loadInspector = loadBundledInspector, clock = systemClock, isTalking = () => false, onSay = () => {}, onChange, onCall }) {
+function readPageTools(candidates) {
+  return (Array.isArray(candidates) ? candidates : [])
+    .filter((tool) => typeof tool?.run === 'function')
+    .map((tool) => ({ ...tool, approval: tool.approval ?? (tool.annotations?.destructiveHint === true ? 'ask' : undefined) }));
+}
+
+export function createToolShelf({ translate, toolSetup, pageTools, mcpServers, acceptsServers = true, hasSampleTools = true, screen, clientInfo, loadInspector = loadBundledInspector, clock = systemClock, isTalking = () => false, hasLiveModel = isTalking, onSay = () => {}, onChange, onCall }) {
   const undecided = new Map();
   const madeCalls = new Map();
   const approvals = new Map();
   const proxy = createMcpProxy({
     setup: toolSetup,
+    servers: mcpServers,
+    acceptsServers,
     loadInspector,
     clientInfo,
     approve: decideOn,
@@ -46,23 +55,27 @@ export function createToolShelf({ translate, toolSetup, screen, clientInfo, load
     return decision;
   }
 
+  function askByButton(call, isButtonOnly) {
+    noteApproval(call.callId, { approvalBy: isButtonOnly ? 'button' : null });
+    showAgain(call.callId);
+    return waitForButton(call);
+  }
+
   function decideOn(call, { tool }) {
     const isButtonOnly = tool.annotations.destructiveHint === true;
-    if (isButtonOnly || !isTalking()) {
-      noteApproval(call.callId, { approvalBy: isButtonOnly ? 'button' : null });
-      showAgain(call.callId);
-      return waitForButton(call);
-    }
+    const isModelAsking = isTalking() || (isButtonOnly && hasLiveModel());
+    if (!isModelAsking) return askByButton(call, isButtonOnly);
     const answer = spoken.answerTo(call);
     if (answer) return takeAnswer(call, answer);
     if (!spoken.isAsked(call)) {
-      noteApproval(call.callId, { approvalBy: 'voice' });
-      spoken.ask(call);
-      return 'later';
+      noteApproval(call.callId, { approvalBy: isButtonOnly ? 'button' : 'voice' });
+      spoken.ask(call, { isButtonOnly });
+      return isButtonOnly ? 'laterOnScreen' : 'later';
     }
     const isReplyComing = spoken.whenAnswered(call, (lateAnswer) => undecided.get(call.callId)?.resolve(takeAnswer(call, lateAnswer)));
-    if (!isReplyComing) spoken.drop(call);
-    return waitForButton(call);
+    if (isReplyComing) return waitForButton(call);
+    spoken.drop(call);
+    return askByButton(call, isButtonOnly);
   }
 
   function showAgain(callId) {
@@ -91,7 +104,9 @@ export function createToolShelf({ translate, toolSetup, screen, clientInfo, load
     }
     const modelHasToKnow = spoken.decide(callId, decision);
     showAgain(callId);
-    if (modelHasToKnow) onSay(translate(decision === 'deny' ? 'tool.say.deny' : 'tool.say.allow'));
+    if (!modelHasToKnow) return;
+    const place = approvals.get(callId)?.approvalBy === 'button' ? 'pressed' : 'say';
+    onSay(translate(`tool.${place}.${decision === 'deny' ? 'deny' : 'allow'}`));
   }
 
   async function run({ callId, name, args, argsText }, answer) {
@@ -108,12 +123,15 @@ export function createToolShelf({ translate, toolSetup, screen, clientInfo, load
     if (event.type === 'tool.cancel') event.callIds.forEach(proxy.cancel);
   }
 
-  proxy.addTools(SAMPLE_TOOLS_ID, createSampleTools(), { label: translate('tools.sample'), approval: 'hint', enabled: false });
+  const ownTools = readPageTools(pageTools);
+  if (ownTools.length) proxy.addTools(PAGE_TOOLS_ID, ownTools, { label: translate('tools.page') });
+  if (hasSampleTools) proxy.addTools(SAMPLE_TOOLS_ID, createSampleTools(), { label: translate('tools.sample'), approval: 'hint', enabled: false });
   proxy.on('change', onChange);
   proxy.on('call', noteCall);
 
   return {
     servers,
+    acceptsServers,
     sources: proxy.sources,
     entries: proxy.entries,
     offered,

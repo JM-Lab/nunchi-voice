@@ -30,10 +30,21 @@ function withHash(name, seed, maxLength) {
   return `${name.slice(0, maxLength - ending.length)}${ending}`;
 }
 
+export function describeRenamed({ sentName, tool }) {
+  return sentName.endsWith(tool.name) ? tool.description : [tool.name, tool.description].filter(Boolean).join(': ');
+}
+
+function allowedToolName(toolName, forbidden) {
+  const replaced = toolName.replace(forbidden, '_');
+  if (replaced === toolName) return toolName;
+  return replaced.replace(/_{2,}/g, '_').replace(/^_|_$/g, '') || `tool_${shortHash(toolName)}`;
+}
+
 export function assignSentNames(entries, nameRule = DEFAULT_NAME_RULE) {
   const named = entries.map((entry) => {
-    const fullName = entry.alias ? `${entry.alias}__${entry.toolName}` : entry.toolName;
-    const allowedName = fullName.replace(nameRule.forbidden, '_');
+    const prefix = entry.alias ? `${entry.alias}__` : '';
+    const fullName = `${prefix}${entry.toolName}`;
+    const allowedName = `${prefix}${allowedToolName(entry.toolName, nameRule.forbidden)}`;
     const sentName = allowedName.length > nameRule.maxLength ? withHash(allowedName, fullName, nameRule.maxLength) : allowedName;
     return { fullName, sentName, seed: `${entry.sourceId}\n${entry.toolName}` };
   });

@@ -4,7 +4,7 @@ import { codedError } from './values.js';
 const PHASES = { idle: 'idle', connecting: 'connecting', connected: 'ready', failed: 'failed' };
 const NO_LIMIT = 0;
 
-export function createMcpUpstream({ address }) {
+export function createMcpUpstream({ address, name = '' }) {
   let owner = null;
   let request = null;
   let server = {};
@@ -45,7 +45,7 @@ export function createMcpUpstream({ address }) {
 
   return {
     kind: 'mcp',
-    label: () => server.name || new URL(address).host,
+    label: () => server.name || name || new URL(address).host,
     state,
     tools: () => tools,
     call,

@@ -44,7 +44,7 @@ async function readBody(request) {
   return Buffer.concat(pieces).toString();
 }
 
-export function createLocalMcpServer({ tools = ORDER_TOOLS } = {}) {
+export function createLocalMcpServer({ tools = ORDER_TOOLS, token = null } = {}) {
   const received = [];
   const server = createServer(async (request, response) => {
     const sharingHeaders = {
@@ -58,6 +58,10 @@ export function createLocalMcpServer({ tools = ORDER_TOOLS } = {}) {
     }
     if (request.method !== 'POST') {
       response.writeHead(405, sharingHeaders).end();
+      return;
+    }
+    if (token && request.headers.authorization !== `Bearer ${token}`) {
+      response.writeHead(401, sharingHeaders).end();
       return;
     }
     const message = JSON.parse(await readBody(request));

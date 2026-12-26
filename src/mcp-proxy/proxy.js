@@ -1,10 +1,11 @@
 import { hidesQuery, numberedAddress, safeAddress } from './address.js';
 import { createCalls } from './calls.js';
 import { createConnection } from './connection.js';
+import { readGivenServers } from './given-servers.js';
 import { drawTrace, loadFromInspector, mountInspector } from './inspector.js';
 import { createLocalUpstream } from './local-upstream.js';
 import { createMcpUpstream } from './mcp-upstream.js';
-import { DEFAULT_NAME_RULE, assignSentNames, cleanAlias, freeAlias } from './names.js';
+import { DEFAULT_NAME_RULE, assignSentNames, cleanAlias, describeRenamed, freeAlias } from './names.js';
 import { SOURCE_APPROVALS, TOOL_MODES, createAllowances, defaultModeOf } from './policy.js';
 import { newLocalSettings, newServerSettings, readCallTimeout, readSetup, writeSetup } from './setup.js';
 import { codedError, jsonCopy } from './values.js';
@@ -25,6 +26,8 @@ const SYSTEM_CLOCK = {
 export function createMcpProxy({
   setup,
   tools: pageTools,
+  servers: serverCandidates,
+  acceptsServers = true,
   approve,
   answer,
   loadInspector,
@@ -35,6 +38,7 @@ export function createMcpProxy({
   clientInfo,
   clock = SYSTEM_CLOCK,
 } = {}) {
+  const givenServers = readGivenServers(serverCandidates);
   const sources = new Map();
   const listeners = new Map(EVENT_NAMES.map((eventName) => [eventName, new Set()]));
   const allowances = createAllowances();
@@ -136,7 +140,7 @@ export function createMcpProxy({
       key: null,
       isSaved: settings !== null,
       settings: settings ?? newServerSettings(address, alias, takenAliases()),
-      upstream: createMcpUpstream({ address }),
+      upstream: createMcpUpstream({ address, name: givenServers.get(address)?.name }),
     };
     sources.set(id, source);
     return source;
@@ -150,7 +154,7 @@ export function createMcpProxy({
     let freeAddress = address;
     for (let i = 2; sources.get(`${SERVER_ID_PREFIX}${freeAddress}`)?.upstream.owner(); i += 1) freeAddress = numberedAddress(address, i);
     const saved = sources.get(`${SERVER_ID_PREFIX}${freeAddress}`);
-    if (!saved && server.state === 'idle') return null;
+    if (!saved && (server.state === 'idle' || !acceptsServers)) return null;
     const source = saved ?? addServerSource(freeAddress);
     const { request } = inspector;
     source.key = server.key;
@@ -209,7 +213,7 @@ export function createMcpProxy({
         element,
         theme,
         stylesheetUrl,
-        options: { ...(clientInfo ? { clientInfo } : {}), ...options },
+        options: { ...(clientInfo ? { clientInfo } : {}), ...(givenServers.size ? { servers: [...givenServers.values()] } : {}), ...options },
         onChange: readServers,
       });
     } finally {
@@ -271,7 +275,7 @@ export function createMcpProxy({
 
   function removeSource(id) {
     const source = sources.get(id);
-    if (!source) return false;
+    if (!source || givenServers.has(source.address)) return false;
     const owner = source.upstream.owner?.();
     if (owner && owner === inspector) return false;
     sources.delete(id);
@@ -301,7 +305,12 @@ export function createMcpProxy({
   }
 
   function listTools() {
-    return entries.filter((entry) => isOffered(entry) && entry.isAvailable).map(({ sentName, sourceId, tool }) => ({ ...jsonCopy(tool, {}), name: sentName, sourceId }));
+    return entries.filter((entry) => isOffered(entry) && entry.isAvailable).map((entry) => ({
+      ...jsonCopy(entry.tool, {}),
+      name: entry.sentName,
+      description: describeRenamed(entry),
+      sourceId: entry.sourceId,
+    }));
   }
 
   function listSources() {
@@ -337,11 +346,11 @@ export function createMcpProxy({
 
   function getSetup() {
     const servers = new Map(serverSources().filter((source) => source.isSaved).map((source) => [source.address, source.settings]));
-    return writeSetup({ servers, local: localSettings, callTimeoutMs: chosenCallTimeoutMs });
+    return writeSetup({ servers, givenServers, local: localSettings, callTimeoutMs: chosenCallTimeoutMs });
   }
 
   function takeSetup(newSetup) {
-    const { servers, local, callTimeoutMs: newCallTimeoutMs } = readSetup(newSetup);
+    const { servers, local, callTimeoutMs: newCallTimeoutMs } = readSetup(newSetup, { givenServers, acceptsServers });
     chosenCallTimeoutMs = newCallTimeoutMs;
     const unsaved = [];
     for (const source of serverSources()) {

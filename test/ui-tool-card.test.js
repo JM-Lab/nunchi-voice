@@ -145,3 +145,12 @@ test('a call asked about in the conversation says how to answer, keeps its butto
   panel.showToolCall({ callId: 'c3', state: 'waiting', waitingFor: 'approval', approvalBy: 'button' });
   assert.match(note(2).textContent, /only a button/);
 });
+
+test('a card shows the real name of a tool whose sent name had to change', () => {
+  const { container, panel } = setup();
+  panel.handle({ ...CALL, name: 'shop__caf__menu' }, SUMMARY);
+  panel.showToolCall({ callId: 'c1', state: 'running', toolName: 'café_menu' });
+  panel.handle({ ...CALL, callId: 'c2' }, SUMMARY);
+  panel.showToolCall({ callId: 'c2', state: 'running', toolName: 'read' });
+  assert.deepEqual(container.querySelectorAll('.tool-name').map((node) => [node.textContent, node.title]), [['café_menu', 'shop__caf__menu'], ['files__read', 'files__read']]);
+});
