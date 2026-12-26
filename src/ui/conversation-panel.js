@@ -1,11 +1,19 @@
 import { element } from './dom.js';
 import { messageText } from './format.js';
 import { iconButton, labelWithIcon } from './icons.js';
+import { createToolCard } from './tool-card.js';
 
 const DISCONNECT_KEYS = { idle: 'disconnect.idle', expired: 'disconnect.expired', content: 'disconnect.content' };
+const ENDED_STATES = ['closed', 'failed'];
 
-export function createConversationPanel(container, { translate, onSendText, onVoiceMode }) {
+function recordedToolState({ isError }) {
+  if (typeof isError !== 'boolean') return 'cancelled';
+  return isError ? 'failed' : 'done';
+}
+
+export function createConversationPanel(container, { translate, onSendText, onVoiceMode, onToolDecision }) {
   const bubbles = new Map();
+  const toolCards = new Map();
   const list = element('div', { className: 'messages' });
   const emptyNote = element('p', { className: 'empty' });
   const textInput = element('input', { type: 'text', placeholder: translate('conversation.textPlaceholder') });
@@ -74,11 +82,37 @@ export function createConversationPanel(container, { translate, onSendText, onVo
     addMeta(turnId, translate('conversation.interrupted'), 'tag warn');
   }
 
+  function addToolCard(callId, { name, args }) {
+    emptyNote.remove();
+    const card = createToolCard({ translate, name, args, onDecide: (decision) => onToolDecision?.(callId, decision) });
+    toolCards.set(callId, card);
+    list.append(card.root);
+    scrollToEnd();
+    return card;
+  }
+
+  function showToolCall({ callId, ...change }) {
+    toolCards.get(callId)?.update(change);
+    if (change.waitingFor) scrollToEnd();
+  }
+
+  function endOpenToolCards() {
+    for (const card of toolCards.values()) if (!card.isSettled()) card.update({ state: 'cancelled' });
+  }
+
+  function handleTool(event) {
+    if (event.type === 'tool.call') addToolCard(event.callId, { name: event.name, args: event.argsText ?? event.args }).update({ state: 'running' });
+    if (event.type === 'tool.cancel') event.callIds.forEach((callId) => showToolCall({ callId, state: 'cancelled' }));
+    if (event.type === 'tool.result') showToolCall({ ...event, state: event.isError ? 'failed' : 'done' });
+    if (event.type === 'state' && ENDED_STATES.includes(event.state)) endOpenToolCards();
+  }
+
   function handle(event, summary) {
+    handleTool(event);
     if (event.type === 'user.partial') appendDelta(event.turnId, 'user', event.delta);
     if (event.type === 'user.final') finalize(event.turnId, 'user', event.text);
     if (event.type === 'bot.partial') appendDelta(event.turnId, 'bot', event.delta);
-    if (event.type === 'bot.final') finalize(event.turnId, 'bot', event.text);
+    if (event.type === 'bot.final' && (event.text || bubbles.has(event.turnId))) finalize(event.turnId, 'bot', event.text);
     if (event.type === 'audio.out.start') {
       bubbleFor(event.turnId, 'bot');
       addLatency(event.turnId, summary.latencyByTurn[event.turnId]);
@@ -111,6 +145,7 @@ export function createConversationPanel(container, { translate, onSendText, onVo
 
   function reset() {
     bubbles.clear();
+    toolCards.clear();
     list.replaceChildren(emptyNote);
   }
 
@@ -133,6 +168,10 @@ export function createConversationPanel(container, { translate, onSendText, onVo
     showNotice(heading, 'system-note neutral');
     turns.forEach((turn, index) => {
       const turnId = `record-${index}`;
+      if (turn.role === 'tool') {
+        addToolCard(turnId, turn).update({ ...turn, state: recordedToolState(turn) });
+        return;
+      }
       finalize(turnId, turn.role, turn.text);
       addLatency(turnId, turn.latencyMs);
       if (turn.interrupted) markInterrupted(turnId);
@@ -140,5 +179,5 @@ export function createConversationPanel(container, { translate, onSendText, onVo
     for (const note of notes) showError(note);
   }
 
-  return { handle, reset, setTextInput, setIdleHint, showNotice, showRecord };
+  return { handle, reset, setTextInput, setIdleHint, showNotice, showRecord, showToolCall };
 }

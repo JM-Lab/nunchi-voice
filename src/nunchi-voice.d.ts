@@ -1,4 +1,5 @@
 import type { Credential, CredentialRequest } from './engine.js';
+import type { ProxySetup, ProxySetupInput } from './mcp-proxy.js';
 
 export type { Credential, CredentialRequest };
 
@@ -68,7 +69,9 @@ export interface PlaygroundOptions {
   fields?: Record<string, Record<string, FieldOverride>>;
   initial?: SettingsInput | null;
   presets?: Preset[];
-  features?: { keyInput?: boolean; demo?: boolean; history?: boolean; about?: boolean; defaultPresets?: boolean };
+  features?: { keyInput?: boolean; demo?: boolean; history?: boolean; about?: boolean; defaultPresets?: boolean; tools?: boolean };
+  toolSetup?: ProxySetupInput | null;
+  onToolSetupChange?: (toolSetup: ProxySetup) => void;
   onSettingsChange?: (snapshot: SettingsSnapshot) => void;
   onSavePreset?: (snapshot: NamedSettings) => void;
   onDeletePreset?: (preset: { id: string; name: string }) => void;
@@ -80,6 +83,8 @@ export interface Playground {
   getSettings(): SettingsSnapshot;
   applySettings(snapshot: SettingsInput): boolean;
   setPresets(presets: Preset[]): void;
+  getToolSetup(): ProxySetup | null;
+  applyToolSetup(toolSetup: ProxySetupInput): void;
 }
 
 export function mountPlayground(element: HTMLElement, options?: PlaygroundOptions): Playground;

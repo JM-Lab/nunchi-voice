@@ -875,6 +875,73 @@ details.group:not([open]) {
   color: var(--warn);
 }
 
+.tool-card {
+  max-width: 78%;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel);
+}
+
+.tool-card[data-state="waiting"] {
+  border-color: var(--warn);
+}
+
+.tool-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+
+.tool-head .icon {
+  width: 15px;
+  height: 15px;
+  color: var(--muted);
+}
+
+.tool-name {
+  font-family: var(--mono);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.tool-source,
+.tool-label,
+.tool-details > summary {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.tool-details > summary {
+  margin-top: 4px;
+  cursor: pointer;
+}
+
+.tool-label {
+  margin-top: 6px;
+}
+
+.tool-text {
+  max-height: 180px;
+  margin: 2px 0 0;
+  padding: 6px 8px;
+  overflow: auto;
+  border-radius: var(--radius-small);
+  background: var(--bg);
+  font-family: var(--mono);
+  font-size: 11px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.tool-decision {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+
 .system-note.neutral {
   color: var(--muted);
   border-color: var(--line);

@@ -10,7 +10,7 @@ import { SUB_PATH } from '../scripts/serve.js';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const ENTRY_NAMES = ['nunchi-voice', 'engine', 'audio', 'components'];
-const BUILT_FILES = ['index.html', 'auto.js', 'auto.d.ts', 'saved-presets.js', 'page.css', 'nunchi-voice.js.map', 'style.css', 'favicon.svg', 'pcm-capture-worklet.js', 'mock-voice/en/bot-0.m4a', 'mock-voice/ko/typed.m4a', ...ENTRY_NAMES.flatMap((name) => [`${name}.js`, `${name}.d.ts`])];
+const BUILT_FILES = ['index.html', 'auto.js', 'auto.d.ts', 'saved-presets.js', 'saved-tool-setup.js', 'page.css', 'nunchi-voice.js.map', 'style.css', 'favicon.svg', 'pcm-capture-worklet.js', 'mock-voice/en/bot-0.m4a', 'mock-voice/ko/typed.m4a', ...ENTRY_NAMES.flatMap((name) => [`${name}.js`, `${name}.d.ts`])];
 
 test('the build writes one folder with every file the page needs and only relative paths', () => {
   const outdir = mkdtempSync(join(tmpdir(), 'voice-ai-build-'));

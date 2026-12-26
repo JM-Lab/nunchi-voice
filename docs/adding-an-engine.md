@@ -30,7 +30,7 @@ An adapter exports one value. This is all the shared code reads.
 | `credentialKinds` | The credentials it accepts, out of `token`, `exchangeSdp` and `apiKey` |
 | `capabilities` | `textInput` (typed messages), `liveSettings` (settings that change during a session) |
 | `fields` | The settings. The screen draws the form from these alone. The **i** beside a field shows the text `help.<field key>`, or the one its `helpKey` names when the field works differently on this engine |
-| `openRequest(settings)` | The request that opens the connection. It never holds a key |
+| `openRequest(settings, { tools })` | The request that opens the connection, with the tools declared in the provider's shape when there are any (2.1.1). It never holds a key |
 | `updateMessages(settings)` | Messages that change settings during a session (when `liveSettings` is true) |
 | `textMessages(text)` | Messages for typed text (when `textInput` is true) |
 | `interruptMessages({ itemId, playedMs })` | Messages to send when the person cuts in. An empty list if the server truncates by itself |
@@ -47,9 +47,10 @@ Only when needed:
 | `noteMicrophoneStart(state, at)` | Told when the microphone opened, for a server that does not report the start of speech |
 | `farewellMessages()` | What to say before hanging up. With it, the session waits in `closing` for the adapter's `closed`, up to 3 seconds |
 | `replyMessages(message, state)` | An immediate reply to a server message |
+| `toolSupport(settings)`, `toolAnswerMessages(answer, state)` | Tool calls (2.1.1) |
 | `webrtc` | Signaling for the `openai-webrtc` transport: `exchangeSdp(context)` and `waitForIceGathering` |
 
-The normalized events are `state` (`connecting`, `connected`, `ready`, `reconnecting`, `closing`, `failed`, `closed`), `vad.start`, `vad.stop`, `user.partial`, `user.final`, `bot.partial`, `bot.final`, `audio.out.start`, `audio.out.end`, `usage`, `interrupted`, `error`, `disconnected`, `work.start`, `work.end`, `standby.start`, `standby.end` and `notice`. An engine that has to count turns itself uses `src/adapters/turns.js`, as Gemini Live and GPT-Live do.
+The normalized events are `state` (`connecting`, `connected`, `ready`, `reconnecting`, `closing`, `failed`, `closed`), `vad.start`, `vad.stop`, `user.partial`, `user.final`, `bot.partial`, `bot.final`, `audio.out.start`, `audio.out.end`, `usage`, `interrupted`, `error`, `disconnected`, `work.start`, `work.end`, `standby.start`, `standby.end`, `tool.call`, `tool.cancel` and `notice`. The session itself adds `tool.result`. An engine that has to count turns itself uses `src/adapters/turns.js`, as Gemini Live and GPT-Live do.
 
 Rules for the events:
 
@@ -62,9 +63,20 @@ Rules for the events:
 
 A field named `instructions`, `language`, `prefixPaddingMs` or `silenceDurationMs` becomes a shared setting, and its value follows the person across engines. If the meaning is the same, use the same name and the same kind.
 
+#### 2.1.1 Tools
+
+The adapter only translates. It does not know where a tool comes from or who runs it.
+
+- `toolSupport(settings)` returns `{ calls, chooser }`. `calls` says whether this model takes function tools. `chooser` is `voice` when the voice model picks the tool, or `delegate` when a second model behind it does; the screen then says that this model is billed apart.
+- `openRequest(settings, { tools })` gets `[{ name, description, inputSchema }]`. The list is fixed for the session. Without tools the request must stay exactly as it was.
+- `normalize` turns a call into `{ type: 'tool.call', callId, name, args, origin }` once its arguments are complete. `origin` is `model` or `delegate`. When the arguments are not a JSON object, `args` is `{}` and `argsText` holds what came. A call the provider takes back becomes `{ type: 'tool.cancel', callIds }`.
+- `toolAnswerMessages({ callId, name, output, isError }, state)` returns the messages for one answer, and whatever has to follow so that the model speaks. `output` is any JSON value.
+
+When to let the model go on is the part that goes wrong. If one response makes two calls, wait for both answers. The two OpenAI engines share `src/adapters/tool-replies.js`: it sends `response.create` once, after the response has ended, every call in it is answered, no other response is open and nobody is speaking. Gemini Live gets all the answers to one message in one message, because on the real server it called a tool again, or said a wrong value, when they came one by one.
+
 ### 2.2 The demo script (`src/adapters/mock/<engine>-script.js`)
 
-It plays the conversation in `src/i18n/mock-content.js` in the shape of the messages the engine really sends. The demo and the tests run this script through the same session code. An engine that takes typed text answers it in `reply`. With `farewellMessages`, also return the last event that answers the farewell.
+It plays the conversation in `src/i18n/mock-content.js` in the shape of the messages the engine really sends. The demo and the tests run this script through the same session code. An engine that takes typed text answers it in `reply`. With `farewellMessages`, also return the last event that answers the farewell. When the request declares the tool named in `toolScene`, the script starts with that scene: it makes the call, waits for the answer, speaks the result (or `failedBot` after an error) and carries on with the conversation.
 
 ### 2.3 Registration and data
 
@@ -83,7 +95,7 @@ For OpenAI's WebRTC way (exchange SDP, then receive events over a data channel),
 - `test/adapter-contract.test.js` goes through `ADAPTERS` and asks every engine the same questions: fields and text, no key in the request, unknown messages, the whole demo in both languages, typed text, stopping. A new engine passes without changes to this file.
 - What only this engine does goes in `test/<engine>.test.js`, with messages in the exact shape of the provider's documentation.
 - A test that runs the engine end to end goes in `test/integration-<engine>.test.js`. `test/helpers/fake-browser.js` gives a fake `fetch`, `WebSocket`, `RTCPeerConnection` and microphone, and `test/helpers/playground-harness.js` presses the screen. Cover starting with a key, a spoken turn, typed text, cutting in, the server ending the session, a wrong key and a host's credentials.
-- For a new company, add its stand-in (its address and the few messages it answers) to `scripts/browser-fake-providers.js`, because the rehearsal in `npm run check:browser` runs every registered engine. For a new kind of connection, add to `SERVER_CREDENTIALS` in `scripts/key-host.js` how a server gets a token or exchanges the SDP.
+- For a new company, add its stand-in (its address and the few messages it answers) to `scripts/browser-fake-providers.js`, because the rehearsal in `npm run check:browser` runs every registered engine, tools included. For a new kind of connection, add to `SERVER_CREDENTIALS` in `scripts/key-host.js` how a server gets a token or exchanges the SDP.
 - Run `npm run check`, `npm test` and `npm run check:browser`.
-- Check with a real key using `npm run check:live`. The key is read from `<PLATFORM_ID>_API_KEY`, so a new platform needs nothing more.
+- Check with a real key using `npm run check:live`. The key is read from `<PLATFORM_ID>_API_KEY`, so a new platform needs nothing more. Add `-- --tools` for an engine with tool calls: it asks for two sample tools in one sentence and checks that the answer uses the result.
 - An order of events taken from documentation can differ from the real one. On the first run with a real key, save the raw events from the history and copy their order into `test/<engine>.test.js` and `scripts/browser-fake-providers.js`.

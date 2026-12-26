@@ -1,5 +1,6 @@
 import { mountPlayground } from './nunchi-voice.js';
 import { createSavedPresets } from './saved-presets.js';
+import { createSavedToolSetup } from './saved-tool-setup.js';
 
 const ROOT_ID = 'nunchi-voice';
 
@@ -13,10 +14,13 @@ function appendFullPageRoot() {
 }
 
 const savedPresets = createSavedPresets(() => localStorage);
+const savedToolSetup = createSavedToolSetup(() => localStorage);
 
 const playground = mountPlayground(document.getElementById(ROOT_ID) ?? appendFullPageRoot(), {
   language: new URLSearchParams(location.search).get('lang'),
   presets: savedPresets.list(),
   onSavePreset: (preset) => playground.setPresets(savedPresets.save(preset)),
+  toolSetup: savedToolSetup.read(),
+  onToolSetupChange: savedToolSetup.save,
   onDeletePreset: ({ id }) => playground.setPresets(savedPresets.remove(id)),
 });
