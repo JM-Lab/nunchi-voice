@@ -62,6 +62,17 @@ const OPEN_HELP_FITS = `(() => {
   return Boolean(box) && box.left >= 0 && box.top >= 0 && box.right <= window.innerWidth && box.bottom <= window.innerHeight;
 })()`;
 
+const LOWEST_CONTRAST = 4.5;
+const contrastOf = (selector) => `(() => {
+  const brightness = (color) => color.match(/[\\d.]+/g).slice(0, 3)
+    .map((channel) => channel / 255)
+    .map((channel) => (channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4))
+    .reduce((sum, channel, index) => sum + channel * [0.2126, 0.7152, 0.0722][index], 0);
+  const style = getComputedStyle(inApp(${JSON.stringify(selector)}));
+  const [darker, lighter] = [brightness(style.color), brightness(style.backgroundColor)].sort((first, second) => first - second);
+  return (lighter + 0.05) / (darker + 0.05);
+})()`;
+
 const helpTarget = (helpIndex) => `(async () => {
   const button = allInApp('.info-button')[${helpIndex}];
   button.scrollIntoView({ block: 'nearest' });
@@ -461,7 +472,7 @@ async function runServerScenario(baseUrl) {
   };
   const orders = createLocalMcpServer();
   const address = `http://localhost:${await listenOnAnyPort(orders.server)}/mcp`;
-  const page = await openPage({ ...DESKTOP, fakeMicrophone: true, initScript: FAKE_PROVIDERS_SCRIPT });
+  const page = await openPage({ ...DESKTOP, colorScheme: 'dark', fakeMicrophone: true, initScript: FAKE_PROVIDERS_SCRIPT });
   const callFromModel = (id, name) => page.evaluate(`fakeProvider.socket().deliver(${JSON.stringify({ toolCall: { functionCalls: [{ id, name, args: { order_id: '42' } }] } })})`);
   const cardState = (index) => `allInApp('.tool-card')[${index}]?.dataset.state`;
   const openWindow = "inApp('[id$=\"-mcp-open\"]').click()";
@@ -476,6 +487,10 @@ async function runServerScenario(baseUrl) {
     await page.pressEnter();
     await page.waitFor("inApp('.mcp-offered').textContent.startsWith('2 ')");
     await checkLayout(page, expect, 'server window');
+    for (const selector of ['.mcp-screen .mcpi-run', '.mcp-screen .mcpi-pick.is-on']) {
+      const contrast = await page.evaluate(contrastOf(selector));
+      expect(contrast >= LOWEST_CONTRAST, `${selector} is hard to read on a dark screen (contrast ${contrast.toFixed(1)})`);
+    }
     await page.evaluate(closeWindow);
     await startWithKey(page, ACCEPTED_KEY);
     await page.waitFor(stateIs('ready'));

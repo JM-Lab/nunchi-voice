@@ -51,6 +51,7 @@ export interface ToolSource {
   label: string;
   url?: string;
   alias?: string;
+  icon?: string;
   enabled: boolean;
   approval: SourceApproval;
   phase: SourcePhase;
@@ -106,6 +107,7 @@ export interface GivenServer {
   url: string;
   name?: string;
   desc?: string;
+  icon?: string;
   headers?: Record<string, string>;
   timeouts?: { connect?: number; request?: number; total?: number };
 }

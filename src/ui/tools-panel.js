@@ -1,5 +1,6 @@
 import { element } from './dom.js';
-import { iconButton, labelWithIcon } from './icons.js';
+import { initialsOf, tintOf } from '../lib/initials.js';
+import { icon, iconButton, labelWithIcon } from './icons.js';
 import { createInfoTip } from './info-tip.js';
 
 const GROUP = 'tools';
@@ -8,6 +9,33 @@ const TROUBLED_PHASES = ['failed', 'needsSignIn'];
 const APPROVALS = ['hint', 'ask', 'auto'];
 const MODES = ['auto', 'ask', 'off'];
 const DEFAULT_MODE = 'default';
+const KINDS = {
+  readOnly: { iconName: 'eye', textKey: 'tools.kind.readOnly' },
+  write: { iconName: 'pencil', textKey: 'tools.kind.write' },
+  destructive: { iconName: 'trash', textKey: 'tools.kind.destructive' },
+};
+const AVATAR_SIZE = 28;
+
+function kindOf({ annotations = {} }) {
+  if (annotations.readOnlyHint === true) return 'readOnly';
+  return annotations.destructiveHint === true ? 'destructive' : 'write';
+}
+
+function hostOf(address) {
+  return address ? new URL(address).host : '';
+}
+
+function avatarOf(source) {
+  if (source.kind !== 'mcp') return element('span', { className: 'source-avatar plain', 'aria-hidden': 'true' }, icon('wrench'));
+  const tile = element('span', { className: 'source-avatar', 'aria-hidden': 'true' });
+  const showInitials = () => {
+    tile.dataset.tint = tintOf(source.label);
+    tile.replaceChildren(initialsOf(source.label));
+  };
+  if (!source.icon) showInitials();
+  else tile.append(element('img', { src: source.icon, alt: '', width: AVATAR_SIZE, height: AVATAR_SIZE, decoding: 'async', referrerPolicy: 'no-referrer', onError: showInitials }));
+  return tile;
+}
 
 function sourceState({ phase, toolCount, offeredCount, enabled }, translate) {
   if (phase === 'ready' && enabled && offeredCount < toolCount) return translate('tools.someOn', { on: offeredCount, count: toolCount });
@@ -34,8 +62,14 @@ export function toolsSection({ translate, idFor, tools, sessionActive, isGroupOp
     const inputId = idFor(inputName);
     const modeText = (mode) => translate(`tools.mode.${mode}`);
     const options = [[DEFAULT_MODE, translate('tools.defaultMode', { mode: modeText(defaultMode) })], ...MODES.map((mode) => [mode, modeText(mode)])];
-    return element('div', { className: 'field field-inline tool-mode' }, [
-      element('label', { for: inputId, title: [sentName, tool.description].filter(Boolean).join('\n') }, tool.name),
+    const kind = kindOf(tool);
+    const { iconName, textKey } = KINDS[kind];
+    const kindText = translate(textKey);
+    return element('div', { className: 'field field-inline tool-mode', dataset: { kind, mode: chosenMode ?? defaultMode } }, [
+      element('label', { for: inputId, title: [sentName, tool.description].filter(Boolean).join('\n') }, [
+        element('span', { className: 'tool-kind', title: kindText }, labelWithIcon(iconName, kindText, { textHidden: true })),
+        element('span', { className: 'tool-mode-name' }, tool.name),
+      ]),
       choice(inputId, chosenMode ?? DEFAULT_MODE, options, (mode) => onToolMode(sourceId, tool.name, mode === DEFAULT_MODE ? null : mode)),
     ]);
   }
@@ -80,15 +114,17 @@ export function toolsSection({ translate, idFor, tools, sessionActive, isGroupOp
   function sourceRow(source, inputName, extras = []) {
     const inputId = idFor(inputName);
     const badgeClass = TROUBLED_PHASES.includes(source.phase) ? 'badge warn' : 'badge';
+    const host = hostOf(source.url);
     const labelNode = element('label', { for: inputId, title: source.url ?? '' }, [
       element('span', { className: 'source-name' }, source.label),
       element('span', { className: badgeClass }, sourceState(source, translate)),
+      host && host !== source.label ? element('span', { className: 'source-host' }, host) : null,
     ]);
-    const row = element('div', { className: 'field field-inline' }, [
-      element('div', { className: 'label-row' }, [labelNode, ...extras]),
+    const row = element('div', { className: 'field field-inline source-head' }, [
+      element('div', { className: 'label-row' }, [avatarOf(source), labelNode, ...extras]),
       element('input', { id: inputId, type: 'checkbox', checked: source.enabled, disabled: sessionActive, onChange: (event) => onSourceChange(source.id, { enabled: event.target.checked }) }),
     ]);
-    return [row, sourceDetails(source, inputName)];
+    return element('div', { className: 'source-card', dataset: { phase: source.phase ?? '', on: String(source.enabled) } }, [row, sourceDetails(source, inputName)]);
   }
 
   function serverRow(server, index) {
@@ -106,8 +142,8 @@ export function toolsSection({ translate, idFor, tools, sessionActive, isGroupOp
   const section = element('details', { className: 'group', open: isGroupOpen(GROUP, true), dataset: { group: GROUP } }, [
     element('summary', {}, [element('h3', {}, title), groupTip.button]),
     hasServerScreen ? element('button', { id: idFor('mcp-open'), type: 'button', className: 'mcp-open', onClick: () => onServersOpen() }, labelWithIcon('plug', translate('mcp.title'))) : null,
-    ...servers.flatMap(serverRow),
-    ...local.flatMap(localRow),
+    ...servers.map(serverRow),
+    ...local.map(localRow),
     isDemo && servers.length ? element('p', { className: 'hint' }, translate('tools.demoNote')) : null,
     offeredCount > 0 && chooser === 'delegate' ? element('p', { className: 'hint' }, translate('tools.delegateNote')) : null,
     offeredCount > MANY_TOOLS ? element('p', { className: 'hint strong' }, translate('tools.manyNote', { count: offeredCount })) : null,

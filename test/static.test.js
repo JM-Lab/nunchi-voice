@@ -29,7 +29,8 @@ test('the page may only talk to the hosts the transports use, and all of those a
   assert.ok(usedOrigins.size >= 2);
   for (const origin of usedOrigins) assert.ok(connectSources.includes(origin), origin);
   assert.deepEqual(directives.find(([name]) => name === 'default-src'), ['default-src', "'self'"]);
-  assert.equal(directives.some(([name]) => name === 'script-src'), false, 'scripts fall back to self only');
+  assert.deepEqual(directives.find(([name]) => name === 'img-src'), ['img-src', "'self'", 'https:'], 'servers show their own icons');
+  for (const kind of ['script-src', 'style-src', 'font-src']) assert.equal(directives.some(([name]) => name === kind), false, `${kind} falls back to self only`);
 });
 
 test('every file the page script imports is copied or built, so the published page starts', () => {

@@ -110,12 +110,12 @@ test('a host callback that throws is reported and does not stop the page', (cont
 
 test('the server window shows what the host allows: its own registry, its sign-in client, or its servers only', () => {
   const optionsFor = (options) => inspectorOptions(readOptions(options, 'https://cdn.example.test/'));
-  assert.deepEqual(optionsFor({}), {});
+  assert.deepEqual(optionsFor({}), { icons: true });
   assert.deepEqual(optionsFor({ mcpRegistryUrl: 'https://registry.example.test/v0.1/servers', mcpOAuth: { clientName: 'Voice Lab' } }), {
-    registry: 'https://registry.example.test/v0.1/servers', oauth: { clientName: 'Voice Lab' },
+    icons: true, registry: 'https://registry.example.test/v0.1/servers', oauth: { clientName: 'Voice Lab' },
   });
-  assert.deepEqual(optionsFor({ features: { mcpRegistry: false }, mcpRegistryUrl: 'https://registry.example.test/' }), { registry: false });
-  assert.deepEqual(optionsFor({ features: { mcpServers: false } }), { layout: ['servers'], registry: false });
+  assert.deepEqual(optionsFor({ features: { mcpRegistry: false }, mcpRegistryUrl: 'https://registry.example.test/' }), { icons: false, registry: false }, 'without the registry no other site is asked for a picture');
+  assert.deepEqual(optionsFor({ features: { mcpServers: false } }), { layout: ['servers'], icons: false, registry: false });
 });
 
 test('the host words of the server window follow the language of the window', () => {

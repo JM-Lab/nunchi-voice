@@ -42,6 +42,7 @@ export function inspectorOptions({ features, mcpRegistryUrl, mcpOAuth }) {
   const hasRegistry = features.mcpServers && features.mcpRegistry;
   return {
     ...(features.mcpServers ? {} : { layout: ['servers'] }),
+    icons: hasRegistry,
     ...(hasRegistry ? {} : { registry: false }),
     ...(hasRegistry && mcpRegistryUrl ? { registry: mcpRegistryUrl } : {}),
     ...(mcpOAuth ? { oauth: mcpOAuth } : {}),
