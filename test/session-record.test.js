@@ -55,12 +55,12 @@ test('a tool call is kept between the turns with its arguments, a shortened resu
   recorder.recordEvent({ type: 'user.final', turnId: 'user-1', text: 'Read it' }, NO_LATENCY);
   recorder.recordEvent({ type: 'tool.call', callId: 'c1', name: 'files__read', args: { path: 'a.txt' } }, NO_LATENCY);
   recorder.recordEvent({ type: 'tool.call', callId: 'c2', name: 'files__list', args: {} }, NO_LATENCY);
-  recorder.recordEvent({ type: 'tool.result', callId: 'c1', name: 'files__read', output: { text: 'x'.repeat(5000) }, isError: false, durationMs: 81.4 }, NO_LATENCY);
+  recorder.recordEvent({ type: 'tool.result', callId: 'c1', name: 'files__read', output: { text: 'x'.repeat(5000) }, isError: false, state: 'done', durationMs: 81.4 }, NO_LATENCY);
   recorder.recordEvent({ type: 'bot.final', turnId: 'bot-1', text: 'Done.' }, NO_LATENCY);
   const { turns } = recorder.finish({ summary: { sessionSeconds: 3 }, cost: null });
   assert.deepEqual(turns.map((turn) => turn.role), ['user', 'tool', 'tool', 'bot']);
   assert.equal(turns[1].output.length, 2000);
-  assert.deepEqual({ ...turns[1], output: null }, { role: 'tool', text: '', name: 'files__read', args: '{"path":"a.txt"}', output: null, isError: false, durationMs: 81 });
+  assert.deepEqual({ ...turns[1], output: null }, { role: 'tool', text: '', name: 'files__read', args: '{"path":"a.txt"}', output: null, isError: false, state: 'done', durationMs: 81 });
   assert.equal('output' in turns[2], false, 'a call nobody answered stays without a result');
 });
 

@@ -2,9 +2,10 @@ import { cutText, toModelResult } from './results.js';
 import { isPlainObject, jsonCopy } from './values.js';
 
 const MAX_KEPT_CALLS = 200;
-const DECISIONS = ['once', 'session', 'deny'];
+const DECISIONS = ['once', 'session', 'later', 'deny'];
 const MESSAGES = {
   declined: 'The user declined this tool call.',
+  later: 'This tool has not run yet, because the user has to allow it first. Ask the user in one short sentence whether to do exactly this, then wait for the answer. If the user agrees, call this tool again with the same arguments. If the user does not agree, do not call it.',
   noAnswer: 'Nobody answered this tool call in time.',
   cancelled: 'This tool call was cancelled.',
   notConnected: 'The server of this tool is not connected.',
@@ -93,12 +94,11 @@ export function createCalls({ clock, findEntry, describeEntry, allowances, appro
     }
   }
 
-  async function isApproved(call, entry) {
-    if (!approve) return false;
+  async function decisionOn(call, entry) {
+    if (!approve) return 'deny';
     const decision = await askPerson(call, 'approval', () => approve(copyOf(call.record), describeEntry(entry)));
-    if (!DECISIONS.includes(decision) || decision === 'deny') return false;
     if (decision === 'session') allowances.allow(entry);
-    return true;
+    return DECISIONS.includes(decision) ? decision : 'deny';
   }
 
   async function answerByHand(call, entry) {
@@ -152,7 +152,9 @@ export function createCalls({ clock, findEntry, describeEntry, allowances, appro
     if (!entry.isAvailable) return end(call, { state: 'failed', output: MESSAGES.notConnected, reason: 'notConnected' });
     try {
       const needsApproval = entry.mode === 'ask' && !allowances.allows(entry);
-      if (needsApproval && !(await isApproved(call, entry))) return end(call, { state: 'declined', output: MESSAGES.declined, reason: 'declined' });
+      const decision = needsApproval ? await decisionOn(call, entry) : 'once';
+      if (decision === 'later') return end(call, { state: 'asked', output: MESSAGES.later, isError: false });
+      if (decision === 'deny') return end(call, { state: 'declined', output: MESSAGES.declined, reason: 'declined' });
       return entry.isManual ? await answerByHand(call, entry) : await runTool(call, entry);
     } catch (error) {
       return endFailed(call, error);

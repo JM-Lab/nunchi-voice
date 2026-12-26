@@ -5,6 +5,7 @@ import { ACCEPTED_KEY, FAKE_PROVIDERS_SCRIPT, ISSUED_SECRETS } from './browser-f
 import { openPage } from './chrome.js';
 import { createKeyHost, keyFrom, keyVariablesFor, withoutKeys } from './key-host.js';
 import { readArguments, targetsFor } from './live-check-plan.js';
+import { createLocalMcpServer } from './local-mcp-server.js';
 import { AUDIBLE_DECIBELS, EVERYTHING_KEPT, NOTES, SAVED_RECORDS, SESSION_IDLE, chooseModel, click, count, lastText, loudest, metricText, sendTyped, setField, startWithKey, stateIs } from './playground-page.js';
 import { SCRIPTED_MICROPHONE_SCRIPT } from './scripted-microphone.js';
 import { SUB_PATH } from './serve.js';
@@ -18,6 +19,15 @@ const TYPED_REQUEST = 'Reply with exactly one word: pong';
 const TOOL_REQUEST = 'Use your tools to get the sample weather in Seoul and to roll one die. Then say the temperature and the roll in one short sentence.';
 const TOOLS_ASKED = ['get_sample_weather', 'roll_dice'];
 const SEOUL_TEMPERATURE = /21|twenty[- ]one/i;
+const STATUS_REQUEST = 'Use your tools to look up when order 42 is delivered. Then say the day in one short sentence.';
+const SERVER_ALIAS = 'orders';
+const STATUS_TOOL = 'order_status';
+const INVOICE_REQUEST = 'Now use your tools to get the invoice of order 42.';
+const INVOICE_TOOL = 'order_invoice';
+const CHECK_VOICE_DIR = fileURLToPath(new URL('check-voice', import.meta.url));
+const DELIVERY_DAY = /friday/i;
+const cardsOf = (toolName) => `allInApp('.tool-card').filter((card) => card.querySelector('.tool-name').textContent.includes(${JSON.stringify(toolName)}))`;
+const CHECK_VOICE_PATH = '/voice';
 const SAMPLE_TOOLS_SWITCH = "inApp('input[id$=\"-tools-sample\"]')";
 const TOOL_CARDS = "allInApp('.tool-card').map((card) => ({ name: card.querySelector('.tool-name').textContent, state: card.dataset.state }))";
 const SPOKEN_CLIP = 'mock-voice/en/bot-0.m4a';
@@ -38,7 +48,7 @@ const ANSWER_WORDS = lastText('.bubble.bot .text');
 
 const result = (step, outcome, detail) => ({ step, outcome, detail });
 
-function mountWithHostKeys({ bundleUrl, hostUrl, platformIds }) {
+function mountWithHostKeys({ bundleUrl, hostUrl, platformIds, toolSetup }) {
   return `(async () => {
     document.body.innerHTML = '<div data-playground-host style="height: 100vh"></div>';
     const { mountPlayground } = await import(${JSON.stringify(bundleUrl)});
@@ -54,6 +64,7 @@ function mountWithHostKeys({ bundleUrl, hostUrl, platformIds }) {
     };
     window.playground = mountPlayground(document.querySelector('[data-playground-host]'), {
       language: 'en',
+      toolSetup: ${JSON.stringify(toolSetup)},
       credentials: Object.fromEntries(${JSON.stringify(platformIds)}.map((platformId) => [platformId, fromHost])),
     });
     return true;
@@ -125,6 +136,40 @@ async function tools({ page }) {
   return `called ${(await finishedTools()).join(', ')}, answered "${await page.evaluate(ANSWER_WORDS)}"`;
 }
 
+async function askedAloud({ page, toolName, request }) {
+  const cardsBefore = await page.evaluate(`${cardsOf(toolName)}.length`);
+  const answersBefore = await page.evaluate(FINISHED_ANSWERS);
+  await page.evaluate(sendTyped(request));
+  await page.waitFor(`${cardsOf(toolName)}.length > ${cardsBefore} && ${FINISHED_ANSWERS} > ${answersBefore}`, { timeoutMs: ANSWER_TIMEOUT_MS });
+  const state = await page.evaluate(`${cardsOf(toolName)}.at(-1).dataset.state`);
+  if (state !== 'asked') throw new Error(`the call of ${toolName} was ${state} instead of asked about`);
+  return page.evaluate(ANSWER_WORDS);
+}
+
+const toolCallsAt = (orders, toolName) => orders.received.filter((message) => message.method === 'tools/call' && message.params.name === toolName);
+
+async function spokenYes({ page, orders }) {
+  const question = await askedAloud({ page, toolName: STATUS_TOOL, request: STATUS_REQUEST });
+  if (toolCallsAt(orders, STATUS_TOOL).length) throw new Error('the tool ran before anybody allowed it');
+  await page.evaluate(`scriptedMicrophone.say(${JSON.stringify(orders.clipUrl('yes'))})`);
+  await page.waitFor(`${cardsOf(STATUS_TOOL)}.at(-1).dataset.state === 'done' && ${DELIVERY_DAY}.test(${ANSWER_WORDS})`, { timeoutMs: ANSWER_TIMEOUT_MS }).catch(async () => {
+    throw new Error(`a spoken yes did not run the tool: asked "${question}", heard "${await page.evaluate(HEARD_WORDS)}", answered "${await page.evaluate(ANSWER_WORDS)}"`);
+  });
+  await page.waitFor("allInApp('.bubble.partial').length === 0", { timeoutMs: ANSWER_TIMEOUT_MS });
+  const runCount = toolCallsAt(orders, STATUS_TOOL).length;
+  if (runCount !== 1) throw new Error(`one yes ran the tool ${runCount} times`);
+  return `asked "${question}", heard "${await page.evaluate(HEARD_WORDS)}", ran it once, answered "${await page.evaluate(ANSWER_WORDS)}"`;
+}
+
+async function spokenNo({ page, orders }) {
+  const question = await askedAloud({ page, toolName: INVOICE_TOOL, request: INVOICE_REQUEST });
+  const answersBefore = await page.evaluate(FINISHED_ANSWERS);
+  await page.evaluate(`scriptedMicrophone.say(${JSON.stringify(orders.clipUrl('no'))})`);
+  await page.waitFor(`${FINISHED_ANSWERS} > ${answersBefore}`, { timeoutMs: ANSWER_TIMEOUT_MS });
+  if (toolCallsAt(orders, INVOICE_TOOL).length) throw new Error('the tool ran after a spoken no');
+  return `asked "${question}", heard "${await page.evaluate(HEARD_WORDS)}", did not run it, answered "${await page.evaluate(ANSWER_WORDS)}"`;
+}
+
 async function stop({ page, secrets }) {
   await page.evaluate(click('session-toggle'));
   await page.waitFor(stateIs('closed'), { timeoutMs: CLOSE_TIMEOUT_MS });
@@ -137,30 +182,32 @@ async function stop({ page, secrets }) {
   return `closed, one session saved, cost shown as ${await page.evaluate(metricText(COST_ROW))}, no key or token kept`;
 }
 
-const TALK_STEPS = [connect, speech, typed, stop];
-const TALK_STEPS_WITH_TOOLS = [connect, speech, typed, tools, stop];
+function talkSteps({ withTools, orders }) {
+  return [connect, speech, typed, ...(withTools ? [tools] : []), ...(orders ? [spokenYes, spokenNo] : []), stop];
+}
 
-async function preparePage(page, { baseUrl, keyHost, platformIds, rehearse }) {
+async function preparePage(page, { baseUrl, keyHost, platformIds, rehearse, toolSetup }) {
   if (!keyHost) {
     await page.goto(`${baseUrl}?lang=en`);
   } else {
     await page.goto(new URL('../', baseUrl).href, { waitForApp: false });
     const hostUrl = `http://${LOCAL_HOST}:${keyHost.server.address().port}${keyHost.doorway}`;
-    await page.evaluate(mountWithHostKeys({ bundleUrl: new URL('nunchi-voice.js', baseUrl).href, hostUrl, platformIds }));
+    await page.evaluate(mountWithHostKeys({ bundleUrl: new URL('nunchi-voice.js', baseUrl).href, hostUrl, platformIds, toolSetup }));
     await page.installAppHelpers();
     await page.waitFor(APP_MOUNTED);
   }
   if (rehearse) await page.evaluate('fakeProvider.answersAlone = true');
 }
 
-async function talk({ target, baseUrl, initScript, keyHost, typedKey, platformIds, rehearse, secrets, withTools }) {
+async function talk({ target, baseUrl, initScript, keyHost, typedKey, platformIds, rehearse, secrets, withTools, orders }) {
   const results = [];
   const page = await openPage({ ...VIEWPORT, initScript });
-  const context = { page, target, typedKey, secrets, withTools, clipUrl: new URL(SPOKEN_CLIP, baseUrl).href };
+  const context = { page, target, typedKey, secrets, withTools, orders, clipUrl: new URL(SPOKEN_CLIP, baseUrl).href };
+  const toolSetup = orders ? { servers: [{ url: orders.url, alias: SERVER_ALIAS, approval: 'ask' }] } : null;
   let stepName = 'open';
   try {
-    await preparePage(page, { baseUrl, keyHost, platformIds, rehearse });
-    for (const step of withTools ? TALK_STEPS_WITH_TOOLS : TALK_STEPS) {
+    await preparePage(page, { baseUrl, keyHost, platformIds, rehearse, toolSetup });
+    for (const step of talkSteps(context)) {
       stepName = step.name;
       results.push(result(stepName, 'ok', await step(context)));
     }
@@ -185,14 +232,30 @@ async function listen(server) {
   return server;
 }
 
-export async function runLiveCheck({ baseUrl, environment = {}, rehearse = false, keyInBrowser = false, only = [], allModels = false, withTools = false }) {
+async function startOrderServer() {
+  const { server: httpServer, received } = createLocalMcpServer();
+  await listen(httpServer);
+  const voices = await listen(createStaticServer({ root: CHECK_VOICE_DIR, subPath: CHECK_VOICE_PATH, crossOrigin: true }));
+  return {
+    received,
+    url: `http://localhost:${httpServer.address().port}/mcp`,
+    clipUrl: (name) => `http://${LOCAL_HOST}:${voices.address().port}${CHECK_VOICE_PATH}/${name}.m4a`,
+    close: () => {
+      httpServer.close();
+      voices.close();
+    },
+  };
+}
+
+export async function runLiveCheck({ baseUrl, environment = {}, rehearse = false, keyInBrowser = false, only = [], allModels = false, withTools = false, withServer = false }) {
+  const keysStayOnServer = !rehearse && !keyInBrowser;
+  if (withServer && !keysStayOnServer) throw new Error('--mcp needs the key on the server: leave out --rehearse and --key-in-browser');
   const targets = targetsFor({ only, allModels });
   const platformIds = [...new Set(targets.map((target) => target.platformId))];
   const keys = Object.fromEntries(platformIds.map((platformId) => [platformId, rehearse ? ACCEPTED_KEY : keyFrom(environment, platformId)]));
   const secrets = new Set([...Object.values(keys).filter(Boolean), ...(rehearse ? ISSUED_SECRETS : [])]);
   const scrub = createScrubber(secrets);
   const initScript = rehearse ? `${FAKE_PROVIDERS_SCRIPT}${SCRIPTED_MICROPHONE_SCRIPT}` : SCRIPTED_MICROPHONE_SCRIPT;
-  const keysStayOnServer = !rehearse && !keyInBrowser;
   const keyHost = keysStayOnServer ? createKeyHost({ keys, pageOrigin: new URL(baseUrl).origin, secrets }) : null;
   if (keyHost) await listen(keyHost.server);
   const reports = [];
@@ -200,8 +263,10 @@ export async function runLiveCheck({ baseUrl, environment = {}, rehearse = false
     for (const target of targets) {
       const results = [await reach({ target, baseUrl, initScript })];
       const key = keys[target.platformId];
-      if (key) results.push(...await talk({ target, baseUrl, initScript, keyHost, typedKey: keyHost ? null : key, platformIds, rehearse, secrets, withTools }));
+      const orders = key && withServer ? await startOrderServer() : null;
+      if (key) results.push(...await talk({ target, baseUrl, initScript, keyHost, typedKey: keyHost ? null : key, platformIds, rehearse, secrets, withTools, orders }));
       else results.push(result('talk', 'skip', `set ${keyVariablesFor(target.platformId)[0]} to talk to this engine`));
+      orders?.close();
       reports.push({ engine: target.adapter.id, model: target.modelId, results: results.map((entry) => ({ ...entry, detail: scrub(entry.detail) })) });
     }
   } finally {

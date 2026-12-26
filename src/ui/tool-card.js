@@ -2,7 +2,8 @@ import { element } from './dom.js';
 import { secondsText } from './format.js';
 import { icon, iconButton } from './icons.js';
 
-const SETTLED_STATES = ['done', 'failed', 'declined', 'cancelled'];
+const SETTLED_STATES = ['done', 'failed', 'declined', 'cancelled', 'asked'];
+const APPROVAL_HINTS = { voice: 'tool.sayIt', button: 'tool.buttonOnly' };
 const DECISIONS = [
   { decision: 'once', className: 'primary' },
   { decision: 'session', className: '' },
@@ -17,9 +18,23 @@ function readJson(text) {
   }
 }
 
-function shownText(value) {
+export function shownText(value) {
   const content = typeof value === 'string' ? readJson(value) : value ?? '';
   return typeof content === 'object' ? JSON.stringify(content, null, 2) : String(value);
+}
+
+export function decisionButtons({ translate, onDecide }) {
+  return DECISIONS.map(({ decision, className }) => (
+    element('button', { type: 'button', className, onClick: () => onDecide(decision) }, translate(`tool.decide.${decision}`))
+  ));
+}
+
+export function approvalNote(approvalBy, translate) {
+  return APPROVAL_HINTS[approvalBy] ? translate(APPROVAL_HINTS[approvalBy]) : '';
+}
+
+export function needsDecision({ waitingFor, isQuestionOpen }) {
+  return waitingFor === 'approval' || isQuestionOpen === true;
 }
 
 function textBlock(label) {
@@ -72,16 +87,17 @@ export function createToolCard({ translate, name, args, onDecide = () => {}, onO
   const resultBlock = textBlock(translate('tool.result'));
   const wire = traceBlock({ translate, onShowTrace });
   const openButton = iconButton('panels', translate('tool.openServer'), { className: 'ghost icon-button tool-open', onClick: () => onOpenServer() });
-  const decisionRow = element('div', { className: 'tool-decision', hidden: true }, DECISIONS.map(({ decision, className }) => (
-    element('button', { type: 'button', className, onClick: () => onDecide(decision) }, translate(`tool.decide.${decision}`))
-  )));
+  const decisionRow = element('div', { className: 'tool-decision', hidden: true }, decisionButtons({ translate, onDecide }));
+  const note = element('p', { className: 'tool-note', hidden: true });
   const root = element('article', { className: 'tool-card', part: 'tool-card' }, [
     element('div', { className: 'tool-head' }, [icon('wrench'), element('span', { className: 'tool-name' }, name), sourceText, stateText, openButton]),
+    note,
     decisionRow,
     element('div', { className: 'tool-values' }, [argsBlock.root, resultBlock.root]),
     wire.root,
   ]);
   let isSettled = false;
+  let approval = { isQuestionOpen: false, approvalBy: null, allowedWords: null };
 
   function showState(state, durationMs) {
     const time = secondsText(durationMs, translate);
@@ -90,16 +106,31 @@ export function createToolCard({ translate, name, args, onDecide = () => {}, onO
     stateText.textContent = [translate(`tool.state.${state}`), time].filter(Boolean).join(' ');
   }
 
-  function update({ state, waitingFor = null, sourceLabel = '', durationMs = null, output, trace, reason = null, isServerTool = false }) {
+  function showNote(text) {
+    note.textContent = text;
+    note.hidden = !text;
+  }
+
+  function showApproval(waitingFor) {
+    const { isQuestionOpen, approvalBy, allowedWords } = approval;
+    const isUndecided = needsDecision({ waitingFor, isQuestionOpen });
+    decisionRow.hidden = !isUndecided;
+    if (allowedWords) showNote(translate('tool.allowedBy', { words: allowedWords }));
+    else if (allowedWords === '') showNote(translate('tool.allowedByVoice'));
+    else showNote(isUndecided ? approvalNote(approvalBy, translate) : '');
+  }
+
+  function update({ state, waitingFor = null, isQuestionOpen = approval.isQuestionOpen, approvalBy = approval.approvalBy, allowedWords = approval.allowedWords, sourceLabel = '', durationMs = null, output, trace, reason = null, isServerTool = false }) {
     if (sourceLabel) sourceText.textContent = sourceLabel;
     if (isServerTool) openButton.hidden = false;
     if (output !== undefined) resultBlock.show(output);
     if (trace) wire.give(trace);
     if (state === 'failed' && reason && reason !== 'toolError') wire.open();
+    approval = { isQuestionOpen, approvalBy, allowedWords };
+    showApproval(waitingFor);
     if (isSettled) return;
     isSettled = SETTLED_STATES.includes(state);
     showState(state, isSettled ? durationMs : null);
-    decisionRow.hidden = waitingFor !== 'approval';
   }
 
   openButton.hidden = true;

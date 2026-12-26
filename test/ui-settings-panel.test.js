@@ -254,3 +254,46 @@ test('an engine that uses a shared setting its own way explains it its own way',
   assert.match(languageHelp('gemini-live'), /accent of the voice/);
   assert.match(languageHelp('openai-realtime'), /your speech is transcribed in/);
 });
+
+const ORDER_SERVER = { id: 'mcp:shop', kind: 'mcp', label: 'Shop', url: 'https://shop.example/mcp', alias: 'shop', enabled: true, approval: 'hint', phase: 'ready', toolCount: 2, offeredCount: 1 };
+const orderEntry = (name, details) => ({ sourceId: ORDER_SERVER.id, sentName: `shop__${name}`, chosenMode: null, defaultMode: 'ask', tool: { name, description: '' }, ...details });
+
+function renderTools(overrides) {
+  const changes = [];
+  const record = (name) => (...args) => changes.push([name, ...args]);
+  const tools = {
+    sources: [ORDER_SERVER],
+    entries: [orderEntry('order_status'), orderEntry('order_cancel', { chosenMode: 'off' })],
+    offeredCount: 1,
+    isSourceOpen: () => true,
+    onSourceFold: () => {},
+    onSourceChange: record('source'),
+    onToolMode: record('mode'),
+    onServersOpen: () => {},
+  };
+  const { container } = render({ tools, ...overrides });
+  const field = (name) => container.descendants().find((node) => node.id.endsWith(name));
+  return { container, field, changes };
+}
+
+test('each tool of a server is set to its default, run, ask or off', () => {
+  const { container, field, changes } = renderTools();
+  assert.ok(findByText(container, 'span', '1 of 2 tools'));
+  assert.deepEqual(field('tools-server-0-mode-0').children.map((option) => option.textContent), ['Default (Ask first)', 'Run at once', 'Ask first', 'Off']);
+  assert.equal(field('tools-server-0-mode-1').children.find((option) => option.selected).value, 'off');
+  field('tools-server-0-mode-0').dispatch('change', { target: { value: 'auto' } });
+  field('tools-server-0-mode-1').dispatch('change', { target: { value: 'default' } });
+  field('tools-server-0-alias').dispatch('change', { target: { value: 'store' } });
+  field('tools-server-0-approval').dispatch('change', { target: { value: 'ask' } });
+  assert.deepEqual(changes, [
+    ['mode', 'mcp:shop', 'order_status', 'auto'],
+    ['mode', 'mcp:shop', 'order_cancel', null],
+    ['source', 'mcp:shop', { alias: 'store' }],
+    ['source', 'mcp:shop', { approval: 'ask' }],
+  ]);
+});
+
+test('tool settings are fixed while a session runs', () => {
+  const { field } = renderTools({ sessionActive: true });
+  for (const name of ['mode-0', 'alias', 'approval']) assert.equal(field(`tools-server-0-${name}`).disabled, true, name);
+});

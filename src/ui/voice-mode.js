@@ -1,16 +1,26 @@
 import { element } from './dom.js';
 import { iconButton, labelWithIcon } from './icons.js';
+import { approvalNote, decisionButtons, needsDecision, shownText } from './tool-card.js';
 import { createVoiceCanvas } from './voice-canvas.js';
 
 const ACTIVE_HOLD_MS = 350;
 
-export function createVoiceMode(dialog, { translate, idFor, onLeave, onEnd, onToggleMic, onToggleCaptions }) {
+export function createVoiceMode(dialog, { translate, idFor, onLeave, onEnd, onToggleMic, onToggleCaptions, onToolDecision = () => {} }) {
   const titleId = idFor('voice-title');
   const canvas = element('canvas', { className: 'voice-canvas', 'aria-hidden': 'true' });
   const swatches = { model: element('span', { className: 'voice-swatch model' }), user: element('span', { className: 'voice-swatch user' }) };
   const modelLine = element('span', { className: 'voice-model' });
   const status = element('p', { className: 'voice-status', role: 'status', 'aria-live': 'polite' });
   const caption = element('p', { className: 'voice-caption', hidden: true });
+  const askedName = element('p', { className: 'voice-ask-name' });
+  const askedArgs = element('pre', { className: 'tool-text' });
+  const askedNote = element('p', { className: 'tool-note' });
+  const askRow = element('div', { className: 'voice-ask', role: 'group', 'aria-label': translate('voice.asking'), hidden: true }, [
+    askedName,
+    askedArgs,
+    askedNote,
+    element('div', { className: 'tool-decision' }, decisionButtons({ translate, onDecide: (decision) => onToolDecision(firstAsked().callId, decision) })),
+  ]);
   const leaveButton = iconButton('panels', translate('voice.leave'), { onClick: onLeave });
   const captionToggle = iconButton('captions', translate('voice.captions'), { className: 'ghost icon-button voice-round', onClick: onToggleCaptions });
   const micToggle = element('button', { type: 'button', className: 'ghost icon-button voice-round', onClick: onToggleMic });
@@ -20,6 +30,7 @@ export function createVoiceMode(dialog, { translate, idFor, onLeave, onEnd, onTo
   const captionLine = { turnId: null, text: '' };
   let userSpeaking = false;
   const runningTools = new Set();
+  const askedCalls = new Map();
   let modelWorking = false;
   let onStandby = false;
   let frameRequest = null;
@@ -35,12 +46,30 @@ export function createVoiceMode(dialog, { translate, idFor, onLeave, onEnd, onTo
     element('div', { className: 'voice-stage' }, [canvas, swatches.model, swatches.user]),
     status,
     caption,
+    askRow,
     element('div', { className: 'voice-controls' }, [captionToggle, micToggle, endButton]),
   );
   dialog.addEventListener('cancel', (event) => {
     event.preventDefault?.();
     onLeave();
   });
+
+  function firstAsked() {
+    return askedCalls.values().next().value ?? null;
+  }
+
+  function showToolCall(call) {
+    if (needsDecision(call)) askedCalls.set(call.callId, call);
+    else askedCalls.delete(call.callId);
+    const asked = firstAsked();
+    askRow.hidden = !asked;
+    if (asked) {
+      askedName.textContent = [asked.sourceLabel, asked.toolName].filter(Boolean).join(': ');
+      askedArgs.textContent = shownText(asked.args);
+      askedNote.textContent = approvalNote(asked.approvalBy, translate);
+    }
+    showStatus(performance.now());
+  }
 
   function statusKey(now) {
     if (view.sessionState === 'failed') return 'voice.failed';
@@ -49,6 +78,7 @@ export function createVoiceMode(dialog, { translate, idFor, onLeave, onEnd, onTo
     if (view.sessionState !== 'ready') return 'voice.connecting';
     if (now - voiceCanvas.lastActiveAt('model') < ACTIVE_HOLD_MS) return 'voice.speaking';
     if (userSpeaking || now - voiceCanvas.lastActiveAt('user') < ACTIVE_HOLD_MS) return 'voice.hearing';
+    if (askedCalls.size) return 'voice.asking';
     if (runningTools.size) return 'voice.tool';
     if (modelWorking) return 'voice.working';
     if (onStandby) return 'voice.standby';
@@ -143,6 +173,7 @@ export function createVoiceMode(dialog, { translate, idFor, onLeave, onEnd, onTo
     close,
     update,
     handle,
+    showToolCall,
     drawFrame,
     isOpen: () => dialog.open,
     modelChannel: voiceCanvas.modelChannel,

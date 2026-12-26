@@ -16,6 +16,7 @@ export function readArguments(flags) {
     keyInBrowser: flags.includes('--key-in-browser'),
     allModels: flags.includes('--all-models'),
     withTools: flags.includes('--tools'),
+    withServer: flags.includes('--mcp'),
     only: valueOf('--only').split(',').filter(Boolean),
   };
 }

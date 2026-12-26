@@ -6,9 +6,9 @@ import { createToolCard } from './tool-card.js';
 const DISCONNECT_KEYS = { idle: 'disconnect.idle', expired: 'disconnect.expired', content: 'disconnect.content' };
 const ENDED_STATES = ['closed', 'failed'];
 
-function recordedToolState({ isError }) {
+function recordedToolState({ isError, state }) {
   if (typeof isError !== 'boolean') return 'cancelled';
-  return isError ? 'failed' : 'done';
+  return state ?? (isError ? 'failed' : 'done');
 }
 
 export function createConversationPanel(container, { translate, onSendText, onVoiceMode, onToolDecision, onToolOpen, onToolTrace }) {
@@ -100,7 +100,7 @@ export function createConversationPanel(container, { translate, onSendText, onVo
 
   function showToolCall({ callId, ...change }) {
     toolCards.get(callId)?.update(change);
-    if (change.waitingFor) scrollToEnd();
+    if (change.waitingFor || change.isQuestionOpen) scrollToEnd();
   }
 
   function endOpenToolCards() {
@@ -110,7 +110,7 @@ export function createConversationPanel(container, { translate, onSendText, onVo
   function handleTool(event) {
     if (event.type === 'tool.call') addToolCard(event.callId, { name: event.name, args: event.argsText ?? event.args }).update({ state: 'running' });
     if (event.type === 'tool.cancel') event.callIds.forEach((callId) => showToolCall({ callId, state: 'cancelled' }));
-    if (event.type === 'tool.result') showToolCall({ ...event, state: event.isError ? 'failed' : 'done' });
+    if (event.type === 'tool.result') showToolCall(event);
     if (event.type === 'state' && ENDED_STATES.includes(event.state)) endOpenToolCards();
   }
 

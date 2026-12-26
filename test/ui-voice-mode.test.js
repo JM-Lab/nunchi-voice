@@ -36,6 +36,7 @@ function setup() {
     onEnd: () => calls.push('end'),
     onToggleMic: () => calls.push('mic'),
     onToggleCaptions: () => calls.push('captions'),
+    onToolDecision: (callId, decision) => calls.push([callId, decision]),
   });
   const status = () => container.querySelector('.voice-status').textContent;
   const caption = container.querySelector('.voice-caption');
@@ -150,4 +151,24 @@ test('each drawn frame asks for the next one while the screen is open, and closi
   assert.equal(frames.length, framesBefore + 1, 'the frame queues the one after it');
   assert.equal(status(), 'Connecting...');
   voice.close();
+});
+
+test('calls that need an OK are asked about in voice mode, one after the other', () => {
+  const { voice, container, status, calls } = setup();
+  const row = container.querySelector('.voice-ask');
+  const call = (callId, waitingFor) => ({ callId, waitingFor, sourceLabel: 'Shop', toolName: `cancel_${callId}`, args: { order_id: '42' } });
+  voice.update({ sessionState: 'ready', connectionMode: 'live' });
+  assert.equal(row.hidden, true);
+  voice.showToolCall(call('first', 'approval'));
+  voice.showToolCall(call('second', 'approval'));
+  assert.equal(status(), 'Waiting for your OK');
+  assert.match(row.textContent, /Shop: cancel_first.*42/s);
+  findByText(row, 'button', 'Allow once').dispatch('click');
+  voice.showToolCall(call('first', null));
+  assert.match(row.textContent, /cancel_second/);
+  findByText(row, 'button', 'Decline').dispatch('click');
+  voice.showToolCall(call('second', null));
+  assert.equal(row.hidden, true);
+  assert.equal(status(), 'Listening');
+  assert.deepEqual(calls, [['first', 'once'], ['second', 'deny']]);
 });
