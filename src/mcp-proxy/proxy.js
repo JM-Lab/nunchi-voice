@@ -116,6 +116,7 @@ export function createMcpProxy({
       kind: upstream.kind,
       label: upstream.label(),
       ...(address ? { url: address, alias: settings.alias } : {}),
+      ...(upstream.icon?.() ? { icon: upstream.icon() } : {}),
       enabled: settings.enabled,
       approval: settings.approval,
       ...upstream.state(),
@@ -140,7 +141,7 @@ export function createMcpProxy({
       key: null,
       isSaved: settings !== null,
       settings: settings ?? newServerSettings(address, alias, takenAliases()),
-      upstream: createMcpUpstream({ address, name: givenServers.get(address)?.name }),
+      upstream: createMcpUpstream({ address, name: givenServers.get(address)?.name, icon: givenServers.get(address)?.icon }),
     };
     sources.set(id, source);
     return source;

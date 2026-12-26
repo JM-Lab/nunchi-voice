@@ -3,8 +3,9 @@ import { codedError } from './values.js';
 
 const PHASES = { idle: 'idle', connecting: 'connecting', connected: 'ready', failed: 'failed' };
 const NO_LIMIT = 0;
+const isHttpsAddress = (candidate) => typeof candidate === 'string' && candidate.startsWith('https://');
 
-export function createMcpUpstream({ address, name = '' }) {
+export function createMcpUpstream({ address, name = '', icon = '' }) {
   let owner = null;
   let request = null;
   let server = {};
@@ -46,6 +47,7 @@ export function createMcpUpstream({ address, name = '' }) {
   return {
     kind: 'mcp',
     label: () => server.name || name || new URL(address).host,
+    icon: () => [server.icon, icon].find(isHttpsAddress) ?? '',
     state,
     tools: () => tools,
     call,

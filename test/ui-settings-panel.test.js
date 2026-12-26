@@ -258,10 +258,8 @@ test('an engine that uses a shared setting its own way explains it its own way',
 const ORDER_SERVER = { id: 'mcp:shop', kind: 'mcp', label: 'Shop', url: 'https://shop.example/mcp', alias: 'shop', enabled: true, approval: 'hint', phase: 'ready', toolCount: 2, offeredCount: 1 };
 const orderEntry = (name, details) => ({ sourceId: ORDER_SERVER.id, sentName: `shop__${name}`, chosenMode: null, defaultMode: 'ask', tool: { name, description: '' }, ...details });
 
-function renderTools(overrides) {
-  const changes = [];
-  const record = (name) => (...args) => changes.push([name, ...args]);
-  const tools = {
+function renderToolsOptions(record = () => () => {}) {
+  return {
     sources: [ORDER_SERVER],
     entries: [orderEntry('order_status'), orderEntry('order_cancel', { chosenMode: 'off' })],
     offeredCount: 1,
@@ -271,7 +269,12 @@ function renderTools(overrides) {
     onToolMode: record('mode'),
     onServersOpen: () => {},
   };
-  const { container } = render({ tools, ...overrides });
+}
+
+function renderTools(overrides) {
+  const changes = [];
+  const record = (name) => (...args) => changes.push([name, ...args]);
+  const { container } = render({ tools: renderToolsOptions(record), ...overrides });
   const field = (name) => container.descendants().find((node) => node.id.endsWith(name));
   return { container, field, changes };
 }
@@ -291,6 +294,34 @@ test('each tool of a server is set to its default, run, ask or off', () => {
     ['source', 'mcp:shop', { alias: 'store' }],
     ['source', 'mcp:shop', { approval: 'ask' }],
   ]);
+});
+
+test('a tool shows what its server marks it as, and a tool that is off is told apart', () => {
+  const entries = [
+    orderEntry('order_status', { defaultMode: 'auto', tool: { name: 'order_status', description: '', annotations: { readOnlyHint: true } } }),
+    orderEntry('order_cancel', { tool: { name: 'order_cancel', description: '', annotations: { readOnlyHint: false } } }),
+    orderEntry('order_delete', { chosenMode: 'off', tool: { name: 'order_delete', description: '', annotations: { destructiveHint: true } } }),
+  ];
+  const { container } = render({ tools: { ...renderToolsOptions(), entries } });
+  const rows = container.querySelectorAll('.tool-mode');
+  assert.deepEqual(rows.map((row) => [row.dataset.kind, row.dataset.mode]), [['readOnly', 'auto'], ['write', 'ask'], ['destructive', 'off']]);
+  assert.deepEqual(rows.map((row) => row.querySelector('svg').dataset.icon), ['eye', 'pencil', 'trash']);
+  assert.ok(findByText(rows[2], 'span', 'Marked destructive: it may delete or overwrite'), 'the mark has words for a screen reader');
+});
+
+test('a server is a card with its picture, or the initials of its name where it has none or it does not load', () => {
+  const cardOf = (server) => render({ tools: { ...renderToolsOptions(), sources: [server] } }).container.querySelector('.source-card');
+  const plain = cardOf(ORDER_SERVER);
+  assert.deepEqual([plain.dataset.phase, plain.dataset.on], ['ready', 'true']);
+  assert.equal(plain.querySelector('.source-avatar').textContent, 'Sh');
+  assert.ok(findByText(plain, 'span', 'shop.example'), 'the host is under a name that is not the host');
+  const pictured = cardOf({ ...ORDER_SERVER, icon: 'https://shop.example/icon.png' });
+  const avatar = pictured.querySelector('.source-avatar');
+  const picture = avatar.querySelector('img');
+  assert.equal(picture.getAttribute('src'), 'https://shop.example/icon.png');
+  picture.dispatch('error');
+  assert.equal(avatar.textContent, 'Sh');
+  assert.equal(avatar.querySelector('img'), null);
 });
 
 test('tool settings are fixed while a session runs', () => {

@@ -34,6 +34,19 @@ test('a server becomes a source when somebody connects it, and its tools carry i
   assert.deepEqual([source.id, source.label, source.phase, source.toolCount, source.offeredCount], [LOCAL_ID, 'Local', 'ready', 2, 2]);
 });
 
+test('a source carries the picture of its server when the screen or the page gives a safe one', async () => {
+  const given = { url: OTHER_URL, name: 'Other', icon: 'https://api.example.com/icon.png' };
+  const { inspector, proxy } = await mountProxy({ options: { servers: [given] } });
+  inspector.change('local', { state: 'connected' });
+  const iconOf = (label) => proxy.sources().find((source) => source.label === label).icon;
+  assert.equal(iconOf('Local'), undefined);
+  assert.equal(iconOf('Other'), 'https://api.example.com/icon.png');
+  inspector.change('local', { icon: 'http://localhost:3001/icon.png' });
+  assert.equal(iconOf('Local'), undefined, 'only https pictures');
+  inspector.change('local', { icon: 'https://cdn.example.com/local.png' });
+  assert.equal(iconOf('Local'), 'https://cdn.example.com/local.png');
+});
+
 test('a call goes out on the connection of the server screen, under the real name of the tool', async () => {
   const { inspector, proxy } = await mountProxy();
   inspector.change('local', { state: 'connected' });

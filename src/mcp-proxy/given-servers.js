@@ -2,7 +2,7 @@ import { safeAddress } from './address.js';
 import { isPlainObject } from './values.js';
 
 const KEY_PREFIX = 'given:';
-const TEXT_DETAILS = ['name', 'desc'];
+const TEXT_DETAILS = ['name', 'desc', 'icon'];
 const OBJECT_DETAILS = ['headers', 'timeouts'];
 
 function readGivenServer(candidate, address) {
