@@ -60,7 +60,7 @@ test('a typed key buys a one-use token, the socket opens with it, and a spoken t
   assert.equal(JSON.parse(tokenRequest.body).uses, 1);
   assert.ok(socket.url.endsWith(`BidiGenerateContentConstrained?access_token=${encodeURIComponent(ISSUED_TOKEN)}`));
   assert.equal(socket.url.includes(GOOGLE_KEY), false, 'the key never rides on the socket address');
-  assert.equal(socket.sent[0].setup.model, 'models/gemini-3.8-live');
+  assert.equal(socket.sent[0].setup.model, 'models/gemini-4-live');
   assert.deepEqual(socket.sent[0].setup.sessionResumption, {});
   assert.equal(page.sessionState(), 'ready');
 

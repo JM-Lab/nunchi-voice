@@ -16,7 +16,7 @@ const types = (events) => events.map((event) => event.type);
 test('the default setup asks for audio with the chosen voice, both transcripts, compression and resumption', () => {
   assert.deepEqual(geminiLiveAdapter.openRequest(DEFAULTS), {
     setup: {
-      model: 'models/gemini-3.8-live',
+      model: 'models/gemini-4-live',
       generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: 'Kore' } } } },
       realtimeInputConfig: { automaticActivityDetection: {}, activityHandling: 'START_OF_ACTIVITY_INTERRUPTS' },
       inputAudioTranscription: {},
@@ -56,7 +56,13 @@ test('turn settings, the prompt and thinking map to the documented enums and are
   assert.deepEqual(setup.generationConfig.thinkingConfig, { thinkingLevel: 'medium' });
   assert.equal(setup.inputAudioTranscription, undefined);
   assert.equal(setup.contextWindowCompression, undefined);
-  assert.equal(buildGeminiSetup({ ...DEFAULTS, thinkingLevel: 'high' }).generationConfig.thinkingConfig, undefined, 'only the extended thinking model takes a level');
+});
+
+test('a thinking level goes only to the models that take one', () => {
+  const thinkingOf = (model, thinkingLevel) => buildGeminiSetup({ ...DEFAULTS, model, thinkingLevel }).generationConfig.thinkingConfig;
+  assert.deepEqual(['gemini-4-live', 'gemini-live-1', 'gemini-3.8-live-extended-thinking'].map((model) => thinkingOf(model, 'high')), Array(3).fill({ thinkingLevel: 'high' }));
+  assert.equal(thinkingOf('gemini-3.8-live', 'high'), undefined, 'this model closes the connection when it gets a level');
+  assert.equal(thinkingOf('gemini-4-live', 'default'), undefined);
 });
 
 test('a spoken turn opens from the transcript, the reply closes it and turn complete finalizes both', () => {

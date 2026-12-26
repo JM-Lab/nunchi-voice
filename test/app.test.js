@@ -168,7 +168,7 @@ test('the page starts in english on the live api with gemini live, and demo is o
   assert.equal(iconOf(byId('session-toggle')), 'key');
   assert.equal(byId('key-dialog').open, false, 'nothing pops up on first load');
   assert.equal(byId('session-state').textContent, 'Idle');
-  assert.equal(byId('session-model').textContent, 'Google · Gemini Live · gemini-3.8-live');
+  assert.equal(byId('session-model').textContent, 'Google · Gemini Live · gemini-4-live');
   assert.equal(byId('app-title').textContent, 'Nunchi Voice');
   const modeButtons = byId('connection-mode').querySelectorAll('button');
   assert.deepEqual(modeButtons.map((button) => button.textContent), ['Live API', 'Demo']);
@@ -392,7 +392,7 @@ test('the live api with a key calls openai from the browser and shows a refused 
 
 test('gemini live asks for a google key, then opens the socket from the browser and sends the setup first', async () => {
   byId('platform').dispatch('change', { target: { value: 'google' } });
-  assert.equal(byId('session-model').textContent, 'Google · Gemini Live · gemini-3.8-live');
+  assert.equal(byId('session-model').textContent, 'Google · Gemini Live · gemini-4-live');
   assert.ok(byId('field-startSensitivity'));
   assert.equal(byId('key-dialog').open, false, 'choosing a platform never pops up the key dialog');
   assert.equal(byId('session-toggle').textContent, 'Add key');
@@ -414,7 +414,7 @@ test('gemini live asks for a google key, then opens the socket from the browser 
   assert.ok(socket.url.endsWith('BidiGenerateContentConstrained?access_token=auth_tokens%2Fgemini-test-token-0123'));
   assert.ok(!socket.url.includes('AIza-test'), 'the key never goes into the socket address');
   socket.listeners.open();
-  assert.equal(socket.sent[0].setup.model, 'models/gemini-3.8-live');
+  assert.equal(socket.sent[0].setup.model, 'models/gemini-4-live');
   socket.listeners.message({ data: JSON.stringify({ setupComplete: {} }) });
   assert.equal(byId('session-state').textContent, 'In session');
   assert.equal(idleHint(), 'Listening. Say something, or type below.');
@@ -566,8 +566,8 @@ test('injected credentials skip the key dialog and are asked for at each live st
   await wait(20);
   assert.equal(credentialCalls.length, 1);
   const [request] = credentialCalls;
-  assert.deepEqual([request.platformId, request.adapterId, request.model], ['google', 'gemini-live', 'gemini-3.8-live']);
-  assert.equal(request.sessionRequest.setup.model, 'models/gemini-3.8-live', 'the host can mint a token for exactly this setup');
+  assert.deepEqual([request.platformId, request.adapterId, request.model], ['google', 'gemini-live', 'gemini-4-live']);
+  assert.equal(request.sessionRequest.setup.model, 'models/gemini-4-live', 'the host can mint a token for exactly this setup');
   assert.ok(sockets.at(-1).url.endsWith('BidiGenerateContentConstrained?access_token=auth_tokens%2Fhost-token-123'));
   assert.equal(sessionStorage.getItem('credential-test.key.google'), null);
   assert.equal(localStorage.getItem('credential-test.key.google'), null);

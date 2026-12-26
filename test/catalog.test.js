@@ -23,7 +23,7 @@ test('choosing a model picks its adapter and an unknown model falls back to the 
   assert.equal(catalog.findModel('openai', 'gpt-live-1').adapterId, 'openai-live');
   assert.equal(catalog.findModel('openai', 'gpt-realtime-2.1-mini').adapterId, 'openai-realtime');
   assert.equal(catalog.findModel('openai', null).id, 'gpt-realtime-2.1');
-  assert.equal(catalog.findModel('missing-platform', null).id, 'gemini-3.8-live', 'google comes first because it has a free tier');
+  assert.equal(catalog.findModel('missing-platform', null).id, 'gemini-4-live', 'google comes first because it has a free tier');
   assert.equal(catalog.hasPlatform('missing-platform'), false);
 });
 
