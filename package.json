@@ -83,7 +83,8 @@
     "prepublishOnly": "npm run check && npm test && npm run build"
   },
   "devDependencies": {
-    "esbuild": "0.28.2"
+    "esbuild": "0.28.2",
+    "mcp-inspector-web": "0.1.5"
   },
   "publishConfig": {
     "access": "public"

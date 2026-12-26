@@ -79,6 +79,7 @@ export function createShell(target, { idFor, stylesheetUrl }) {
     part('history', 'aside', { className: 'drawer', hidden: true }),
     part('voiceMode', 'dialog', { className: 'voice-mode' }),
     part('keyDialog', 'dialog', { className: 'key-dialog' }),
+    part('mcpDialog', 'dialog', { className: 'mcp-dialog' }),
   ]);
   const stylesheet = stylesheetUrl ? element('link', { rel: 'stylesheet', href: stylesheetUrl }) : null;
   target.replaceChildren(...[stylesheet, parts.scope].filter(Boolean));

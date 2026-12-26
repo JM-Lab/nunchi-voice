@@ -137,7 +137,7 @@ It renders inside a Shadow DOM, so your page's CSS does not reach in and its CSS
 | `initial` | defaults | a settings snapshot to start from |
 | `presets` | none | `[{ id, name, common, engines, platformId?, model? }]`, listed after the built-in presets in a picker above the platform. `common` holds the shared settings (`instructions`, `language`, `prefixPaddingMs`, `silenceDurationMs`) and `engines` each engine's own (`{ 'gemini-live': { voice: 'Puck' } }`). Without `platformId` or `model` a preset keeps the engine that is chosen. Choosing a preset resets everything it leaves out to the defaults, so one without `instructions` empties the system prompt. The component never saves presets itself. |
 | `features` | all on | `{ keyInput, demo, history, about, defaultPresets, tools }`. With `keyInput: false` keys only come from `credentials`; with `defaultPresets: false` only your presets are listed; with `tools: false` there is no tools group and nothing is declared to the model. |
-| `toolSetup` | none | which tools are on, as `getToolSetup()` or `onToolSetupChange` gave it. Without it every tool is off. |
+| `toolSetup` | none | which MCP servers and tools are on, as `getToolSetup()` or `onToolSetupChange` gave it. Without it every tool is off. Saved servers connect when a live session starts, not when the page opens. |
 | `onToolSetupChange` | none | called with the tool setup whenever it changes. Save it and pass it back as `toolSetup`; it holds no token. |
 | `onSettingsChange` | none | called with a snapshot whenever the person changes a setting or picks a preset |
 | `onSavePreset` | none | shows a save button. The person names the preset and you get the current snapshot with its `name`; call `setPresets` to list it. |
@@ -168,4 +168,4 @@ Typed keys live in your site's storage. If people type keys into an embedded pla
 
 ## Content security policy
 
-Your page's content security policy must allow `connect-src https://api.openai.com https://generativelanguage.googleapis.com wss://generativelanguage.googleapis.com` plus the origin that hosts the files (the demo voice is fetched from there), and scripts and styles from that origin.
+Your page's content security policy must allow `connect-src https://api.openai.com https://generativelanguage.googleapis.com wss://generativelanguage.googleapis.com` plus the origin that hosts the files (the demo voice is fetched from there), and scripts and styles from that origin. To let people connect MCP servers, also allow the addresses of those servers: `https:` for any public one, and `http://localhost:* http://127.0.0.1:*` for the ones on their own computer. The registry search in the server window needs `https:` too. With `features: { tools: false }` none of this is needed.

@@ -12,9 +12,9 @@ Two layers, both in the browser and both without a server. The **engine** side (
 - **Settings** (`src/lib/common-settings.js`, `src/lib/presets.js`) keep the shared values once and each engine's own apart, and build what an engine actually gets from both. Presets use the same two parts, so one preset fits every engine.
 - **Transports** move raw events. The demo one plays a script. The live ones talk to the API directly from the browser: WebRTC for OpenAI (`src/transports/openai-webrtc.js`), WebSocket for Gemini (`src/transports/gemini-websocket.js`, your microphone sent as 16 kHz PCM).
 - **Audio** (`src/audio/`) plays model audio and feeds the waveforms, level meters and voice mode.
-- **MCP proxy** (`src/mcp-proxy/`) offers the tools of MCP servers and of the page as function tools, and carries out the calls. It imports nothing outside its folder and knows no engine. The tool shelf (`src/playground/tool-shelf.js`) is the only place that knows both the proxy and the session.
+- **MCP proxy** (`src/mcp-proxy/`) offers the tools of MCP servers and of the page as function tools, and carries out the calls. It imports nothing outside its folder and knows no engine. The tool shelf (`src/playground/tool-shelf.js`) is the only place that knows both the proxy and the session. The server window is the screen of [MCP Inspector Web](https://github.com/JM-Lab/mcp-inspector-web), bundled as a chunk of its own (`src/playground/inspector.js`) that loads the first time it is needed. The build writes the licenses of everything in that chunk to `dist/THIRD-PARTY-LICENSES.txt`.
 
-Pure ES modules, no runtime dependencies, esbuild as the only dev dependency. The build is a single `dist/` folder with relative paths, so it can be hosted under any path.
+Pure ES modules, no runtime dependencies, esbuild and the server window it bundles (`mcp-inspector-web`) as the only dev dependencies. The build is a single `dist/` folder with relative paths, so it can be hosted under any path.
 
 ## Engine notes
 
@@ -42,11 +42,11 @@ Checks:
 ```bash
 npm test                # units, every engine against stand-in servers, and the whole screen on a small fake DOM; no browser needed
 npm run check           # style check
-npm run check:browser   # the built page in headless Chrome: four screen sizes, tool calls in the demo, a phone turned sideways and back, the key dialog, voice mode, an embedded copy, the parts on their own, and every engine over real WebRTC and a real microphone worklet against a stand-in provider inside the page
+npm run check:browser   # the built page in headless Chrome: four screen sizes, tool calls in the demo, a local MCP server from the server window to the tool cards, a phone turned sideways and back, the key dialog, voice mode, an embedded copy, the parts on their own, and every engine over real WebRTC and a real microphone worklet against a stand-in provider inside the page
 npm run check:live      # one short conversation per engine with the real providers, for the keys in GEMINI_API_KEY and OPENAI_API_KEY
 npm run screenshots     # retakes the images in the README
 ```
 
-`node scripts/browser-check.js --only=screens` (or `tools`, `hosts`, `live`) runs one part of the browser check on the last build. `check:browser`, `check:live` and `screenshots` use the Chrome installed on your machine (set `CHROME_PATH` if it is somewhere unusual). The animation also needs ImageMagick.
+`node scripts/browser-check.js --only=screens` (or `tools`, `servers`, `hosts`, `live`) runs one part of the browser check on the last build. `check:browser`, `check:live` and `screenshots` use the Chrome installed on your machine (set `CHROME_PATH` if it is somewhere unusual). The animation also needs ImageMagick.
 
 `check:live` speaks a recorded sentence into a scripted microphone, waits for the transcript and an audible answer, types a message, stops, and checks that no key or token was kept. By default the key stays in a small local server that hands the browser a one-use token or the SDP answer, the way a host page would; add `-- --key-in-browser` to type it into the key dialog like a visitor. Add `-- --tools` to switch the sample tools on and ask for two of them in one sentence. Without a key it only checks that the browser can reach each provider.

@@ -38,14 +38,14 @@ export function createMcpUpstream({ address }) {
     server = {};
   }
 
-  async function call(toolName, args, { signal }) {
+  async function call(toolName, args, { signal, onTrace }) {
     if (!request) throw codedError('NOT_CONNECTED', 'Not connected');
-    return request('tools/call', { name: toolName, arguments: args }, { signal, timeout: NO_LIMIT });
+    return request('tools/call', { name: toolName, arguments: args }, { signal, timeout: NO_LIMIT, onTrace });
   }
 
   return {
     kind: 'mcp',
-    label: () => server.name || address,
+    label: () => server.name || new URL(address).host,
     state,
     tools: () => tools,
     call,

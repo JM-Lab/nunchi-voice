@@ -32,7 +32,7 @@ For forks, and for reading the code. The full rules are in [docs/code-style.md](
 - No one-letter names, except `i` and `j` in a `for` loop.
 - English only inside the code. Text shown on screen lives in `src/i18n/`.
 - No em dash or en dash anywhere, in code, strings or docs.
-- Pure ES modules with no runtime dependencies. esbuild is the only dev dependency.
+- Pure ES modules with no runtime dependencies. esbuild and the server window it bundles (`mcp-inspector-web`) are the only dev dependencies.
 - `npm run check` checks the style, `npm test` runs the tests, and `npm run check:browser` drives the built page in headless Chrome. Every change comes with its tests.
 
 ## Security

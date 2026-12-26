@@ -5,8 +5,9 @@ function createFakeServer(details) {
 export function createFakeInspector(serverDetails = []) {
   const servers = serverDetails.map(createFakeServer);
   const requests = [];
-  const mounted = { options: null, destroyed: false, opened: [], connected: [] };
+  const mounted = { options: null, destroyed: false, opened: [], connected: [], traces: [] };
   let root = null;
+  let connectedState = 'connected';
   let answerRequest = async (toolName, args) => ({ content: [{ type: 'text', text: `${toolName} ${JSON.stringify(args)}` }] });
 
   const find = (keyOrAddress) => servers.find((server) => server.key === keyOrAddress || server.url === keyOrAddress);
@@ -28,10 +29,11 @@ export function createFakeInspector(serverDetails = []) {
         if (!find(keyOrAddress)) servers.push(createFakeServer({ url: keyOrAddress }));
         change(keyOrAddress, { state: 'connecting' });
         await Promise.resolve();
-        change(keyOrAddress, { state: 'connected' });
+        change(keyOrAddress, { state: connectedState });
       },
       request: (key, method, params, requestOptions) => {
         requests.push({ key, method, params, signal: requestOptions.signal, timeout: requestOptions.timeout });
+        requestOptions.onTrace?.({ events: [{ type: 'http', seq: requests.length }] });
         return answerRequest(params.name, params.arguments);
       },
       destroy: () => {
@@ -40,14 +42,29 @@ export function createFakeInspector(serverDetails = []) {
     };
   }
 
+  function debugView(trace, options) {
+    const view = { trace, options, shown: [], destroyed: false };
+    mounted.traces.push(view);
+    return {
+      el: `trace of ${trace.events.length}`,
+      show: (seq) => view.shown.push(seq),
+      destroy: () => {
+        view.destroyed = true;
+      },
+    };
+  }
+
   return {
-    loadInspector: async () => ({ mount }),
+    loadInspector: async () => ({ mount, debugView }),
     mounted,
     requests,
     change,
     remove: (key) => {
       servers.splice(servers.indexOf(find(key)), 1);
       tell();
+    },
+    failConnecting: () => {
+      connectedState = 'failed';
     },
     add: (details) => {
       servers.push(createFakeServer(details));

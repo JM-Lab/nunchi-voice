@@ -31,7 +31,7 @@
   height: 100%;
   display: flex;
   flex-direction: column;
-  overflow: hidden;
+  overflow: clip;
   background: var(--bg);
   color: var(--text);
   font-family: var(--nunchi-font, system-ui, -apple-system, "Segoe UI", "Apple SD Gothic Neo", "Noto Sans KR", sans-serif);
@@ -876,7 +876,7 @@ details.group:not([open]) {
 }
 
 .tool-card {
-  max-width: 78%;
+  width: 100%;
   padding: 8px 12px;
   border: 1px solid var(--line);
   border-radius: var(--radius);
@@ -908,13 +908,49 @@ details.group:not([open]) {
 
 .tool-source,
 .tool-label,
-.tool-details > summary {
+.tool-trace > summary {
   font-size: 11px;
   color: var(--muted);
 }
 
-.tool-details > summary {
-  margin-top: 4px;
+.tool-open {
+  margin-left: auto;
+}
+
+.tool-values {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: 0 12px;
+}
+
+.tool-values > div {
+  min-width: 0;
+}
+
+.tool-trace-body {
+  --mcpi-ink: var(--text);
+  --mcpi-soft: var(--text);
+  --mcpi-mute: var(--muted);
+  --mcpi-rule: var(--line);
+  --mcpi-card: var(--panel);
+  --mcpi-tint: var(--bot);
+  --mcpi-inv: var(--accent-text);
+  --mcpi-accent: var(--accent);
+  max-height: 320px;
+  margin-top: 6px;
+  overflow: auto;
+}
+
+.tool-trace-body .mcpi-dbg-bar {
+  display: none;
+}
+
+.tool-trace-body .mcpi-dbg-row.is-hit {
+  outline: none;
+}
+
+.tool-trace > summary {
+  margin-top: 6px;
   cursor: pointer;
 }
 
@@ -1455,6 +1491,76 @@ details.group:not([open]) {
   width: 100%;
   margin-top: 4px;
   font-size: 16px;
+}
+
+.mcp-dialog {
+  width: min(1080px, calc(100vw - 48px));
+  height: min(820px, calc(100dvh - 48px));
+  max-width: none;
+  max-height: none;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  color: var(--text);
+  font: inherit;
+  background: var(--panel);
+  box-shadow: 0 24px 48px -24px var(--shadow);
+}
+
+.mcp-dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+.mcp-dialog::backdrop {
+  background: rgb(0 0 0 / 40%);
+}
+
+.mcp-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--line);
+}
+
+.mcp-head h2 {
+  margin: 0;
+  font-size: 16px;
+  text-transform: none;
+  letter-spacing: normal;
+  color: var(--text);
+}
+
+.mcp-offered {
+  flex: 1;
+  margin: 0;
+}
+
+.mcp-body {
+  flex: 1;
+  min-height: 0;
+  padding: 16px;
+  overflow: auto;
+}
+
+.mcp-screen {
+  --ink: var(--text);
+  --soft: var(--text);
+  --mute: var(--muted);
+  --rule: var(--line);
+  --card: var(--panel);
+  --tint: var(--bot);
+  --inv: var(--accent-text);
+}
+
+.mcp-open {
+  margin: 4px 0 8px;
+}
+
+.source-name {
+  overflow-wrap: anywhere;
 }
 
 .key-reason {

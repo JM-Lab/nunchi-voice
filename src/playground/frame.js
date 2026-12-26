@@ -7,7 +7,7 @@ import { labelWithIcon } from '../ui/icons.js';
 
 const TAB_ICONS = { settings: 'sliders', conversation: 'chat', debug: 'activity' };
 
-export function createFrame({ parts, translate, language, languages, strings, preferences, hostTheme, aboutShown, freeKeyUrl, onLanguageChange, listening }) {
+export function createFrame({ parts, translate, language, languages, strings, preferences, hostTheme, aboutShown, freeKeyUrl, onLanguageChange, onThemeChange, listening }) {
   const nextLanguage = languages[(languages.indexOf(language) + 1) % languages.length];
   let theme = preferences.read('theme', THEMES) ?? (THEMES.includes(hostTheme) ? hostTheme : null);
 
@@ -21,6 +21,7 @@ export function createFrame({ parts, translate, language, languages, strings, pr
     if (theme) parts.scope.dataset.theme = theme;
     parts.themeToggle.replaceChildren(...labelWithIcon(dark ? 'sun' : 'moon', label, { textHidden: true }));
     parts.themeToggle.title = label;
+    onThemeChange(shownTheme());
   }
 
   function toggleTheme() {
