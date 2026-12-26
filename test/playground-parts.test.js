@@ -51,12 +51,13 @@ function newFrame({ languages = ['en', 'ko'], hostTheme = null, aboutShown = tru
   const { parts } = newShell();
   const preferences = createPreferences({ store: storage, prefix: 'frame-test' });
   const languageChanges = [];
+  const themeChanges = [];
   const frame = createFrame({
     parts, translate, language: 'en', languages, strings: {}, preferences, hostTheme, aboutShown, freeKeyUrl: GOOGLE.keyPageUrl,
-    onLanguageChange: (nextLanguage) => languageChanges.push(nextLanguage), listening: { signal: new AbortController().signal },
+    onLanguageChange: (nextLanguage) => languageChanges.push(nextLanguage), onThemeChange: (theme) => themeChanges.push(theme), listening: { signal: new AbortController().signal },
   });
   frame.render();
-  return { parts, frame, preferences, languageChanges, storage };
+  return { parts, frame, preferences, languageChanges, themeChanges, storage };
 }
 
 test('the frame draws the title, three tabs, the about panel and the name of the next language', () => {
@@ -104,7 +105,7 @@ test('the language button asks for the next language, remembers it, and hides wh
 
 test('the theme follows the system until chosen, then the choice is kept', (context) => {
   const schemeListeners = useColorScheme(context, { dark: true });
-  const { parts, preferences, storage } = newFrame();
+  const { parts, preferences, storage, themeChanges } = newFrame();
   assert.equal(parts.themeToggle.title, 'Switch to light mode');
   assert.equal(parts.scope.dataset.theme, undefined, 'nothing is forced while following the system');
   assert.equal(schemeListeners.length, 1, 'a system change is watched');
@@ -114,6 +115,7 @@ test('the theme follows the system until chosen, then the choice is kept', (cont
   assert.equal(preferences.read('theme', ['light', 'dark']), 'light');
   parts.themeToggle.dispatch('click');
   assert.equal(parts.scope.dataset.theme, 'dark');
+  assert.deepEqual(themeChanges, ['dark', 'light', 'dark'], 'screens inside the page are told');
   const again = newFrame({ storage });
   assert.equal(again.parts.scope.dataset.theme, 'dark', 'the stored choice wins on the next visit');
 });

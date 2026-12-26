@@ -2,9 +2,12 @@ import { readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { createStaticServer } from '../bin/static-server.js';
 import { mockContentFor } from '../src/i18n/mock-content.js';
+import { ACCEPTED_KEY, FAKE_PROVIDERS_SCRIPT } from './browser-fake-providers.js';
 import { LIVE_SCENARIO_COUNT, runLiveScenarios } from './browser-live-check.js';
 import { openPage, sleep } from './chrome.js';
 import { runLiveCheck } from './live-check.js';
+import { createLocalMcpServer } from './local-mcp-server.js';
+import { startWithKey, stateIs } from './playground-page.js';
 import { SUB_PATH } from './serve.js';
 
 const DESKTOP = { width: 1440, height: 900 };
@@ -239,7 +242,6 @@ async function runToolScenario(scenario, baseUrl) {
     await page.evaluate(click('session-toggle'));
     await page.waitFor(`inApp('.tool-card')?.dataset.state === 'done'`, { timeoutMs: 15000 });
     expect(await page.evaluate(textOf('.tool-name')) === toolScene.tool, 'the card names another tool');
-    await page.evaluate("inApp('.tool-details').open = true");
     await checkLayout(page, expect, 'open tool card');
     await page.waitFor(`${count('.bubble.bot:not(.partial)')} >= 1`, { timeoutMs: 20000 });
     expect(await page.evaluate(textOf('.bubble.bot .text')) === toolScene.bot, 'the answer does not match the script');
@@ -448,11 +450,71 @@ async function rehearseLiveCheck(baseUrl) {
   }
 }
 
+async function runServerScenario(baseUrl) {
+  const failures = [];
+  const expect = (condition, message) => {
+    if (!condition) failures.push(`mcp server: ${message}`);
+  };
+  const orders = createLocalMcpServer();
+  const address = `http://localhost:${await listenOnAnyPort(orders.server)}/mcp`;
+  const page = await openPage({ ...DESKTOP, fakeMicrophone: true, initScript: FAKE_PROVIDERS_SCRIPT });
+  const callFromModel = (id, name) => page.evaluate(`fakeProvider.socket().deliver(${JSON.stringify({ toolCall: { functionCalls: [{ id, name, args: { order_id: '42' } }] } })})`);
+  const cardState = (index) => `allInApp('.tool-card')[${index}]?.dataset.state`;
+  const openWindow = "inApp('[id$=\"-mcp-open\"]').click()";
+  const closeWindow = "inApp('.mcp-head button').click()";
+  try {
+    await page.goto(`${baseUrl}?lang=en`);
+    expect(await page.evaluate("performance.getEntriesByType('resource').every((entry) => !entry.name.includes('inspector'))"), 'the MCP screen was loaded before anybody asked for it');
+    await page.evaluate(openWindow);
+    await page.waitFor("Boolean(inApp('.mcp-screen input[name=url]'))");
+    await page.evaluate(`(() => { const field = inApp('.mcp-screen input[name=url]'); field.focus(); field.value = ${JSON.stringify(address)}; })()`);
+    await page.pressEnter();
+    await page.waitFor("inApp('.mcp-offered').textContent.startsWith('2 ')");
+    await checkLayout(page, expect, 'server window');
+    await page.evaluate(closeWindow);
+    await startWithKey(page, ACCEPTED_KEY);
+    await page.waitFor(stateIs('ready'));
+    const [{ name: statusTool }, { name: invoiceTool }] = await page.evaluate("fakeProvider.socket().sent[0].setup.tools.flatMap((group) => group.functionDeclarations ?? [])");
+
+    await callFromModel('call_status', statusTool);
+    await page.waitFor(`${cardState(0)} === 'done'`);
+    await page.evaluate("inApp('.tool-trace').open = true");
+    await page.waitFor("inApp('.tool-trace-body').textContent.includes('tools/call')");
+    expect(await page.evaluate("inApp('.tool-trace-body').scrollTop === 0 && inApp('.vap').scrollTop === 0"), 'opening the exchange of a call moved the page');
+    await callFromModel('call_invoice', invoiceTool);
+    await page.waitFor(`${cardState(1)} === 'failed'`);
+    expect(await page.evaluate("allInApp('.tool-card')[1].textContent.includes('The invoice service is closed.')"), 'the reason of a failed tool is not on its card');
+    await checkLayout(page, expect, 'tool cards of a server');
+    await page.evaluate("inApp('.tool-open').click()");
+    await page.waitFor("allInApp('.mcp-screen input').some((field) => field.value === '42')");
+    expect(await page.evaluate(stateIs('ready')), 'looking into a call ended the session');
+    await page.evaluate(closeWindow);
+    await page.evaluate(click('session-toggle'));
+    await page.waitFor(SESSION_ENDED);
+
+    await page.goto(`${baseUrl}?lang=en`);
+    const callsBefore = orders.received.length;
+    expect(await page.evaluate("inApp('.source-name').parentNode.textContent.includes('not connected')"), 'a saved server is not listed as waiting');
+    await page.evaluate(click('session-toggle'));
+    await page.waitFor(stateIs('ready'));
+    expect(orders.received.length > callsBefore, 'a saved server was not connected at the start');
+    expect(await page.evaluate("fakeProvider.socket().sent[0].setup.tools.flatMap((group) => group.functionDeclarations ?? []).length") === 2, 'the tools of a saved server were not offered');
+    expect(page.problems.length === 0, `console problems: ${page.problems.join(' | ')}`);
+  } catch (error) {
+    failures.push(`mcp server: ${error.message}`);
+  } finally {
+    await page.close();
+    orders.server.close();
+  }
+  return failures;
+}
+
 const server = createStaticServer({ subPath: SUB_PATH });
 const baseUrl = `http://127.0.0.1:${await listenOnAnyPort(server)}${SUB_PATH}/`;
 const CHECKS = {
   screens: { size: SCENARIOS.length, run: () => SCENARIOS.map((scenario) => runScenario(scenario, baseUrl)) },
   tools: { size: TOOL_SCENARIOS.length, run: () => TOOL_SCENARIOS.map((scenario) => runToolScenario(scenario, baseUrl)) },
+  servers: { size: 1, run: () => [runServerScenario(baseUrl)] },
   hosts: { size: 4, run: () => [runTurnedPhone(baseUrl), runEmbedded(baseUrl), runParts(baseUrl), runReadmePage()] },
   live: { size: LIVE_SCENARIO_COUNT + 1, run: () => [runLiveScenarios(baseUrl), rehearseLiveCheck(baseUrl)] },
 };

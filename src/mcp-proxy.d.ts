@@ -74,6 +74,11 @@ export interface ToolCall {
   isError?: boolean;
   reason?: 'unknownTool' | 'notConnected' | 'declined' | 'noAnswer' | 'timedOut' | 'cancelled' | 'toolError' | 'failed' | null;
   mayHaveRun?: boolean;
+  trace?: CallTrace;
+}
+
+export interface CallTrace {
+  readonly events: unknown[];
 }
 
 export interface CallOutcome {
@@ -116,7 +121,7 @@ export interface ServerScreenOptions {
 }
 
 export interface ServerScreen {
-  open(sourceIdOrUrl: string, where?: { tab?: 'tools' | 'prompts' | 'resources' | 'debug'; item?: string }): boolean;
+  open(sourceIdOrUrl: string, where?: { tab?: 'tools' | 'prompts' | 'resources' | 'debug'; item?: string; values?: Record<string, unknown> }): boolean;
   setTheme(theme?: 'light' | 'dark'): void;
   destroy(): void;
 }
@@ -135,6 +140,7 @@ export interface McpProxy {
   sources(): ToolSource[];
   entries(): ToolEntry[];
   calls(): ToolCall[];
+  showTrace(element: HTMLElement, trace: CallTrace, options?: { language?: string }): Promise<{ destroy(): void }>;
   setSource(id: string, changes: { alias?: string; approval?: SourceApproval; enabled?: boolean }): boolean;
   setToolMode(sourceId: string, toolName: string, mode: ToolMode | null): boolean;
   setCallTimeout(callTimeoutMs: number | null): void;

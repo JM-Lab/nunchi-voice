@@ -16,6 +16,15 @@ export async function loadFromInspector(loadInspector, exportName) {
   return module[exportName];
 }
 
+export async function drawTrace({ loadInspector, element, trace, language }) {
+  const debugView = await loadFromInspector(loadInspector, 'debugView');
+  const view = debugView(trace, { lang: language, root: element });
+  const request = trace.events.find((event) => event.type === 'http') ?? trace.events[0];
+  if (request) view.show(request.seq);
+  element.replaceChildren(view.el);
+  return { destroy: view.destroy };
+}
+
 export function mountInspector({ mount, element, theme, stylesheetUrl, options, onChange }) {
   const stylesheet = stylesheetUrl ? element.ownerDocument.createElement('link') : null;
   if (stylesheet) {

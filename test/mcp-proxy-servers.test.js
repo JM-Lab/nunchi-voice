@@ -234,3 +234,16 @@ test('a server connected without a screen offers its tools, and its header value
   assert.equal(connections[0].state, 'idle');
   assert.deepEqual(proxy.getSetup().servers, []);
 });
+
+test('a call keeps the exchange with its server, and the module draws it with that request open', async () => {
+  const { inspector, proxy } = await mountProxy();
+  inspector.change('local', { state: 'connected' });
+  await proxy.call('localhost_3001__echo', {}, { callId: 'c1' });
+  const [{ trace }] = proxy.calls();
+  const drawn = [];
+  const view = await proxy.showTrace({ replaceChildren: (node) => drawn.push(node) }, trace, { language: 'ko' });
+  const [shownTrace] = inspector.mounted.traces;
+  assert.deepEqual([drawn, shownTrace.trace, shownTrace.shown, shownTrace.options.lang], [['trace of 1'], trace, [1], 'ko']);
+  view.destroy();
+  assert.equal(shownTrace.destroyed, true);
+});

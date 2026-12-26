@@ -42,9 +42,9 @@ export function createConnection({ Conn, url, name, headers = {}, clientInfo, on
     };
   }
 
-  async function request(method, params, options) {
+  async function request(method, params, { signal, timeout } = {}) {
     try {
-      return mask(await connection.send(method, params, options));
+      return mask(await connection.send(method, params, { signal, timeout }));
     } catch (error) {
       throw Object.assign(new Error(mask(String(error?.message ?? error))), { code: error?.code });
     }

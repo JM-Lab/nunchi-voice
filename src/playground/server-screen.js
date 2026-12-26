@@ -1,0 +1,46 @@
+const CONNECT_TIMEOUT_MS = 5000;
+
+export function createServerScreen({ proxy, element, options, theme }) {
+  let mounting = null;
+  let shownTheme = theme;
+
+  function mounted() {
+    mounting ??= proxy.mountServers(element, { ...options, theme: shownTheme }).catch((error) => {
+      mounting = null;
+      throw error;
+    });
+    return mounting;
+  }
+
+  function servers() {
+    return proxy.sources().filter((source) => source.kind === 'mcp' && source.enabled);
+  }
+
+  function isWaiting() {
+    return servers().some((server) => ['idle', 'failed', 'connecting'].includes(server.phase));
+  }
+
+  async function connectSaved() {
+    await mounted();
+    proxy.connectSaved().catch(() => {});
+    await proxy.ready({ timeoutMs: CONNECT_TIMEOUT_MS });
+    return servers().filter((server) => server.phase !== 'ready').map((server) => server.label);
+  }
+
+  async function open(sourceId = null, place = undefined) {
+    const screen = await mounted();
+    if (sourceId) screen.open(sourceId, place);
+  }
+
+  async function finishSignIn() {
+    await mounted();
+    return servers().find((server) => server.phase === 'connecting') ?? null;
+  }
+
+  async function setTheme(newTheme) {
+    shownTheme = newTheme;
+    if (mounting) (await mounting).setTheme(newTheme);
+  }
+
+  return { open, isWaiting, connectSaved, finishSignIn, setTheme, isMounted: () => mounting !== null };
+}

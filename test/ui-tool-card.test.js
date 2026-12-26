@@ -9,13 +9,14 @@ const translate = createTranslator('en');
 const SUMMARY = { latencyByTurn: {} };
 const CALL = { type: 'tool.call', callId: 'c1', name: 'files__read', args: { path: 'a.txt' }, origin: 'model' };
 
-function setup() {
+function setup({ onToolTrace = () => {} } = {}) {
   const decisions = [];
+  const opened = [];
   const container = dom.container('section');
-  const panel = createConversationPanel(container, { translate, onSendText: () => true, onToolDecision: (...decision) => decisions.push(decision) });
+  const panel = createConversationPanel(container, { translate, onSendText: () => true, onToolDecision: (...decision) => decisions.push(decision), onToolOpen: (callId) => opened.push(callId), onToolTrace });
   const cards = () => container.querySelectorAll('.tool-card');
   const state = (index = 0) => cards()[index].dataset.state;
-  return { container, panel, decisions, cards, state };
+  return { container, panel, decisions, opened, cards, state };
 }
 
 test('a call shows as a card with its arguments, then its result and the time it took', () => {
@@ -39,7 +40,7 @@ test('a call that needs a yes shows three answers, and they go away once it is s
   assert.equal(decisionRow().hidden, true);
   panel.showToolCall({ callId: 'c1', state: 'waiting', waitingFor: 'approval', sourceLabel: 'Files' });
   assert.equal(decisionRow().hidden, false);
-  assert.equal(cards()[0].querySelector('.tool-details').open, true, 'the arguments are in view while a person decides');
+  assert.equal(cards()[0].querySelector('.tool-values').children[0].hidden, false, 'the arguments are in view while a person decides');
   assert.deepEqual(texts(cards()[0], '.tool-source'), ['Files']);
   findByText(decisionRow(), 'button', 'Allow for this session').dispatch('click');
   assert.deepEqual(decisions, [['c1', 'session']]);
@@ -85,4 +86,42 @@ test('a cancelled answer that never said a word leaves no empty bubble', () => {
   const { container, panel } = setup();
   panel.handle({ type: 'bot.final', turnId: 'r1', text: null, cancelled: true }, SUMMARY);
   assert.equal(container.querySelectorAll('.bubble').length, 0);
+});
+
+test('a json answer is laid out, and other text stays as the tool wrote it', () => {
+  const { panel, cards } = setup();
+  const shownResult = () => cards().at(-1).querySelectorAll('.tool-text')[1].textContent;
+  for (const [callId, output, shown] of [['c1', '{"day":"Friday"}', '{\n  "day": "Friday"\n}'], ['c2', '007', '007'], ['c3', 'null', 'null']]) {
+    panel.handle({ ...CALL, callId }, SUMMARY);
+    panel.handle({ type: 'tool.result', callId, output, isError: false, durationMs: 1 }, SUMMARY);
+    assert.equal(shownResult(), shown);
+  }
+});
+
+test('only a tool of a server has a way into the server window and an exchange, drawn once it is opened', async () => {
+  const drawn = [];
+  const { panel, cards, opened } = setup({ onToolTrace: async (container, trace) => drawn.push(trace) });
+  panel.handle(CALL, SUMMARY);
+  const openButton = cards()[0].querySelector('.tool-open');
+  const wire = cards()[0].querySelector('.tool-trace');
+  assert.deepEqual([openButton.hidden, wire.hidden], [true, true]);
+  const trace = { events: [] };
+  panel.showToolCall({ callId: 'c1', state: 'done', output: 'hello', trace, isServerTool: true });
+  assert.deepEqual([openButton.hidden, wire.hidden, Boolean(wire.open), drawn.length], [false, false, false, 0]);
+  wire.open = true;
+  wire.dispatch('toggle');
+  wire.dispatch('toggle');
+  assert.deepEqual(drawn, [trace]);
+  openButton.dispatch('click');
+  assert.deepEqual(opened, ['c1']);
+});
+
+test('the exchange opens by itself when the tool never answered, not when the tool said why it failed', () => {
+  const { panel, cards } = setup();
+  const isOpen = (index) => Boolean(cards()[index].querySelector('.tool-trace').open);
+  panel.handle(CALL, SUMMARY);
+  panel.handle({ ...CALL, callId: 'c2' }, SUMMARY);
+  panel.showToolCall({ callId: 'c1', state: 'failed', reason: 'toolError', trace: { events: [] }, output: 'Closed.' });
+  panel.showToolCall({ callId: 'c2', state: 'failed', reason: 'timedOut', trace: { events: [] }, output: 'No answer.' });
+  assert.deepEqual([isOpen(0), isOpen(1)], [false, true]);
 });

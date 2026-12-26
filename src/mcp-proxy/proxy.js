@@ -1,7 +1,7 @@
 import { hidesQuery, numberedAddress, safeAddress } from './address.js';
 import { createCalls } from './calls.js';
 import { createConnection } from './connection.js';
-import { loadFromInspector, mountInspector } from './inspector.js';
+import { drawTrace, loadFromInspector, mountInspector } from './inspector.js';
 import { createLocalUpstream } from './local-upstream.js';
 import { createMcpUpstream } from './mcp-upstream.js';
 import { DEFAULT_NAME_RULE, assignSentNames, cleanAlias, freeAlias } from './names.js';
@@ -395,6 +395,7 @@ export function createMcpProxy({
     sources: listSources,
     entries: () => entries.map(describeEntry),
     calls: calls.list,
+    showTrace: (element, trace, { language = 'en' } = {}) => drawTrace({ loadInspector, element, trace, language }),
     setSource,
     setToolMode,
     setCallTimeout,

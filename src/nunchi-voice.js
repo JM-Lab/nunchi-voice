@@ -10,6 +10,7 @@ import { createHistoryStore } from './lib/history-store.js';
 import { idleHintKey, linksToFreeKey, offersDemo } from './lib/idle-hint.js';
 import { createKeyStore } from './lib/key-store.js';
 import { NARROW_WIDTH } from './lib/layout.js';
+import { CLIENT_INFO } from './lib/meta.js';
 import { isPlainObject } from './lib/plain-object.js';
 import { createPreferences } from './lib/preferences.js';
 import { createSetup } from './lib/setup.js';
@@ -27,6 +28,7 @@ import { createEventLogPanel } from './ui/event-log-panel.js';
 import { MIDDLE_DOT } from './ui/format.js';
 import { recordEngineText } from './ui/history-panel.js';
 import { closeInfoTip } from './ui/info-tip.js';
+import { createMcpDialog } from './ui/mcp-dialog.js';
 import { renderMetricsPanel } from './ui/metrics-panel.js';
 import { renderSettingsPanel } from './ui/settings-panel.js';
 import { createShell } from './ui/shell.js';
@@ -54,6 +56,7 @@ function mountOnce(root, config, onLanguageChange, carried) {
   const languages = availableLanguages(config.strings);
   const language = pickLanguage([config.language, preferences.read('language', languages)], languages);
   const translate = createTranslator(language, config.strings);
+  const screenLanguage = language === 'ko' ? 'ko' : 'en';
   const keyStore = createKeyStore({ sessionStore: config.sessionStorage, localStore: config.localStorage, prefix: config.storagePrefix });
   const historyStore = createHistoryStore({ store: config.localStorage, prefix: config.storagePrefix });
   const dateFormatter = new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeStyle: 'short' });
@@ -71,6 +74,8 @@ function mountOnce(root, config, onLanguageChange, carried) {
     openGroups: new Map(carried?.openGroups ?? []),
     demoVoice: null,
     viewedRecord: null,
+    connectingServers: false,
+    missingServers: [],
   };
 
   const engineLabel = (adapterId) => translate(setup.findAdapter(adapterId).labelKey);
@@ -86,8 +91,21 @@ function mountOnce(root, config, onLanguageChange, carried) {
     onSendText: (text) => runner.sendText(text),
     onVoiceMode: () => openVoiceMode(),
     onToolDecision: (callId, decision) => tools?.decide(callId, decision),
+    onToolOpen: (callId) => showServers(() => tools.openCall(callId)),
+    onToolTrace: (container, trace) => tools.showTrace(container, trace, { language: screenLanguage }),
   });
-  const tools = features.tools ? createToolShelf({ translate, toolSetup: config.toolSetup, onChange: noteToolsChanged, onCall: conversation.showToolCall }) : null;
+  const mcpDialog = createMcpDialog(parts.mcpDialog, { translate, idFor, returnFocus: focusOn('mcp-open') });
+  const tools = features.tools ? createToolShelf({
+    translate,
+    toolSetup: config.toolSetup,
+    clientInfo: CLIENT_INFO,
+    screen: {
+      element: mcpDialog.screen,
+      options: { lang: screenLanguage, storagePrefix: `${config.storagePrefix}.mcp`, stylesheetUrl: new URL('mcp-inspector.css', config.assetBaseUrl).href },
+    },
+    onChange: noteToolsChanged,
+    onCall: conversation.showToolCall,
+  }) : null;
   const eventLog = createEventLogPanel(parts.eventLog, { translate });
   const voiceMode = createVoiceMode(parts.voiceMode, {
     translate,
@@ -131,6 +149,7 @@ function mountOnce(root, config, onLanguageChange, carried) {
     aboutShown: features.about,
     freeKeyUrl: catalog.freeKeyUrl,
     onLanguageChange,
+    onThemeChange: (theme) => tools?.servers.setTheme(theme),
     listening,
   });
   const history = createHistoryDrawer({
@@ -158,7 +177,40 @@ function mountOnce(root, config, onLanguageChange, carried) {
 
   function noteToolsChanged() {
     callHost(config.onToolSetupChange, tools.getSetup());
+    mcpDialog.showOffered(tools.offered({ connectionMode: 'live' }).length);
     renderSettings();
+  }
+
+  async function showServers(open) {
+    mcpDialog.open();
+    mcpDialog.showNote(tools.servers.isMounted() ? '' : translate('mcp.loading'));
+    try {
+      await open();
+      mcpDialog.showNote('');
+    } catch {
+      mcpDialog.showNote(translate('mcp.loadFailed'));
+    }
+  }
+
+  async function finishSignIn() {
+    const returned = new URLSearchParams(globalThis.location?.search ?? '');
+    if (!tools || !returned.has('state') || !(returned.has('code') || returned.has('error'))) return;
+    const server = await tools.servers.finishSignIn().catch(() => null);
+    if (server) mcpDialog.open();
+  }
+
+  async function connectThenStart(afterSave) {
+    view.connectingServers = true;
+    renderSessionControls();
+    renderIdleHint();
+    const missing = await tools.servers.connectSaved().catch(() => [translate('mcp.title')]);
+    if (stopListening.signal.aborted) return;
+    view.connectingServers = false;
+    view.missingServers = missing;
+    renderSessionControls();
+    renderIdleHint();
+    if (afterSave === 'voice') openVoiceMode({ serversTried: true });
+    else startSession(afterSave, { serversTried: true });
   }
 
   function toolSupport() {
@@ -172,7 +224,7 @@ function mountOnce(root, config, onLanguageChange, carried) {
   function toolsView() {
     const { calls, chooser } = toolSupport();
     if (!tools || !calls) return null;
-    return { sources: tools.sources(), offeredCount: offeredTools().length, chooser, onSourceToggle: tools.setEnabled };
+    return { sources: tools.sources(), offeredCount: offeredTools().length, chooser, isDemo: !onLiveApi(), onSourceToggle: tools.setEnabled, onServersOpen: (sourceId) => showServers(() => tools.servers.open(sourceId)) };
   }
 
   function focusedSettingId() {
@@ -335,10 +387,15 @@ function mountOnce(root, config, onLanguageChange, carried) {
 
   function renderSessionControls() {
     sessionBar.renderSession({ sessionActive: runner.isActive(), needsKey: needsKeyFirst() && features.keyInput, sessionState: runner.state() });
-    frame.lockLanguage(runner.isActive());
+    parts.sessionToggle.disabled = view.connectingServers;
+    frame.lockLanguage(runner.isActive() || view.connectingServers);
   }
 
   function renderIdleHint() {
+    if (view.connectingServers) {
+      conversation.setIdleHint(translate('mcp.connecting'), {});
+      return;
+    }
     const platform = setup.platform();
     const adapter = setup.adapter();
     const hintKey = idleHintKey({
@@ -372,8 +429,8 @@ function mountOnce(root, config, onLanguageChange, carried) {
     });
   }
 
-  function openVoiceMode() {
-    if (!runner.isActive() && !startSession('voice')) return;
+  function openVoiceMode({ serversTried = false } = {}) {
+    if (!runner.isActive() && !startSession('voice', { serversTried })) return;
     history.setOpen(false);
     voiceMode.open();
     renderVoiceMode();
@@ -474,7 +531,8 @@ function mountOnce(root, config, onLanguageChange, carried) {
     openKeyDialog(afterSave, () => parts.sessionToggle);
   }
 
-  function startSession(afterSave = 'session') {
+  function startSession(afterSave = 'session', { serversTried = false } = {}) {
+    if (view.connectingServers) return false;
     const adapter = setup.adapter();
     const platform = setup.platform();
     if (needsHostServer()) {
@@ -485,10 +543,17 @@ function mountOnce(root, config, onLanguageChange, carried) {
       askForKey(platform, afterSave);
       return false;
     }
+    if (!serversTried && onLiveApi() && toolSupport().calls && tools?.servers.isWaiting()) {
+      connectThenStart(afterSave);
+      return false;
+    }
     leaveRecordView();
     view.applyMessage = null;
     conversation.reset();
     eventLog.reset();
+    tools?.forgetCalls();
+    if (view.missingServers.length) conversation.showNotice(translate('mcp.missing', { names: view.missingServers.join(', ') }));
+    view.missingServers = [];
     runner.start({ connectionMode: view.connectionMode, platformId: platform.id, adapter, settings: setup.settings(), tools: offeredTools(), micSettings: setup.microphone() });
     renderConnectionMode();
     renderAudioToggles();
@@ -499,7 +564,7 @@ function mountOnce(root, config, onLanguageChange, carried) {
 
   function listen() {
     parts.scope.addEventListener('keydown', (event) => {
-      if (event.key !== 'Escape' || keyFlow.isOpen() || voiceMode.isOpen()) return;
+      if (event.key !== 'Escape' || keyFlow.isOpen() || voiceMode.isOpen() || mcpDialog.isOpen()) return;
       history.setOpen(false);
       frame.setAboutOpen(false);
     }, listening);
@@ -513,6 +578,7 @@ function mountOnce(root, config, onLanguageChange, carried) {
     runner.stop({ immediate: true });
     voiceMode.close();
     keyFlow.close();
+    mcpDialog.close();
     stopListening.abort();
     tools?.destroy();
     target.replaceChildren();
@@ -534,6 +600,7 @@ function mountOnce(root, config, onLanguageChange, carried) {
   renderMetrics();
   refreshTextInput();
   listen();
+  finishSignIn();
   return { destroy, getSettings: setup.snapshot, applySettings, setPresets, getToolSetup: () => tools?.getSetup() ?? null, applyToolSetup: (toolSetup) => tools?.applySetup(toolSetup), carry };
 }
 

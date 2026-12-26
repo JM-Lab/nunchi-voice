@@ -118,7 +118,7 @@ export function createCalls({ clock, findEntry, describeEntry, allowances, appro
     call.runStartedAt = clock.now();
     update(call, { state: 'running', waitingFor: null });
     const result = await runLimited({
-      run: (signal) => entry.upstream.call(entry.tool.name, call.record.args, { signal }),
+      run: (signal) => entry.upstream.call(entry.tool.name, call.record.args, { signal, onTrace: (trace) => update(call, { trace }) }),
       signal: call.controller.signal,
       limitMs: callTimeoutMs,
       clock,

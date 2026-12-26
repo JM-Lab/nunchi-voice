@@ -11,7 +11,7 @@ function recordedToolState({ isError }) {
   return isError ? 'failed' : 'done';
 }
 
-export function createConversationPanel(container, { translate, onSendText, onVoiceMode, onToolDecision }) {
+export function createConversationPanel(container, { translate, onSendText, onVoiceMode, onToolDecision, onToolOpen, onToolTrace }) {
   const bubbles = new Map();
   const toolCards = new Map();
   const list = element('div', { className: 'messages' });
@@ -84,7 +84,14 @@ export function createConversationPanel(container, { translate, onSendText, onVo
 
   function addToolCard(callId, { name, args }) {
     emptyNote.remove();
-    const card = createToolCard({ translate, name, args, onDecide: (decision) => onToolDecision?.(callId, decision) });
+    const card = createToolCard({
+      translate,
+      name,
+      args,
+      onDecide: (decision) => onToolDecision?.(callId, decision),
+      onOpenServer: () => onToolOpen?.(callId),
+      onShowTrace: onToolTrace,
+    });
     toolCards.set(callId, card);
     list.append(card.root);
     scrollToEnd();

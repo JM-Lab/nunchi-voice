@@ -10,7 +10,7 @@ import { SUB_PATH } from '../scripts/serve.js';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const ENTRY_NAMES = ['nunchi-voice', 'engine', 'audio', 'components'];
-const BUILT_FILES = ['index.html', 'auto.js', 'auto.d.ts', 'saved-presets.js', 'saved-tool-setup.js', 'page.css', 'nunchi-voice.js.map', 'style.css', 'favicon.svg', 'pcm-capture-worklet.js', 'mock-voice/en/bot-0.m4a', 'mock-voice/ko/typed.m4a', ...ENTRY_NAMES.flatMap((name) => [`${name}.js`, `${name}.d.ts`])];
+const BUILT_FILES = ['index.html', 'auto.js', 'auto.d.ts', 'saved-presets.js', 'saved-tool-setup.js', 'page.css', 'nunchi-voice.js.map', 'style.css', 'mcp-inspector.css', 'THIRD-PARTY-LICENSES.txt', 'favicon.svg', 'pcm-capture-worklet.js', 'mock-voice/en/bot-0.m4a', 'mock-voice/ko/typed.m4a', ...ENTRY_NAMES.flatMap((name) => [`${name}.js`, `${name}.d.ts`])];
 
 test('the build writes one folder with every file the page needs and only relative paths', () => {
   const outdir = mkdtempSync(join(tmpdir(), 'voice-ai-build-'));
@@ -20,7 +20,7 @@ test('the build writes one folder with every file the page needs and only relati
     const chunkFiles = readdirSync(join(outdir, 'chunks')).filter((name) => name.endsWith('.js')).map((name) => join('chunks', name));
     const scripts = [...ENTRY_NAMES.map((name) => `${name}.js`), ...chunkFiles].map((file) => readFileSync(join(outdir, file), 'utf8'));
     const everything = scripts.join('\n');
-    assert.doesNotMatch(everything, /from"node:|require\(/, 'the bundle is browser only');
+    assert.doesNotMatch(everything, /from"node:|\brequire\(["'`]/, 'the bundle is browser only');
     assert.ok(everything.includes('pcm-capture-worklet.js') && everything.includes('mock-voice') && everything.includes('style.css'));
     assert.doesNotMatch(everything, /["'`]\/(?:app\.js|style\.css|mock-voice|pcm-capture-worklet\.js)/, 'no absolute asset paths');
     for (const chunk of chunkFiles) assert.doesNotMatch(readFileSync(join(outdir, chunk), 'utf8'), /import\.meta\.url/, `${chunk} would look for assets in the chunks folder`);
@@ -28,6 +28,13 @@ test('the build writes one folder with every file the page needs and only relati
     assert.ok(entry('nunchi-voice').includes('import.meta.url'), 'assets are found next to the bundle, wherever the host page lives');
     assert.match(entry('nunchi-voice'), /export\s*\{[^}]*mountPlayground/);
     assert.match(entry('engine'), /createSession/);
+    const licenses = readFileSync(join(outdir, 'THIRD-PARTY-LICENSES.txt'), 'utf8');
+    for (const bundled of ['mcp-inspector-web', '@modelcontextprotocol/client', 'zod']) assert.match(licenses, new RegExp(`^${bundled} \\d`, 'm'), bundled);
+    for (const chunk of chunkFiles) {
+      const bundlesPackage = /^chunks\/(?:inspector|webapi)-/.test(chunk);
+      assert.equal(existsSync(join(outdir, `${chunk}.map`)), !bundlesPackage, `${chunk}: a source map for our own code only`);
+      assert.equal(readFileSync(join(outdir, chunk), 'utf8').includes('sourceMappingURL='), !bundlesPackage, chunk);
+    }
     assert.match(entry('components'), /mountConversation/);
     assert.match(entry('audio'), /createSessionAudio/);
     const loadedBy = (file, seen = new Set()) => {
@@ -36,6 +43,8 @@ test('the build writes one folder with every file the page needs and only relati
       for (const [chunkName] of readFileSync(join(outdir, file), 'utf8').matchAll(/chunk-[A-Z0-9]+\.js/g)) loadedBy(join('chunks', chunkName), seen);
       return seen;
     };
+    assert.match(everything, /import\("[^"]*inspector-/);
+    assert.doesNotMatch(everything, /from"[^"]*inspector-/, 'the MCP screen comes only when somebody opens it');
     const screenText = /conversation\.tryDemo|session-toggle/;
     for (const headless of ['engine', 'audio']) {
       const loaded = [...loadedBy(`${headless}.js`)].map((file) => readFileSync(join(outdir, file), 'utf8')).join('\n');
