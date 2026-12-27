@@ -65,6 +65,11 @@ test('a thinking level goes only to the models that take one', () => {
   assert.equal(thinkingOf('gemini-4-live', 'default'), undefined);
 });
 
+test('a model that must be given a thinking level gets one by default', () => {
+  const setup = buildGeminiSetup({ ...DEFAULTS, model: 'gemini-3.8-live-extended-thinking', thinkingLevel: 'default' });
+  assert.deepEqual(setup.generationConfig.thinkingConfig, { thinkingLevel: 'low' });
+});
+
 test('a spoken turn opens from the transcript, the reply closes it and turn complete finalizes both', () => {
   const normalize = normalizer();
   assert.deepEqual(types(normalize({ setupComplete: {} })), ['state', 'state']);

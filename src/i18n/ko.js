@@ -284,7 +284,7 @@ export const ko = {
     'help.outputModality': 'audio는 소리로 답하고, text는 글로만 답해요.',
     'help.outputSpeed': '목소리가 말하는 속도예요. 1이 보통 속도예요.',
     'help.reasoningEffort': '답하기 전에 얼마나 생각할지 정해요. 높이면 더 꼼꼼하게 답할 수 있지만 느려져요.',
-    'help.thinkingLevel': '답하기 전에 얼마나 생각할지 정해요. 높이면 더 꼼꼼하게 답할 수 있지만 느려져요.',
+    'help.thinkingLevel': '답하기 전에 얼마나 생각할지 정해요. 높이면 더 꼼꼼하게 답할 수 있지만 느려져요. 모델이 답을 끝내지 못하거나 시스템 오류가 났다고 말하면 기본값으로 되돌려 보세요. 그래도 그러면 gemini-live-1을 골라 보세요.',
     'help.maxOutputTokens': '답 하나에 쓸 수 있는 최대 토큰이에요. 너무 낮으면 답이 중간에 끊길 수 있어요.',
     'help.contextCompression': '대화가 길어지면 가장 오래된 부분부터 덜어 내서, 오디오 15분 한도를 넘어도 세션이 이어지게 해요.',
     'help.echoCancellation': '마이크에 섞여 들어온 모델 목소리를 없애서, 스피커로 들을 때 모델이 자기 목소리에 끊기지 않게 해요.',
