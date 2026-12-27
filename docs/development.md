@@ -12,7 +12,7 @@ Two layers, both in the browser and both without a server. The **engine** side (
 - **Settings** (`src/lib/common-settings.js`, `src/lib/presets.js`) keep the shared values once and each engine's own apart, and build what an engine actually gets from both. Presets use the same two parts, so one preset fits every engine.
 - **Transports** move raw events. The demo one plays a script. The live ones talk to the API directly from the browser: WebRTC for OpenAI (`src/transports/openai-webrtc.js`), WebSocket for Gemini (`src/transports/gemini-websocket.js`, your microphone sent as 16 kHz PCM).
 - **Audio** (`src/audio/`) plays model audio and feeds the waveforms, level meters and voice mode.
-- **MCP proxy** (`src/mcp-proxy/`) offers the tools of MCP servers and of the page as function tools, and carries out the calls. It imports nothing outside its folder and knows no engine. The tool shelf (`src/playground/tool-shelf.js`) is the only place that knows both the proxy and the session. The server window is the screen of [MCP Inspector Web](https://github.com/JM-Lab/mcp-inspector-web), bundled as a chunk of its own (`src/playground/inspector.js`) that loads the first time it is needed. The build writes the licenses of everything in that chunk to `dist/THIRD-PARTY-LICENSES.txt`.
+- **MCP Proxy Web** (`src/mcp-proxy/`) offers the tools of MCP servers and of the page as function tools, and carries out the calls. It imports nothing outside its folder and knows no engine. The tool shelf (`src/playground/tool-shelf.js`) is the only place that knows both the proxy and the session. The server window is the screen of [MCP Inspector Web](https://github.com/JM-Lab/mcp-inspector-web), bundled as a chunk of its own (`src/playground/inspector.js`) that loads the first time it is needed. The build writes the licenses of everything in that chunk to `dist/THIRD-PARTY-LICENSES.txt`.
 
 Pure ES modules, no runtime dependencies, and dev dependencies only for the build (esbuild), the server window it bundles (`mcp-inspector-web`) and the checks (Prettier, ESLint, TypeScript). The build is a single `dist/` folder with relative paths, so it can be hosted under any path.
 
@@ -26,6 +26,7 @@ What the real providers do, checked in Chrome with real keys.
   - It does not report when you stop speaking, so its reply delay is measured for typed messages only.
   - It has no short-lived token. A typed key is used for one request that creates the session (`POST /v1/live/sessions`), and the conversation then runs over WebRTC without it.
   - OpenAI refuses a wrong key here in a way a web page cannot read, so a wrong key shows as "could not reach the provider" with a hint to check the key.
+- **Tools** (2026-12-26). Sample tools on all three engines. A local MCP server, a spoken yes and no, and a destructive tool allowed with its button on `gemini-4-live`, `gpt-realtime-2.1-mini` and `gpt-live-1.2`. Realtime often says a few words before it calls a tool ("let me check"), and asks for your permission after the call. A yes counts from that question on.
 
 ## Develop
 
@@ -53,6 +54,6 @@ npm run check:live      # one short conversation per engine with the real provid
 npm run screenshots     # retakes the images in the README
 ```
 
-`node scripts/browser-check.js --only=screens` (or `tools`, `servers`, `hosts`, `live`) runs one part of the browser check on the last build. `check:browser`, `check:live` and `screenshots` use the Chrome installed on your machine (set `CHROME_PATH` if it is somewhere unusual). The animation also needs ImageMagick.
+`node scripts/browser-check.js --only=screens` (or `tools`, `servers`, `hosts`, `live`) runs one part of the browser check on the last build, and `node scripts/capture-screenshots.js --only=tools` (or `animation`, `desktop`, `phone`) retakes one part of the images. `check:browser`, `check:live` and `screenshots` use the Chrome installed on your machine (set `CHROME_PATH` if it is somewhere unusual). The animation also needs ImageMagick.
 
 `check:live` speaks a recorded sentence into a scripted microphone, waits for the transcript and an audible answer, types a message, stops, and checks that no key or token was kept. By default the key stays in a small local server that hands the browser a one-use token or the SDP answer, the way a host page would; add `-- --key-in-browser` to type it into the key dialog like a visitor. Add `-- --tools` to switch the sample tools on and ask for two of them in one sentence, and `-- --mcp` to start a small MCP server on your machine, answer the model's question with a recorded yes and a recorded no, and check that only the yes runs the tool. Without a key it only checks that the browser can reach each provider.

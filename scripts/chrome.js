@@ -134,14 +134,14 @@ export async function openPage({ width, height, mobile = false, scale = 1, color
     if (waitForApp) await waitFor(APP_READY);
   }
 
-  async function screenshot(selector = null, maxHeight = Infinity) {
+  async function screenshot(selector = null, maxHeight = Infinity, skippedHeight = 0) {
     const box = selector
       ? await evaluate(`(() => {
       const box = (window.inApp?.(${JSON.stringify(selector)}) ?? document.querySelector(${JSON.stringify(selector)})).getBoundingClientRect();
       return { x: box.x, y: box.y, width: box.width, height: box.height };
     })()`)
       : null;
-    const clip = box ? { ...box, height: Math.min(box.height, maxHeight), scale: 1 } : undefined;
+    const clip = box ? { ...box, y: box.y + skippedHeight, height: Math.min(box.height - skippedHeight, maxHeight), scale: 1 } : undefined;
     const reply = await send('Page.captureScreenshot', { format: 'png', clip });
     return Buffer.from(reply.result.data, 'base64');
   }

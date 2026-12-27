@@ -57,9 +57,38 @@ A bundler moves `nunchi-voice.js` away from its files, so copy `node_modules/nun
 </script>
 ```
 
+## Give the model your tools
+
+```js
+mountPlayground(element, {
+  tools: [{
+    name: 'get_order',
+    description: 'Looks up an order by its number.',
+    inputSchema: { type: 'object', properties: { number: { type: 'string' } }, required: ['number'] },
+    annotations: { readOnlyHint: true },
+    run: ({ number }, { signal }) => fetch(`/orders/${encodeURIComponent(number)}`, { signal }).then((response) => response.json()),
+  }],
+  mcpServers: [{ name: 'Shop', url: 'https://mcp.your.site/mcp', headers: { Authorization: `Bearer ${sessionToken}` } }],
+  features: { sampleTools: false, mcpServers: false },
+});
+```
+
+- A function runs at once. Give it `approval: 'ask'` to ask the person first. One with `annotations: { destructiveHint: true }` asks unless you set `approval` yourself.
+- A tool of an MCP server runs at once only when the server marks it `readOnlyHint`. The person can change that for each tool.
+- A header value is in your page, where the person can find it. Use a token that belongs to that person and expires soon, never a secret of your company.
+- The person can still turn a tool off. `onToolSetupChange` hands you the choice, without any header.
+
+### Which MCP servers work
+
+The page connects to them by itself, through MCP Proxy Web, which runs in the page. It is not `mcp-proxy`, a program you start on your computer.
+
+- **Streamable HTTP only.** A browser cannot start a stdio program; `supergateway` or `mcp-proxy` can put one behind HTTP.
+- **The server must allow your page's origin** (CORS). This [guide](https://github.com/JM-Lab/mcp-inspector-web/blob/main/docs/cors.md) lists the headers.
+- **For a server on `http://localhost`, open your page from `localhost` too.** From a public `https` page, Chrome may ask for permission and Safari blocks it.
+
 ## Use the parts on their own
 
-Besides `nunchi-voice/auto` (the tag above), the package has five entry points. The whole playground is one of them; the engine, the audio helpers, each screen part and the MCP proxy can be used without it.
+Besides `nunchi-voice/auto` (the tag above), the package has five entry points. The whole playground is one of them; the engine, the audio helpers, each screen part and MCP Proxy Web can be used without it.
 
 | Import | What it gives you |
 | --- | --- |
@@ -67,7 +96,7 @@ Besides `nunchi-voice/auto` (the tag above), the package has five entry points. 
 | `nunchi-voice/engine` | `ADAPTERS`, `findAdapter`, `PLATFORMS`, `createSession`, `createLiveTransport`, `liveAudioDelivery`, `createDemoTransport`, `loadDemoVoice`, `createSampleTools`, `defaultSettings`, `sanitizeSettings`, `createMetrics`, `createSessionRecorder`, `MODEL_PRICES`, `PRICE_TABLE_DATE`: one client for every engine, no screen |
 | `nunchi-voice/audio` | `createSessionAudio`, `openMicrophone`, `microphoneConstraints`, `MICROPHONE_FIELDS`, `createPcmPlayer`, `startPcmCapture`, `createStreamMonitor`, `createLevelAnalyser`: playback, microphone and level meters |
 | `nunchi-voice/components` | `mountConversation`, `mountEventLog`, `mountMetrics`, `mountWaveform`: each screen part in its own Shadow DOM, with the same colors, text and themes as the playground |
-| `nunchi-voice/mcp-proxy` | `createMcpProxy`: offers the tools of MCP servers and of your page to any model with function tools |
+| `nunchi-voice/mcp-proxy` | MCP Proxy Web, `createMcpProxy`: offers the tools of MCP servers and of your page to a model as function tools. MCP servers also need `mcp-inspector-web`, passed as `loadInspector` |
 
 ```js
 import { createDemoTransport, createSession, defaultSettings, findAdapter } from 'nunchi-voice/engine';
@@ -126,7 +155,7 @@ It renders inside a Shadow DOM, so your page's CSS does not reach in and its CSS
 | Option | Default | |
 | --- | --- | --- |
 | `language` | the saved choice, then English | the language to open in: `'en'`, `'ko'`, or any language you add in `strings`. When given, it wins over the saved choice. |
-| `strings` | none | `{ [language]: { key: text } }` over the built-in text, see `src/i18n/en.js` for the keys. A new language falls back to English for keys you leave out; give it a `language.name`. The demo script and voice exist in English and Korean, and other languages play the English demo. |
+| `strings` | none | `{ [language]: { key: text } }` over the built-in text, see `src/i18n/en.js` for the keys. A new language falls back to English for keys you leave out; give it a `language.name`. The demo script and voice exist in English and Korean, and other languages play the English demo. For a text of the MCP server window, put `mcpWindow.` before its name in the [`ui` of MCP Inspector Web](https://github.com/JM-Lab/mcp-inspector-web/blob/main/src/strings.js), such as `'mcpWindow.tokenNote'`. |
 | `theme` | the system's | `'light'` or `'dark'` until the user picks one |
 | `storagePrefix` | `nunchi-voice` | keeps typed keys, preferences and history of two playgrounds apart |
 | `assetBaseUrl` | the folder of `nunchi-voice.js` | where `style.css`, the microphone worklet and the demo voice live |
@@ -136,8 +165,12 @@ It renders inside a Shadow DOM, so your page's CSS does not reach in and its CSS
 | `fields` | built-in | `{ [adapterId or 'microphone']: { [fieldKey]: { options, default, min, max, step, hidden, locked } } }`. `hidden` still sends the value, `locked` shows it but neither the person nor a preset, `initial` or `applySettings` can change it (set its value with `default`), and `options` on a free text field (voice, transcription model) turns it into a closed list. |
 | `initial` | defaults | a settings snapshot to start from |
 | `presets` | none | `[{ id, name, common, engines, platformId?, model? }]`, listed after the built-in presets in a picker above the platform. `common` holds the shared settings (`instructions`, `language`, `prefixPaddingMs`, `silenceDurationMs`) and `engines` each engine's own (`{ 'gemini-live': { voice: 'Puck' } }`). Without `platformId` or `model` a preset keeps the engine that is chosen. Choosing a preset resets everything it leaves out to the defaults, so one without `instructions` empties the system prompt. The component never saves presets itself. |
-| `features` | all on | `{ keyInput, demo, history, about, defaultPresets, tools }`. With `keyInput: false` keys only come from `credentials`; with `defaultPresets: false` only your presets are listed; with `tools: false` there is no tools group and nothing is declared to the model. |
-| `toolSetup` | none | which MCP servers and tools are on, as `getToolSetup()` or `onToolSetupChange` gave it. Without it every tool is off. Saved servers connect when a live session starts, not when the page opens. |
+| `features` | all on | `{ keyInput, demo, history, about, defaultPresets, tools, sampleTools, mcpServers, mcpRegistry }`. With `keyInput: false` keys only come from `credentials`; with `defaultPresets: false` only your presets are listed; with `tools: false` there is no tools group and nothing is declared to the model. `sampleTools: false` leaves out the three sample tools, `mcpServers: false` lets nobody add a server so that only yours in `mcpServers` are used, and `mcpRegistry: false` takes the registry search out of the server window, and the servers' icons with it. |
+| `tools` | none | functions of your page the model can call: `[{ name, description, inputSchema, annotations, approval, run }]`, on from the start. See [Give the model your tools](#give-the-model-your-tools). |
+| `mcpServers` | none | MCP servers to connect when a live session starts: `[{ url, name, desc, icon, headers, timeouts }]`, on from the start. `icon` is an `https` address of a picture for the server. The values of `headers` are never shown, stored or handed back. |
+| `mcpRegistryUrl` | the official registry | the address of another registry to search in the server window |
+| `mcpOAuth` | none | `{ clientName, clientMetadataUrl }` for the sign-in to MCP servers, as MCP Inspector Web takes it |
+| `toolSetup` | none | which MCP servers and tools are on, as `getToolSetup()` or `onToolSetupChange` gave it. Without it the sample tools are off, and your own `tools` and `mcpServers` are on. Saved servers connect when a live session starts, not when the page opens. |
 | `onToolSetupChange` | none | called with the tool setup whenever it changes. Save it and pass it back as `toolSetup`; it holds no token. |
 | `onSettingsChange` | none | called with a snapshot whenever the person changes a setting or picks a preset |
 | `onSavePreset` | none | shows a save button. The person names the preset and you get the current snapshot with its `name`; call `setPresets` to list it. |
@@ -168,4 +201,4 @@ Typed keys live in your site's storage. If people type keys into an embedded pla
 
 ## Content security policy
 
-Your page's content security policy must allow `connect-src https://api.openai.com https://generativelanguage.googleapis.com wss://generativelanguage.googleapis.com` plus the origin that hosts the files (the demo voice is fetched from there), and scripts and styles from that origin. To let people connect MCP servers, also allow the addresses of those servers: `https:` for any public one, and `http://localhost:* http://127.0.0.1:*` for the ones on their own computer. The registry search in the server window needs `https:` too. With `features: { tools: false }` none of this is needed.
+Your page's content security policy must allow `connect-src https://api.openai.com https://generativelanguage.googleapis.com wss://generativelanguage.googleapis.com` plus the origin that hosts the files (the demo voice is fetched from there), and scripts and styles from that origin. To let people connect MCP servers, also allow the addresses of those servers: `https:` for any public one, and `http://localhost:* http://127.0.0.1:*` for the ones on their own computer. The registry search in the server window needs `https:` too. The window shows each server's icon from that server's own site: allow `img-src https:` for them, or initials are shown instead. With `features: { tools: false }` none of this is needed.
