@@ -79,15 +79,22 @@
     "check": "node scripts/check-style.js",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit --strict --module nodenext --target es2022 --lib es2023,dom,dom.iterable src/*.d.ts",
     "check:browser": "node scripts/build.js && node scripts/browser-check.js",
+    "check:codeql": "node scripts/codeql-check.js",
     "check:live": "node scripts/live-check.js",
     "screenshots": "node scripts/build.js && node scripts/capture-screenshots.js",
-    "prepublishOnly": "npm run check && npm run format:check && npm test && npm run build"
+    "prepublishOnly": "npm run check && npm run format:check && npm run lint && npm run typecheck && npm test && npm run build"
   },
   "devDependencies": {
+    "@eslint/js": "10.0.1",
     "esbuild": "0.28.2",
+    "eslint": "10.17.0",
+    "globals": "17.15.1",
     "mcp-inspector-web": "0.1.5",
-    "prettier": "3.10.3"
+    "prettier": "3.10.3",
+    "typescript": "5.9.3"
   },
   "publishConfig": {
     "access": "public"

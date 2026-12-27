@@ -297,7 +297,7 @@ const SAME_ID = (name) => name;
 
 export function renderSettingsPanel(container, panelProps) {
   const props = { idFor: SAME_ID, ...panelProps };
-  const { translate, adapter, settings, micFields, micSettings, sessionActive } = props;
+  const { translate, adapter, micFields, micSettings, sessionActive } = props;
   const context = {
     translate,
     idFor: props.idFor,

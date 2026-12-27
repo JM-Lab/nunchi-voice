@@ -28,7 +28,7 @@ async function exchangeThroughHost(exchangeSdp, offerSdp, onRaw) {
     answerSdp = await exchangeSdp(offerSdp);
   } catch (error) {
     globalThis.reportError?.(error);
-    throw new Error('error.hostSdpExchange');
+    throw new Error('error.hostSdpExchange', { cause: error });
   }
   if (typeof answerSdp !== 'string' || !answerSdp.trim()) throw new Error('error.noSdpAnswer');
   onRaw('server', { type: 'host.sdp_answer', sdp: answerSdp });

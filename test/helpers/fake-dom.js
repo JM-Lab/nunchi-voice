@@ -131,12 +131,10 @@ const PROPERTY_DEFAULTS = {
 
 function createCanvasContext() {
   const calls = [];
-  const recorded =
-    (name) =>
-    (...args) => {
-      calls.push(name);
-      return name === 'createRadialGradient' ? { addColorStop() {} } : undefined;
-    };
+  const recorded = (name) => () => {
+    calls.push(name);
+    return name === 'createRadialGradient' ? { addColorStop() {} } : undefined;
+  };
   return new Proxy(
     { calls },
     {

@@ -9,6 +9,8 @@ export const NOTES = "allInApp('.system-note').map((note) => note.textContent)";
 export const SAVED_RECORDS = "JSON.parse(localStorage.getItem('nunchi-voice.history') ?? '[]')";
 export const EVERYTHING_KEPT = 'JSON.stringify({ ...localStorage }) + inApp(\'[part="event-log"]\').textContent + inApp(\'[part="conversation"]\').textContent';
 
+const UNSAFE_IN_CODE = { '<': '\\u003C', '>': '\\u003E', '/': '\\u002F', '\u2028': '\\u2028', '\u2029': '\\u2029' };
+export const asCode = (value) => JSON.stringify(value).replace(/[<>/\u2028\u2029]/g, (character) => UNSAFE_IN_CODE[character]);
 export const stateIs = (state) => `inApp('[part="session-state"]').dataset.state === '${state}'`;
 export const click = (part) => `inApp('[part="${part}"]').click()`;
 export const count = (selector) => `allInApp(${JSON.stringify(selector)}).length`;

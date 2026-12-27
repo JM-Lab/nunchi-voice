@@ -5,7 +5,7 @@ export async function sendRequest({ fetchImpl, url, init, path, onRaw }) {
     return await fetchImpl(url, init);
   } catch (error) {
     onRaw('server', { type: 'http.failure', path, message: String(error?.message ?? error) });
-    throw new Error('error.unreachable');
+    throw new Error('error.unreachable', { cause: error });
   }
 }
 

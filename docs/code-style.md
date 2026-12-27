@@ -1,6 +1,6 @@
 # Code style
 
-Plain JavaScript (ES modules) for the browser, with no runtime dependencies. `npm run check` checks what a script can check.
+Plain JavaScript (ES modules) for the browser, with no runtime dependencies. Prettier lays out the code (`npm run format`), ESLint finds mistakes (`npm run lint`), and `npm run check` checks the rules of this page that they do not know. All of them run in CI.
 
 ## 1. The code is the comment
 
@@ -29,12 +29,10 @@ This is the rule that matters most. Names and structure carry the meaning.
 
 ## 4. Shape
 
-- Two spaces, single quotes, semicolons, and a trailing comma in arrays, objects and arguments that span lines.
-- `} else {`, `} catch {` and `} finally {` on one line.
+- Prettier decides the layout (`.prettierrc.json`: single quotes, 160 columns). Do not argue with it by hand.
 - One statement a line. A short early return may stay on one (`if (!url) return null;`).
-- No trailing spaces, and a newline at the end of the file.
 - `const` by default, `let` only when it is assigned again. No `var`, `==` or `!=`.
-- ES modules and named exports only: no `require`, no `export default`, no `import * as`, no unused import.
+- ES modules and named exports only: no `require`, no `export default` (but in the config of a tool that asks for it), no `import * as`, no unused import.
 - Node's own modules are imported with the `node:` prefix.
 
 ## 5. Structure

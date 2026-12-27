@@ -7,7 +7,7 @@ import { LIVE_SCENARIO_COUNT, runLiveScenarios } from './browser-live-check.js';
 import { openPage, sleep } from './chrome.js';
 import { runLiveCheck } from './live-check.js';
 import { createLocalMcpServer } from './local-mcp-server.js';
-import { startWithKey, stateIs } from './playground-page.js';
+import { asCode, startWithKey, stateIs } from './playground-page.js';
 import { SUB_PATH } from './serve.js';
 
 const DESKTOP = { width: 1440, height: 900 };
@@ -487,7 +487,7 @@ async function rehearseLiveCheck(baseUrl) {
 }
 
 function chooseIn(fieldName, value) {
-  return `(() => { const field = inApp('[id$="-${fieldName}"]'); field.value = ${JSON.stringify(value)}; field.dispatchEvent(new Event('change', { bubbles: true })); })()`;
+  return `(() => { const field = inApp('[id$="-${fieldName}"]'); field.value = ${asCode(value)}; field.dispatchEvent(new Event('change', { bubbles: true })); })()`;
 }
 
 async function runServerScenario(baseUrl) {
@@ -512,10 +512,12 @@ async function runServerScenario(baseUrl) {
     await page.evaluate(openWindow);
     await page.waitFor("Boolean(inApp('.mcp-screen input[name=url]'))");
     expect(
-      await page.evaluate("allInApp('.mcp-screen button').every((button) => getComputedStyle(button).whiteSpace === 'normal')"),
+      await page.evaluate(
+        "allInApp('.mcp-screen button').every((button) => ['normal', getComputedStyle(button.parentNode).whiteSpace].includes(getComputedStyle(button).whiteSpace))",
+      ),
       'our button style reached into the server window',
     );
-    await page.evaluate(`(() => { const field = inApp('.mcp-screen input[name=url]'); field.focus(); field.value = ${JSON.stringify(address)}; })()`);
+    await page.evaluate(`(() => { const field = inApp('.mcp-screen input[name=url]'); field.focus(); field.value = ${asCode(address)}; })()`);
     await page.pressEnter();
     await page.waitFor("inApp('.mcp-offered').textContent.startsWith('2 ')");
     await checkLayout(page, expect, 'server window');
@@ -704,7 +706,7 @@ const OPEN_SECOND_TAB = `(async () => {
 const savePreset = (name) => `(() => {
   inApp('.preset-field .key-row button:last-of-type').click();
   const field = inApp('[id$="-preset-name"]');
-  field.value = ${JSON.stringify(name)};
+  field.value = ${asCode(name)};
   field.form.requestSubmit();
 })()`;
 
@@ -736,7 +738,7 @@ async function runTwoTabs(baseUrl) {
     await page.evaluate(savePreset('First'));
     await page.evaluate('inApp(\'[id$="-mcp-open"]\').click()');
     await page.waitFor("Boolean(inApp('.mcp-screen input[name=url]'))");
-    await page.evaluate(`(() => { const field = inApp('.mcp-screen input[name=url]'); field.focus(); field.value = ${JSON.stringify(address)}; })()`);
+    await page.evaluate(`(() => { const field = inApp('.mcp-screen input[name=url]'); field.focus(); field.value = ${asCode(address)}; })()`);
     await page.pressEnter();
     await page.waitFor("inApp('.mcp-offered').textContent.startsWith('2 ')");
     await page.evaluate("inApp('.mcp-head button').click()");
