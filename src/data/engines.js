@@ -25,6 +25,7 @@ export const OPENAI_LIVE_DATA = {
 export const GEMINI_LIVE_DATA = {
   models: ['gemini-4-live', 'gemini-live-1', 'gemini-3.8-live', 'gemini-3.8-live-extended-thinking'],
   thinkingModels: ['gemini-4-live', 'gemini-live-1', 'gemini-3.8-live-extended-thinking'],
+  requiredThinkingLevels: { 'gemini-3.8-live-extended-thinking': 'low' },
   voices: [
     'Kore', 'Puck', 'Charon', 'Zephyr', 'Fenrir', 'Leda', 'Orus', 'Aoede', 'Callirrhoe', 'Autonoe',
     'Enceladus', 'Iapetus', 'Umbriel', 'Algieba', 'Despina', 'Erinome', 'Algenib', 'Rasalgethi', 'Laomedeia', 'Achernar',

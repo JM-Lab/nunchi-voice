@@ -41,6 +41,11 @@ function activityDetectionConfig(settings) {
   });
 }
 
+function thinkingLevelFor({ model, thinkingLevel }) {
+  if (!GEMINI_LIVE_DATA.thinkingModels.includes(model)) return null;
+  return thinkingLevel === 'default' ? GEMINI_LIVE_DATA.requiredThinkingLevels[model] : thinkingLevel;
+}
+
 function generationConfig(settings) {
   const config = {
     responseModalities: ['AUDIO'],
@@ -48,9 +53,8 @@ function generationConfig(settings) {
   };
   const language = settings.language.trim();
   if (language) config.speechConfig.languageCode = language;
-  if (GEMINI_LIVE_DATA.thinkingModels.includes(settings.model) && settings.thinkingLevel !== 'default') {
-    config.thinkingConfig = { thinkingLevel: settings.thinkingLevel };
-  }
+  const thinkingLevel = thinkingLevelFor(settings);
+  if (thinkingLevel) config.thinkingConfig = { thinkingLevel };
   return config;
 }
 

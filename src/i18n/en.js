@@ -284,7 +284,7 @@ export const en = {
     'help.outputModality': 'audio answers out loud, and text answers in writing only.',
     'help.outputSpeed': 'How fast the voice speaks. 1 is the normal speed.',
     'help.reasoningEffort': 'How much the model thinks before it answers. A higher level can be more careful, but slower.',
-    'help.thinkingLevel': 'How much the model thinks before it answers. A higher level can be more careful, but slower.',
+    'help.thinkingLevel': 'How much the model thinks before it answers. A higher level can be more careful, but slower. If the model stops halfway or says that a system error occurred, set this back to default. If that does not help, pick gemini-live-1.',
     'help.maxOutputTokens': 'The most tokens one answer may use. A low limit can cut an answer short.',
     'help.contextCompression': 'Drops the oldest part of a long conversation, so a session can run past the 15 minute audio limit.',
     'help.echoCancellation': 'Removes the model\'s voice from your microphone, so that the model does not interrupt itself when you use speakers.',
