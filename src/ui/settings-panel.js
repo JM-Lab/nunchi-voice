@@ -1,8 +1,10 @@
 import { coerceFieldValue, visibleFields } from '../lib/fields.js';
-import { element } from './dom.js';
+import { element, replaceKeepingScroll } from './dom.js';
 import { iconButton, labelWithIcon } from './icons.js';
 import { createInfoTip } from './info-tip.js';
 import { toolsSection } from './tools-panel.js';
+
+const COMMON_FOLD_PREFIX = 'common.';
 
 function optionLabel(value, translate) {
   return translate.has(`option.${value}`) ? translate(`option.${value}`) : value;
@@ -93,7 +95,7 @@ function groupTitleRepeatsField(group, groupFields, translate) {
   return groupFields.length === 1 && translate(`group.${group}`) === translate(`field.${groupFields[0].key}`);
 }
 
-function groupSections(fields, settings, context, { openByDefault = false } = {}) {
+function groupSections(fields, settings, context, { openByDefault = false, foldPrefix = '' } = {}) {
   const groups = new Map();
   for (const field of visibleFields(fields, settings)) {
     if (!groups.has(field.group)) groups.set(field.group, []);
@@ -102,7 +104,8 @@ function groupSections(fields, settings, context, { openByDefault = false } = {}
   return [...groups.entries()].flatMap(([group, groupFields]) => {
     const labelHidden = groupTitleRepeatsField(group, groupFields, context.translate);
     const tip = labelHidden ? fieldHelpTip(groupFields[0], context) : null;
-    const section = element('details', { className: 'group', open: context.isGroupOpen(group, openByDefault), dataset: { group } }, [
+    const foldName = `${foldPrefix}${group}`;
+    const section = element('details', { className: 'group', open: context.isGroupOpen(foldName, openByDefault), dataset: { group } }, [
       element('summary', {}, [
         element('h3', {}, context.translate(`group.${group}`)),
         tip?.button,
@@ -111,7 +114,7 @@ function groupSections(fields, settings, context, { openByDefault = false } = {}
       ]),
       ...groupFields.map((field) => fieldRow(field, settings[field.key], context, { labelHidden })),
     ]);
-    section.addEventListener('toggle', () => context.onGroupToggle(group, section.open));
+    section.addEventListener('toggle', () => context.onGroupToggle(foldName, section.open));
     return [section, tip?.bubble];
   });
 }
@@ -233,7 +236,7 @@ function fieldBlocks(props, context) {
   const ownFields = adapter.fields.filter((field) => !commonKeys.includes(field.key));
   return [
     commonFields.length ? element('p', { className: 'subhead' }, translate('settings.commonTitle')) : null,
-    ...groupSections(commonFields, settings, context, { openByDefault: true }),
+    ...groupSections(commonFields, settings, context, { openByDefault: true, foldPrefix: COMMON_FOLD_PREFIX }),
     unusedCommonNote(props),
     ...toolsSection(props),
     ownFields.length ? element('p', { className: 'subhead' }, translate('settings.engineTitle', { engine: translate(adapter.labelKey) })) : null,
@@ -269,7 +272,7 @@ export function renderSettingsPanel(container, panelProps) {
   };
   const micContext = { ...context, sessionActive: false, onSettingChange: props.onMicChange };
   const micTitle = translate('settings.personalTitle');
-  container.replaceChildren(...[
+  replaceKeepingScroll(container, [
     element('div', { className: 'block' }, [
       element('h2', {}, translate('settings.modelTitle')),
       presetPicker(props),

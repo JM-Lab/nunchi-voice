@@ -75,6 +75,31 @@ test('a folded group stays folded when the settings are drawn again and when the
   assert.equal(page.field('field-turnDetection').querySelectorAll('option').find((option) => option.selected).value, 'semantic_vad');
 });
 
+test('the common pauses and the turn detection of the engine fold apart', () => {
+  const page = mountForTest(browser, mountPlayground, { initial: { platformId: 'openai', model: 'gpt-realtime-2.1' } });
+  const turnGroups = () => page.part('settings').querySelectorAll('details').filter((section) => section.dataset.group === 'turn');
+  const [, engineTurn] = turnGroups();
+  engineTurn.open = false;
+  engineTurn.dispatch('toggle');
+  page.choose('field-turnDetection', 'semantic_vad');
+  page.choose('field-turnDetection', 'server_vad');
+  assert.deepEqual(turnGroups().map((section) => section.open), [true, false]);
+});
+
+test('settings drawn again stay where they were scrolled to', () => {
+  const page = mountForTest(browser, mountPlayground, { initial: { platformId: 'openai', model: 'gpt-realtime-2.1' } });
+  const settings = page.part('settings');
+  const replaceChildren = settings.replaceChildren.bind(settings);
+  settings.replaceChildren = (...children) => {
+    replaceChildren(...children);
+    settings.scrollTop = 0;
+  };
+  settings.scrollTop = 520;
+  page.choose('field-turnDetection', 'semantic_vad');
+  assert.ok(page.field('field-eagerness'), 'the settings were drawn again');
+  assert.equal(settings.scrollTop, 520, 'Safari goes back to the top when the content is replaced');
+});
+
 test('voice mode without a key asks for the key, then opens and starts by itself', async () => {
   const page = mountForTest(browser, mountPlayground, { initial: { platformId: 'google' } });
   page.part('conversation').querySelector('.voice-open').dispatch('click');
