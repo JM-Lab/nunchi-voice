@@ -1,110 +1,149 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 440" width="1000" height="440" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 566" width="1024" height="566" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif">
   <title>How Nunchi Voice works</title>
   <style>
     .page { fill: #ffffff; }
     .window { fill: #f6f8fa; stroke: #1f6253; stroke-width: 3; }
-    .pane, .card { fill: #ffffff; stroke: #d0d7de; stroke-width: 1.5; }
+    .card { fill: #ffffff; stroke: #d0d7de; stroke-width: 1.5; }
     .accent { fill: #1f6253; }
     .on-accent { fill: #ffffff; }
-    .on-accent-line { stroke: #ffffff; stroke-width: 5; stroke-linecap: round; fill: none; }
-    .soft { fill: #d3e8df; }
+    .on-accent-line { stroke: #ffffff; stroke-width: 5; stroke-linecap: round; stroke-linejoin: round; fill: none; }
     .muted { fill: #c4ccd4; }
     .blue { fill: #7aa2e3; }
-    .pale-blue { fill: #dfe9fb; }
     .ring { fill: none; stroke: #1f6253; stroke-width: 2; }
     .track { stroke: #c4ccd4; stroke-width: 5; stroke-linecap: round; }
-    .sound { stroke: #7aa2e3; stroke-width: 6; stroke-linecap: round; }
+    .sound { stroke: #7aa2e3; stroke-width: 5; stroke-linecap: round; }
+    .input { fill: none; stroke: #7aa2e3; stroke-width: 4; stroke-linecap: round; stroke-dasharray: 2 12; }
+    .input-head { fill: none; stroke: #7aa2e3; stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; }
     .link { fill: none; stroke: #1f6253; stroke-width: 4; stroke-linecap: round; stroke-dasharray: 2 12; }
+    .call { fill: none; stroke: #1f6253; stroke-width: 3.5; stroke-linecap: round; stroke-linejoin: round; }
     .server { fill: none; stroke: #8c959f; stroke-width: 2.5; stroke-dasharray: 5 4; }
     .cross { stroke: #cf3f36; stroke-width: 5; stroke-linecap: round; }
     .name { fill: #1f2328; font-size: 23px; font-weight: 600; }
-    .note { fill: #59636e; font-size: 19px; }
+    .item { fill: #1f2328; font-size: 19px; font-weight: 600; }
+    .note { fill: #59636e; font-size: 17px; }
+    .tool { fill: #1f2328; font-size: 17px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+    .step { fill: #1f6253; font-size: 15px; font-weight: 700; }
+    .step-ring { fill: #ffffff; stroke: #1f6253; stroke-width: 2; }
+    .field { fill: #f6f8fa; stroke: #d0d7de; stroke-width: 1.5; }
     @media (prefers-color-scheme: dark) {
       .page { fill: #0d1117; }
       .window { fill: #151b23; stroke: #74c4a6; }
-      .pane, .card { fill: #0d1117; stroke: #3d444d; }
+      .card { fill: #0d1117; stroke: #3d444d; }
       .accent { fill: #74c4a6; }
       .on-accent { fill: #0d1117; }
       .on-accent-line { stroke: #0d1117; }
-      .soft { fill: #1d4034; }
       .muted { fill: #4a525c; }
-      .pale-blue { fill: #22314d; }
-      .ring, .link { stroke: #74c4a6; }
+      .ring, .link, .call { stroke: #74c4a6; }
       .track { stroke: #4a525c; }
-      .name { fill: #f0f6fc; }
+      .name, .item, .tool { fill: #f0f6fc; }
       .note { fill: #9198a1; }
+      .step { fill: #74c4a6; }
+      .step-ring { fill: #0d1117; stroke: #74c4a6; }
+      .field { fill: #151b23; stroke: #3d444d; }
     }
     @media (prefers-reduced-motion: no-preference) {
-      .link { animation: flow 1.2s linear infinite; }
+      .link, .input { animation: flow 1.2s linear infinite; }
       @keyframes flow { to { stroke-dashoffset: -28; } }
     }
   </style>
-
-  <rect class="page" width="1000" height="440" rx="12"/>
-
-  <circle class="accent" cx="78" cy="205" r="50"/>
-  <rect class="on-accent" x="66" y="174" width="24" height="40" rx="12"/>
-  <path class="on-accent-line" d="M56,204 a22,22 0 0 0 44,0 M78,227 v10"/>
-  <text class="name" x="78" y="290" text-anchor="middle">You</text>
-  <path class="sound" d="M146,196 v18 M160,182 v46 M174,192 v26 M188,199 v12"/>
-
-  <rect class="window" x="208" y="36" width="432" height="368" rx="16"/>
-  <circle class="muted" cx="234" cy="62" r="6"/>
-  <circle class="muted" cx="254" cy="62" r="6"/>
-  <circle class="muted" cx="274" cy="62" r="6"/>
-  <text class="name" x="424" y="70" text-anchor="middle">Your browser</text>
-
-  <rect class="pane" x="226" y="90" width="108" height="258" rx="10"/>
-  <path class="track" d="M246,128 h68 M246,180 h68 M246,232 h68 M246,284 h68"/>
-  <circle class="accent" cx="294" cy="128" r="10"/>
-  <circle class="accent" cx="264" cy="180" r="10"/>
-  <circle class="accent" cx="304" cy="232" r="10"/>
-  <circle class="accent" cx="276" cy="284" r="10"/>
-  <text class="name" x="280" y="384" text-anchor="middle">Tune</text>
-
-  <rect class="pane" x="346" y="90" width="156" height="258" rx="10"/>
-  <circle class="ring" cx="424" cy="170" r="68" opacity="0.25"/>
-  <circle class="ring" cx="424" cy="170" r="56" opacity="0.6"/>
-  <g transform="translate(378 126) scale(0.77)">
+  <rect class="page" width="1024" height="566" rx="12"/>
+  <circle class="accent" cx="64" cy="290" r="40"/>
+  <circle class="on-accent" cx="64" cy="280.4" r="10.0"/>
+  <path class="on-accent" d="M44.0,314.0 a20.0,18.400000000000002 0 0 1 40.0,0 Z"/>
+  <text class="name" x="64" y="358" text-anchor="middle">You</text>
+  <g transform="translate(24 0)">
+  <rect class="window" x="240" y="30" width="420" height="506" rx="16"/>
+  <circle class="muted" cx="266" cy="56" r="6"/>
+  <circle class="muted" cx="286" cy="56" r="6"/>
+  <circle class="muted" cx="306" cy="56" r="6"/>
+  <text class="name" x="450" y="64" text-anchor="middle">Your browser tab</text>
+  <rect class="card" x="262" y="84" width="376" height="164" rx="12"/>
+  <path class="track" d="M293,126 h64"/>
+  <circle class="accent" cx="339" cy="126" r="8"/>
+  <path class="track" d="M293,150 h64"/>
+  <circle class="accent" cx="309" cy="150" r="8"/>
+  <path class="track" d="M293,174 h64"/>
+  <circle class="accent" cx="331" cy="174" r="8"/>
+  <circle class="ring" cx="450" cy="150" r="50" opacity="0.25"/>
+  <circle class="ring" cx="450" cy="150" r="41.0" opacity="0.6"/>
+  <g transform="translate(416.02941176470586 117.72794117647058) scale(0.5661764705882354)">
     <path class="accent" d="M78 13C72 30 90 46 90 70C90 87 77 101 60 101C43 101 30 87 30 70C30 57 40 51 46 41C47 48 51 53 56 55C52 40 62 22 78 13Z"/>
     <path class="on-accent-line" d="M46,72 v4 M53,66 v16 M60,70 v8 M67,64 v20 M74,71 v6"/>
   </g>
-  <rect class="pale-blue" x="410" y="258" width="78" height="30" rx="12"/>
-  <rect class="soft" x="360" y="300" width="98" height="30" rx="12"/>
-  <text class="name" x="424" y="384" text-anchor="middle">Talk</text>
-
-  <rect class="pane" x="514" y="90" width="108" height="258" rx="10"/>
-  <rect class="accent" x="530" y="152" width="14" height="38" rx="3"/>
-  <rect class="accent" x="551" y="130" width="14" height="60" rx="3"/>
-  <rect class="accent" x="572" y="142" width="14" height="48" rx="3"/>
-  <rect class="accent" x="593" y="116" width="14" height="74" rx="3"/>
-  <path class="track" d="M548,222 h56 M548,248 h38 M548,274 h50 M548,300 h30 M548,326 h54"/>
-  <circle class="blue" cx="534" cy="222" r="5"/>
-  <circle class="accent" cx="534" cy="248" r="5"/>
-  <circle class="accent" cx="534" cy="274" r="5"/>
-  <circle class="blue" cx="534" cy="300" r="5"/>
-  <circle class="accent" cx="534" cy="326" r="5"/>
-  <text class="name" x="568" y="384" text-anchor="middle">Inspect</text>
-
-  <path class="link" d="M690,196 C724,196 716,84 756,84"/>
-  <path class="link" d="M690,196 H756"/>
-  <path class="link" d="M690,196 C724,196 716,308 756,308"/>
-  <circle class="accent" cx="670" cy="196" r="28"/>
-  <circle class="on-accent-line" cx="660" cy="196" r="8"/>
-  <path class="on-accent-line" d="M668,196 h18 M685,196 v8"/>
-
-  <rect class="card" x="762" y="44" width="222" height="80" rx="12"/>
-  <text class="name" x="782" y="78">Gemini Live</text>
-  <text class="note" x="782" y="106">WebSocket</text>
-  <rect class="card" x="762" y="156" width="222" height="80" rx="12"/>
-  <text class="name" x="782" y="190">OpenAI Realtime</text>
-  <text class="note" x="782" y="218">WebRTC</text>
-  <rect class="card" x="762" y="268" width="222" height="80" rx="12"/>
-  <text class="name" x="782" y="302">GPT-Live</text>
-  <text class="note" x="782" y="330">WebRTC</text>
-
-  <rect class="server" x="712" y="372" width="44" height="18" rx="4"/>
-  <rect class="server" x="712" y="394" width="44" height="18" rx="4"/>
-  <path class="cross" d="M708,366 L760,418"/>
-  <text class="note" x="776" y="399">No server in between</text>
+  <rect class="accent" x="546" y="151" width="11" height="30" rx="3"/>
+  <rect class="accent" x="561" y="131" width="11" height="50" rx="3"/>
+  <rect class="accent" x="576" y="143" width="11" height="38" rx="3"/>
+  <rect class="accent" x="591" y="119" width="11" height="62" rx="3"/>
+  <text class="item" x="325" y="232" text-anchor="middle">Tune</text>
+  <text class="item" x="450" y="232" text-anchor="middle">Talk</text>
+  <text class="item" x="575" y="232" text-anchor="middle">Inspect</text>
+  <path class="call" d="M436,258 V306"/>
+  <path class="call" d="M428,302 l8,8 l8,-8"/>
+  <path class="call" d="M464,310 V262"/>
+  <path class="call" d="M456,266 l8,-8 l8,8"/>
+  <circle class="step-ring" cx="408" cy="284" r="13" style="stroke-dasharray: 3 3"/>
+  <text class="step" x="408" y="289" text-anchor="middle">2</text>
+  <text class="note" x="388" y="290" text-anchor="end">tool call</text>
+  <text class="note" x="482" y="290" text-anchor="start">result</text>
+  <rect class="card" x="262" y="322" width="376" height="192" rx="12"/>
+  <text class="name" x="286" y="362" text-anchor="start">MCP Proxy Web</text>
+  <rect class="accent" x="572" y="343" width="42" height="24" rx="12"/>
+  <circle class="on-accent" cx="602" cy="355" r="8"/>
+  <text class="note" x="286" y="388" text-anchor="start" style="font-size: 15px">steps 2 to 4, when tools are on</text>
+  <circle class="accent" cx="320" cy="456" r="30"/>
+  <path class="on-accent-line" d="M306.8,457.2 l9.0,9.0 l16.8,-19.8"/>
+  <path class="call" d="M354,456 H366"/>
+  <rect class="field" x="372" y="434" width="150" height="44" rx="8"/>
+  <text class="tool" x="447.0" y="462" text-anchor="middle">cancel_order</text>
+  <path class="link" d="M530,456 H626"/>
+  <circle class="step-ring" cx="556" cy="428" r="13" style="stroke-dasharray: 3 3"/>
+  <text class="step" x="556" y="433" text-anchor="middle">4</text>
+  <text class="note" x="576" y="434" text-anchor="start">run</text>
+  </g>
+  <path class="input" d="M108,272 C176,272 150,140 222,140 H274"/>
+  <path class="input-head" d="M272,132 l8,8 l-8,8"/>
+  <circle class="step-ring" cx="76" cy="104" r="13"/>
+  <text class="step" x="76" y="109" text-anchor="middle">1</text>
+  <text class="note" x="96" y="110" text-anchor="start">speak</text>
+  <path class="sound" d="M84.0,135.0 v14.0 M96.0,124.0 v36.0 M108.0,132.0 v20.0 M120.0,137.0 v10.0"/>
+  <path class="link" d="M276,196 H240 C184,196 176,290 124,290"/>
+  <path class="call" d="M124,282 l-8,8 l8,8"/>
+  <circle class="step-ring" cx="170" cy="314" r="13"/>
+  <text class="step" x="170" y="319" text-anchor="middle">5</text>
+  <text class="note" x="190" y="320" text-anchor="start">answer</text>
+  <path class="input" d="M108,308 C176,308 150,456 222,456 H300"/>
+  <path class="input-head" d="M298,448 l8,8 l-8,8"/>
+  <path class="sound" d="M76.0,471.0 v14.0 M88.0,460.0 v36.0 M100.0,468.0 v20.0 M112.0,473.0 v10.0"/>
+  <path class="blue" transform="translate(126 466)" d="M0,0 v26 l7,-6 l6,13 l6,-3 l-6,-12 h10 Z"/>
+  <circle class="step-ring" cx="86" cy="524" r="13" style="stroke-dasharray: 3 3"/>
+  <text class="step" x="86" y="529" text-anchor="middle">3</text>
+  <text class="note" x="106" y="530" text-anchor="start">allow</text>
+  <g transform="translate(24 0)">
+  <rect class="accent" x="632" y="112" width="56" height="108" rx="28"/>
+  <circle class="on-accent-line" cx="650" cy="142" r="8"/>
+  <path class="on-accent-line" d="M658,142 h18 M675,142 v8"/>
+  <path class="on-accent-line" d="M645,182 v8 M655,174 v24 M665,179 v14 M675,183 v6"/>
+  <path class="link" d="M694,166 H756"/>
+  <rect class="card" x="760" y="76" width="220" height="180" rx="12"/>
+  <text class="item" x="780" y="110" text-anchor="start">Gemini Live</text>
+  <text class="note" x="780" y="132" text-anchor="start" style="font-size: 15px">WebSocket</text>
+  <text class="item" x="780" y="164" text-anchor="start">OpenAI Realtime</text>
+  <text class="note" x="780" y="186" text-anchor="start" style="font-size: 15px">WebRTC</text>
+  <text class="item" x="780" y="218" text-anchor="start">GPT-Live</text>
+  <text class="note" x="780" y="240" text-anchor="start" style="font-size: 15px">WebRTC</text>
+  <g transform="translate(-10 -22)">
+    <circle class="accent" cx="670" cy="478" r="28"/>
+    <path class="on-accent-line" d="M663,462 v8 M677,462 v8 M670,486 v10" style="stroke-width: 4"/>
+    <path class="on-accent" d="M656,470 h28 v5 a14,14 0 0 1 -28,0 Z"/>
+  </g>
+  <path class="link" d="M694,456 H756"/>
+  <rect class="card" x="760" y="406" width="220" height="100" rx="12"/>
+  <text class="name" x="780" y="448" text-anchor="start">MCP servers</text>
+  <text class="note" x="780" y="478" text-anchor="start">local or remote</text>
+  <rect class="server" x="766" y="302" width="44" height="16" rx="4"/>
+  <rect class="server" x="766" y="322" width="44" height="16" rx="4"/>
+  <path class="cross" d="M762,296 L814,344"/>
+  <text class="note" x="830" y="317" text-anchor="start">No server</text>
+  <text class="note" x="830" y="341" text-anchor="start">in between</text>
+  </g>
 </svg>

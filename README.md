@@ -8,13 +8,14 @@
 
 **The inspector and playground for voice agents.**<br>
 Talk to **Gemini Live**, **OpenAI Realtime** and **GPT-Live** in one browser tab, and see every event, delay and cost.<br>
-No server, no signup: your key goes straight from your browser to the provider. Works on desktop and mobile.
+Let the model use your **MCP servers**, local or remote, and allow each action by voice or with a button.<br>
+No server in between, no signup: your key goes straight from your browser to the provider. Works on desktop and mobile.
 
 <a href="https://aljal.kr/nunchi"><img src="docs/try.svg" alt="Try Nunchi Voice now at aljal.kr/nunchi, with your own key" width="340" height="52"></a>
 
 No key yet? [Get a free Gemini key](https://aistudio.google.com/apikey), or play the demo without one.
 
-<sub>*Nunchi* (눈치) is Korean for reading the room: knowing when to speak and when to stop. A voice agent has to get that right.</sub>
+<sub>*Nunchi* (눈치) is Korean for reading the room: knowing when to speak and when to stop. A voice agent has to get that right. The logo is a one-eyed *dokkaebi* (외눈 도깨비), a spirit of Korean folktales, in the shape of its ghost flame, *dokkaebi-bul* (도깨비불). [More about the logo](docs/brand.md).</sub>
 
 [![npm](https://img.shields.io/npm/v/nunchi-voice)](https://www.npmjs.com/package/nunchi-voice)
 [![CI](https://github.com/JM-Lab/nunchi-voice/actions/workflows/ci.yml/badge.svg)](https://github.com/JM-Lab/nunchi-voice/actions/workflows/ci.yml)
@@ -31,33 +32,38 @@ No key yet? [Get a free Gemini key](https://aistudio.google.com/apikey), or play
 
 ## How it works
 
-<img alt="Your voice goes into the browser, where you tune the settings, talk, and inspect the numbers and events. From there your key and voice go straight to Gemini Live over WebSocket, or to OpenAI Realtime or GPT-Live over WebRTC, with no server in between" src="docs/how-it-works.svg" width="100%">
+<img alt="You speak to one browser tab, where you tune the settings, talk, and inspect the numbers and events. The tab sends your key and voice straight to Gemini Live over WebSocket, or to OpenAI Realtime or GPT-Live over WebRTC, with no server in between, and the answer comes back as a voice. When tools are on, MCP Proxy Web in the same tab takes the tool call of the model, waits for you to allow it by voice or with a button, runs it on your MCP server, local or remote, and hands the result back" src="docs/how-it-works.svg" width="100%">
 
-Everything runs in your browser tab. Your voice goes straight to the provider you pick, and what comes back is played, shown as text and logged. The screen, the numbers and the history work the same way for every engine.
+All of Nunchi Voice runs in one browser tab: you **tune** the settings, **talk**, and **inspect** what happened. It works the same way for every engine.
+
+1. **Speak**, or type. It goes from the tab straight to the provider you pick.
+2. **Tool call**: **MCP Proxy Web** gives the tools of your MCP servers to the model, and the model calls one.
+3. **Allow** it: say yes, or press the button.
+4. **Run**: the proxy calls your MCP server, on your computer or on the web, and hands the result to the model.
+5. **Answer**: the model's voice is played, shown as text and logged.
+
+Without tools, a conversation is just steps 1 and 5. Turn tools on, and steps 2 to 4 happen when the model needs one.
 
 ## What you get
 
 What matters in a voice agent is how it feels: how soon it starts talking, whether it stops when you cut in, and how the turn-taking settings change the rhythm. Nunchi Voice lets you hear and measure all of that on one screen, instead of in each provider's own console.
 
-### One setup for every engine
+### Tune: one setup for every engine
 
 The system prompt, language and pause settings follow you from Gemini to OpenAI and back, so every model gets the same prompt. Each engine's own settings sit below them. Five presets are built in, and you can save more in your browser.
 
+<details>
+<summary>See the same setup on two engines</summary>
+
 <p align="center">
-<picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/JM-Lab/nunchi-voice/HEAD/docs/images/setup-gemini-dark.png"><img alt="The settings with the Support agent preset on Google gemini-3.8-live: the system prompt is filled in" src="docs/images/setup-gemini-light.png" width="36%"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/JM-Lab/nunchi-voice/HEAD/docs/images/setup-gemini-dark.png"><img alt="The settings with the Support agent preset on Google gemini-4-live: the system prompt is filled in" src="docs/images/setup-gemini-light.png" width="36%"></picture>
 &nbsp;
 <picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/JM-Lab/nunchi-voice/HEAD/docs/images/setup-openai-dark.png"><img alt="The same settings after switching to OpenAI gpt-realtime-2.1: the preset and the system prompt are still there" src="docs/images/setup-openai-light.png" width="36%"></picture>
 </p>
 
-### Numbers and every raw event
+</details>
 
-Connection time, reply delay, interruptions, session length and a cost estimate, above a timed log of every message sent and received. Filter the log, open any message as full JSON, and copy it.
-
-<p align="center">
-<picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/JM-Lab/nunchi-voice/HEAD/docs/images/inspect-dark.png"><img alt="The metrics of a session above the raw event log, with one event opened to show its JSON" src="docs/images/inspect-light.png" width="420"></picture>
-</p>
-
-### Voice mode
+### Talk: voice mode
 
 One tap clears the screen and leaves a flame and rings that move with the real audio: the model's voice and yours. Captions are one more tap away.
 
@@ -66,9 +72,44 @@ One tap clears the screen and leaves a flame and rings that move with the real a
   <img alt="Voice mode: the logo's flame in the middle with a mouth of sound bars, a ring that ripples with the model's voice, an inner ring for your microphone, the status Speaking, an optional caption, and buttons for captions and ending the call" src="docs/images/voice-light.png" width="100%">
 </picture>
 
+### Inspect: numbers and every raw event
+
+Connection time, reply delay, interruptions, session length and a cost estimate, above a timed log of every message sent and received. Filter the log, open any message as full JSON, and copy it.
+
+<p align="center">
+<picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/JM-Lab/nunchi-voice/HEAD/docs/images/inspect-dark.png"><img alt="The metrics of a session above the raw event log, with one event opened to show its JSON" src="docs/images/inspect-light.png" width="420"></picture>
+</p>
+
+### Tools: your MCP servers, by voice
+
+<img alt="MCP Proxy Web, in your browser tab, gives the tools of your MCP servers to the voice model. When the model calls one, the call goes to the proxy, where you allow it by voice or with a button. Then it runs on your MCP server, local or remote, and the result goes back to the model" src="docs/mcp-proxy.svg" width="100%">
+
+**MCP Proxy Web** is an MCP proxy that runs entirely in the browser tab, with nothing to install. It gives the tools of your MCP servers to the voice model as tools of its own. Press **MCP servers**, connect one or more, and start talking: the model calls them while you speak.
+
+<p align="center">
+<picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/JM-Lab/nunchi-voice/HEAD/docs/images/servers-dark.png"><img alt="The MCP servers window: a server at localhost:3001 is connected, and its three tools are listed with a form to run one by hand" src="docs/images/servers-light.png" width="49%"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/JM-Lab/nunchi-voice/HEAD/docs/images/ask-dark.png"><img alt="The person asks to cancel an order. The card of the cancel_order tool says that you can answer by voice, and has three buttons: Allow once, Allow for this session, Decline. Below it the model asks: Shall I cancel order 42?" src="docs/images/ask-light.png" width="49%"></picture>
+</p>
+
+- **You decide what runs.** Read-only tools run at once. Any other waits for your yes or the button, and destructive ones take the button only.
+- **Every call is a card to debug**, with its arguments, result, time and raw messages.
+- **The server has to allow the page** (CORS) and speak Streamable HTTP. For servers on your computer, use Chrome or [your own copy](#run-it-on-your-computer). [Which servers work](docs/embedding.md#which-mcp-servers-work).
+
+<details>
+<summary>See the card of a call</summary>
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/JM-Lab/nunchi-voice/HEAD/docs/images/tools-dark.png"><img alt="A conversation about an order. The card of a tool call shows its arguments and its result, and below them the HTTP request and the JSON-RPC message that went to the MCP server on localhost" src="docs/images/tools-light.png" width="100%"></picture>
+
+</details>
+
+No server yet? Turn on **Sample tools**, in the demo too. The connection window, with sign-in, is [MCP Inspector Web](https://github.com/JM-Lab/mcp-inspector-web).
+
 ### On a phone
 
 Open [aljal.kr/nunchi](https://aljal.kr/nunchi) on your phone. The three panels become tabs, and voice mode fills the screen. Phone browsers allow the microphone only on `https` pages, so [your own copy](#run-it-on-your-computer) needs an https address too.
+
+<details>
+<summary>See it on a phone</summary>
 
 <p align="center">
 <picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/JM-Lab/nunchi-voice/HEAD/docs/images/phone-settings-dark.png"><img alt="The settings tab on a phone: platform, model, key status and settings" src="docs/images/phone-settings-light.png" width="31%"></picture>
@@ -80,13 +121,20 @@ Open [aljal.kr/nunchi](https://aljal.kr/nunchi) on your phone. The three panels 
 
 All three engines have been checked in Safari on the iPhone simulator, with speech and typed text, and the layout at phone sizes in Chrome. Real phones have not been tested yet.
 
+</details>
+
 ### History in your browser
 
 The latest 30 sessions are kept with their conversation, settings, metrics and events. Reopen one, or copy it as JSON. Audio is never saved.
 
+<details>
+<summary>See the history</summary>
+
 <p align="center">
 <picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/JM-Lab/nunchi-voice/HEAD/docs/images/history-dark.png"><img alt="The history drawer listing two saved sessions with their engine, length, replies, average delay and cost" src="docs/images/history-light.png" width="440"></picture>
 </p>
+
+</details>
 
 ## Use it
 
@@ -136,7 +184,7 @@ mountPlayground(document.getElementById('voice'), {
 
 Give the element a height. `assetBaseUrl` is where the styles, the microphone worklet and the demo voice are loaded from: the CDN, or a copy of the package's `dist/` on your site.
 
-It draws inside its own box and leaves the rest of your page alone. To keep the key on your server, set your own presets, colors and texts, or use single parts, see [Embed Nunchi Voice in your page](docs/embedding.md).
+It draws inside its own box and leaves the rest of your page alone. To keep the key on your server, give the model functions of your page or your MCP servers, set your own presets, colors and texts, or use single parts, see [Embed Nunchi Voice in your page](docs/embedding.md).
 
 ## Engines
 
@@ -146,7 +194,7 @@ It draws inside its own box and leaves the rest of your page alone. To keep the 
 | **OpenAI Realtime** | `gpt-realtime-2.1`, `gpt-realtime-2.1-mini` | Paid |
 | **OpenAI GPT-Live** | `gpt-live-1.2`, `gpt-live-1.1`, `gpt-live-1` | Paid |
 
-All three have been checked with real keys in Chrome, with speech and typed text. GPT-Live does not report when you stop speaking, so its reply delay is measured for typed messages only. More in the [engine notes](docs/development.md#engine-notes).
+All three have been checked with real keys in Chrome, with speech and typed text. GPT-Live does not report when you stop speaking, so its reply delay is measured for typed messages only. Tool calls, a local MCP server and allowing a tool by voice have been checked with real keys on all three too. More in the [engine notes](docs/development.md#engine-notes).
 
 ## Your API key
 
@@ -156,13 +204,14 @@ All three have been checked with real keys in Chrome, with speech and typed text
 - **It never appears in the history, the event log or the data a host page receives.**
 - **On Gemini's free tier, Google may use what you send to improve its products**, so do not send anything sensitive.
 - **For paid providers, use a separate project key with a spending limit.**
+- **Tools are part of the conversation**: the descriptions and results of the ones you turn on go to the provider. The sign-in of your MCP servers does not.
 
 In your own app, the key can stay on your server. [Here is how](docs/embedding.md#keep-the-real-key-on-your-server).
 
 ## Next
 
-- **0.1.1**: tool calls, with tools from MCP servers.
-- **Later**: xAI Grok Voice, and comparing saved sessions side by side.
+- xAI Grok Voice.
+- Comparing saved sessions side by side.
 
 ## Feedback
 

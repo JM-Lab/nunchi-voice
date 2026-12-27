@@ -4,7 +4,10 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createStaticServer } from '../bin/static-server.js';
 import { openPage, sleep } from './chrome.js';
+import { FAKE_PROVIDERS_SCRIPT } from './browser-fake-providers.js';
 import { captureHeroAnimation } from './hero-animation.js';
+import { ORDER_TOOLS, createLocalMcpServer } from './local-mcp-server.js';
+import { stateIs } from './playground-page.js';
 import { SUB_PATH } from './serve.js';
 
 const IMAGE_DIRECTORY = fileURLToPath(new URL('../docs/images/', import.meta.url));
@@ -14,6 +17,12 @@ const PHONE = { width: 390, height: 760, mobile: true, scale: 2 };
 const HISTORY_CLIP_HEIGHT = 360;
 const SETUP_CLIP_HEIGHT = 580;
 const INSPECT_CLIP_HEIGHT = 608;
+const TOOLS_VIEW = { width: 1280, height: 960, scale: 1.5 };
+const SERVERS_VIEW = { width: 1280, height: 900, scale: 1.5 };
+const ASK_MARGIN = 12;
+const LOCAL_MCP_PORT = 3001;
+const CANCEL_TOOL = { ...ORDER_TOOLS[0], name: 'cancel_order', description: 'Cancels an order.', annotations: { readOnlyHint: false } };
+const ONLY = process.argv.find((argument) => argument.startsWith('--only='))?.slice('--only='.length);
 const SHOWN_PRESET = 'default.agent';
 const OPENED_EVENT = 'input_audio_transcription.completed';
 const VOICE_SPEAKING = "inApp('[part=\"voice-mode\"]').dataset.status === 'speaking' && inApp('.voice-caption').textContent.length > 20";
@@ -110,6 +119,67 @@ async function captureVoiceMode(page) {
   return page.screenshot();
 }
 
+async function captureTools(theme, baseUrl) {
+  const page = await openPage({ ...TOOLS_VIEW, colorScheme: theme, fakeMicrophone: true, initScript: FAKE_PROVIDERS_SCRIPT });
+  const deliver = (message) => page.evaluate(`fakeProvider.socket().deliver(${JSON.stringify(message)})`);
+  const say = async (userText, botText) => {
+    await deliver({ serverContent: { inputTranscription: { text: userText } } });
+    if (botText) await deliver({ serverContent: { outputTranscription: { text: botText }, turnComplete: true } });
+  };
+  const callTool = async (id, name, args) => {
+    await deliver({ toolCall: { functionCalls: [{ id, name: `localhost_${LOCAL_MCP_PORT}__${name}`, args }] } });
+    await page.waitFor("['done', 'asked'].includes(allInApp('.tool-card').at(-1)?.dataset.state)");
+  };
+  try {
+    await page.goto(new URL('../', baseUrl).href, { waitForApp: false });
+    await page.evaluate(`(async () => {
+      document.body.innerHTML = '<div data-playground-host style="height: 100vh"></div>';
+      document.body.style.margin = 0;
+      const { mountPlayground } = await import(${JSON.stringify(new URL('nunchi-voice.js', baseUrl).href)});
+      mountPlayground(document.querySelector('[data-playground-host]'), {
+        language: 'en',
+        credentials: { google: async () => ({ token: 'auth_tokens/screenshot' }) },
+        mcpServers: [{ url: 'http://localhost:${LOCAL_MCP_PORT}/mcp' }],
+      });
+    })()`);
+    await page.installAppHelpers();
+    await page.evaluate(TOGGLE_SESSION);
+    await page.waitFor(stateIs('ready'));
+    await say('Where is my order 42?');
+    await callTool('call_status', 'order_status', { order_id: '42' });
+    await say('', 'Order 42 is on its way. It arrives on Friday.');
+    await say('Then cancel it, please.');
+    await callTool('call_cancel', 'cancel_order', { order_id: '42' });
+    await say('', 'Shall I cancel order 42?');
+    await page.evaluate("allInApp('.tool-trace')[0].open = true");
+    await page.waitFor("allInApp('.tool-trace-body')[0].textContent.includes('tools/call')");
+    await page.evaluate("allInApp('.source-name')[0].scrollIntoView({ block: 'center' }); inApp('.bubble.user').scrollIntoView({ block: 'start' })");
+    await sleep(300);
+    save(`tools-${theme}.png`, await page.screenshot());
+    await page.evaluate("allInApp('.tool-trace')[0].open = false; allInApp('.bubble').at(-1).scrollIntoView({ block: 'end' })");
+    await sleep(300);
+    const earlierHeight = await page.evaluate("allInApp('.bubble.user').at(-1).getBoundingClientRect().top - inApp('.messages').getBoundingClientRect().top");
+    save(`ask-${theme}.png`, await page.screenshot('.messages', Infinity, earlierHeight - ASK_MARGIN));
+  } finally {
+    await page.close();
+  }
+}
+
+async function captureServers(theme, baseUrl) {
+  await withPage(SERVERS_VIEW, theme, baseUrl, async (page) => {
+    await page.evaluate('inApp(\'[id$="-mcp-open"]\').click()');
+    await page.waitFor("Boolean(inApp('.mcp-screen input[name=url]'))");
+    await page.evaluate(
+      `(() => { const field = inApp('.mcp-screen input[name=url]'); field.focus(); field.value = 'http://localhost:${LOCAL_MCP_PORT}/mcp'; })()`,
+    );
+    await page.pressEnter();
+    await page.waitFor("inApp('.mcp-offered').textContent.startsWith('3 ')");
+    await sleep(500);
+    await page.evaluate("inApp('.mcp-body').scrollTop = 0");
+    save(`servers-${theme}.png`, await page.screenshot());
+  });
+}
+
 async function capturePhone(theme, baseUrl) {
   await withPage(PHONE, theme, baseUrl, async (page) => {
     await page.evaluate(openTab('settings'));
@@ -127,10 +197,15 @@ async function capturePhone(theme, baseUrl) {
 mkdirSync(IMAGE_DIRECTORY, { recursive: true });
 const server = createStaticServer({ subPath: SUB_PATH });
 await new Promise((resolveListening) => server.listen(0, '127.0.0.1', resolveListening));
+const localServer = createLocalMcpServer({ tools: [...ORDER_TOOLS, CANCEL_TOOL] }).server;
+await new Promise((resolveListening) => localServer.listen(LOCAL_MCP_PORT, 'localhost', resolveListening));
 const baseUrl = `http://127.0.0.1:${server.address().port}${SUB_PATH}/`;
 try {
-  await Promise.all(THEMES.map((theme) => captureHero(theme, baseUrl)));
-  await Promise.all(THEMES.flatMap((theme) => [captureDesktop(theme, baseUrl), capturePhone(theme, baseUrl)]));
+  for (const group of [{ animation: captureHero }, { desktop: captureDesktop, phone: capturePhone, tools: captureTools, servers: captureServers }]) {
+    const captures = Object.entries(group).filter(([name]) => !ONLY || ONLY.split(',').includes(name));
+    await Promise.all(captures.flatMap(([, capture]) => THEMES.map((theme) => capture(theme, baseUrl))));
+  }
 } finally {
   server.close();
+  localServer.close();
 }

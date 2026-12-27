@@ -1,0 +1,99 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 444" width="1024" height="444" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif">
+  <title>How MCP Proxy Web works</title>
+  <style>
+    .page { fill: #ffffff; }
+    .window { fill: #f6f8fa; stroke: #1f6253; stroke-width: 3; }
+    .card { fill: #ffffff; stroke: #d0d7de; stroke-width: 1.5; }
+    .accent { fill: #1f6253; }
+    .on-accent { fill: #ffffff; }
+    .on-accent-line { stroke: #ffffff; stroke-width: 5; stroke-linecap: round; stroke-linejoin: round; fill: none; }
+    .muted { fill: #c4ccd4; }
+    .blue { fill: #7aa2e3; }
+    .ring { fill: none; stroke: #1f6253; stroke-width: 2; }
+    .track { stroke: #c4ccd4; stroke-width: 5; stroke-linecap: round; }
+    .sound { stroke: #7aa2e3; stroke-width: 5; stroke-linecap: round; }
+    .input { fill: none; stroke: #7aa2e3; stroke-width: 4; stroke-linecap: round; stroke-dasharray: 2 12; }
+    .input-head { fill: none; stroke: #7aa2e3; stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; }
+    .link { fill: none; stroke: #1f6253; stroke-width: 4; stroke-linecap: round; stroke-dasharray: 2 12; }
+    .call { fill: none; stroke: #1f6253; stroke-width: 3.5; stroke-linecap: round; stroke-linejoin: round; }
+    .server { fill: none; stroke: #8c959f; stroke-width: 2.5; stroke-dasharray: 5 4; }
+    .cross { stroke: #cf3f36; stroke-width: 5; stroke-linecap: round; }
+    .name { fill: #1f2328; font-size: 23px; font-weight: 600; }
+    .item { fill: #1f2328; font-size: 19px; font-weight: 600; }
+    .note { fill: #59636e; font-size: 17px; }
+    .tool { fill: #1f2328; font-size: 17px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+    .step { fill: #1f6253; font-size: 15px; font-weight: 700; }
+    .step-ring { fill: #ffffff; stroke: #1f6253; stroke-width: 2; }
+    .field { fill: #f6f8fa; stroke: #d0d7de; stroke-width: 1.5; }
+    @media (prefers-color-scheme: dark) {
+      .page { fill: #0d1117; }
+      .window { fill: #151b23; stroke: #74c4a6; }
+      .card { fill: #0d1117; stroke: #3d444d; }
+      .accent { fill: #74c4a6; }
+      .on-accent { fill: #0d1117; }
+      .on-accent-line { stroke: #0d1117; }
+      .muted { fill: #4a525c; }
+      .ring, .link, .call { stroke: #74c4a6; }
+      .track { stroke: #4a525c; }
+      .name, .item, .tool { fill: #f0f6fc; }
+      .note { fill: #9198a1; }
+      .step { fill: #74c4a6; }
+      .step-ring { fill: #0d1117; stroke: #74c4a6; }
+      .field { fill: #151b23; stroke: #3d444d; }
+    }
+    @media (prefers-reduced-motion: no-preference) {
+      .link, .input { animation: flow 1.2s linear infinite; }
+      @keyframes flow { to { stroke-dashoffset: -28; } }
+    }
+  </style>
+  <rect class="page" width="1024" height="444" rx="12"/>
+  <rect class="window" x="282" y="116" width="460" height="306" rx="16"/>
+  <circle class="muted" cx="308" cy="142" r="6"/>
+  <circle class="muted" cx="328" cy="142" r="6"/>
+  <circle class="muted" cx="348" cy="142" r="6"/>
+  <text class="name" x="466" y="150" text-anchor="middle">Your browser tab</text>
+  <rect class="card" x="304" y="170" width="416" height="230" rx="12"/>
+  <text class="name" x="326" y="206" text-anchor="start">MCP Proxy Web</text>
+  <text class="note" x="326" y="232" text-anchor="start" style="font-size: 15px">gives their tools to the model</text>
+  <circle class="accent" cx="600" cy="48" r="36"/>
+  <circle class="on-accent" cx="600" cy="39.36" r="9.0"/>
+  <path class="on-accent" d="M582.0,69.6 a18.0,16.560000000000002 0 0 1 36.0,0 Z"/>
+  <text class="name" x="548" y="56" text-anchor="end">You</text>
+  <path class="sound" d="M656.0,41.0 v14.0 M668.0,30.0 v36.0 M680.0,38.0 v20.0 M692.0,43.0 v10.0"/>
+  <path class="blue" transform="translate(706 36)" d="M0,0 v26 l7,-6 l6,13 l6,-3 l-6,-12 h10 Z"/>
+  <text class="note" x="742" y="54" text-anchor="start">allow</text>
+  <rect class="card" x="20" y="212" width="160" height="188" rx="12"/>
+  <text class="name" x="38" y="304" text-anchor="start">Voice model</text>
+  <text class="note" x="38" y="332" text-anchor="start" style="font-size: 15px">Gemini or GPT</text>
+  <rect class="card" x="844" y="212" width="160" height="188" rx="12"/>
+  <text class="name" x="860" y="304" text-anchor="start" style="font-size: 21px">MCP servers</text>
+  <text class="note" x="860" y="332" text-anchor="start" style="font-size: 15px">local or remote</text>
+  <path class="call" d="M832,254 H612 M588,254 H196"/>
+  <path class="call" d="M200,246 l-8,8 l8,8"/>
+  <text class="note" x="231" y="240" text-anchor="middle">tools</text>
+  <text class="note" x="794" y="240" text-anchor="middle">tools</text>
+  <path class="input" d="M600,94 V276"/>
+  <path class="input-head" d="M592,274 l8,8 l8,-8"/>
+  <text class="note" x="231" y="304" text-anchor="middle">call</text>
+  <path class="call" d="M192,318 H314"/>
+  <path class="call" d="M310,310 l8,8 l-8,8"/>
+  <rect class="field" x="326" y="296" width="150" height="44" rx="8"/>
+  <text class="tool" x="401.0" y="324" text-anchor="middle">cancel_order</text>
+  <path class="call" d="M484,318 H556"/>
+  <path class="call" d="M552,310 l8,8 l-8,8"/>
+  <circle class="accent" cx="600" cy="318" r="30"/>
+  <path class="on-accent-line" d="M586.8,319.2 l9.0,9.0 l16.8,-19.8"/>
+  <path class="link" d="M638,318 H708"/>
+  <g transform="translate(72 -160)">
+    <circle class="accent" cx="670" cy="478" r="28"/>
+    <path class="on-accent-line" d="M663,462 v8 M677,462 v8 M670,486 v10" style="stroke-width: 4"/>
+    <path class="on-accent" d="M656,470 h28 v5 a14,14 0 0 1 -28,0 Z"/>
+  </g>
+  <path class="link" d="M778,318 H824"/>
+  <path class="call" d="M824,310 l8,8 l-8,8"/>
+  <text class="note" x="804" y="302" text-anchor="middle">run</text>
+  <path class="call" d="M832,376 H196"/>
+  <path class="call" d="M200,368 l-8,8 l8,8"/>
+  <text class="note" x="231" y="400" text-anchor="middle">result</text>
+  <text class="note" x="794" y="400" text-anchor="middle">result</text>
+</svg>

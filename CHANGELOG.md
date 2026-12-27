@@ -2,6 +2,34 @@
 
 The format follows [Keep a Changelog](https://keepachangelog.com). Versions follow [semver](https://semver.org). While the version starts with 0, a minor release may change options or exports.
 
+## 0.1.1 (unreleased)
+
+Test your MCP servers by voice, the ones on your own computer too.
+
+### Added
+
+- **Tool calls on every engine**: turn tools on in the new **Tools** group, and the model calls them while you talk. Three sample tools run in the page and work in the demo. Tool calls, a local MCP server and spoken answers have been checked with real keys on all three engines.
+- **MCP servers, straight from the browser**: connect several at once by address or from the official registry, with OAuth (PKCE) or a header of your own. The connection window is [MCP Inspector Web](https://github.com/JM-Lab/mcp-inspector-web). Servers you used before connect again when a session starts, and one that does not make it is named.
+- **A card for every call**: arguments, result, time, and the HTTP and JSON-RPC exchange in the conversation. A button opens the same tool with the same values in the server window. Cards are kept in the history, and the metrics count the calls and their average time.
+- **You allow what runs, by voice or with a button**: a tool the server marks read-only runs at once and any other asks first, in the conversation and in voice mode. A tool marked destructive takes the button only, and the model is told that nothing has happened until you press it. Each tool can be set to run at once, ask first or stay off, and shows whether its server marks it read-only or destructive.
+- **`gemini-4-live` and `gemini-live-1`**, with a setting for how much they think.
+- **Host options**: functions of your page as tools (`tools`), MCP servers with their headers (`mcpServers`), the choices of the person (`toolSetup`, `onToolSetupChange`), switches for sample tools, adding servers and the registry (`features`), and your own words for the server window (`strings`). See [Give the model your tools](docs/embedding.md#give-the-model-your-tools).
+- **MCP Proxy Web** (`nunchi-voice/mcp-proxy`): the MCP proxy behind this. It runs entirely in the browser page, and can be imported on its own.
+- **The logo explained**: a one-eyed dokkaebi in the shape of its ghost flame, in [docs/brand.md](docs/brand.md).
+
+### Changed
+
+- **`gemini-4-live` is the default model** in place of `gemini-3.8-live`, which is still in the list.
+- **The page may reach more addresses**: to connect to your MCP servers and show their icons, the page that `npx nunchi-voice` opens now allows any `https` address and your own computer in its security policy. Your API key still goes only to its provider. If your own page has such a policy, see [Content security policy](docs/embedding.md#content-security-policy).
+- **The package is larger**, about 2.4 MB unpacked instead of 1 MB, because the server window comes with it. The window is a file of its own that loads only when it is needed.
+
+### Fixed
+
+- **Safari keeps your place**: the settings and the history no longer jump to the top when they are drawn again.
+- **Turn groups fold apart**: opening or closing one of the two **Turn taking** groups, the common one and the engine's own, no longer does the same to the other.
+- **Two tabs keep each other's work**: a session or a preset saved in one tab no longer removes what another open tab saved before it.
+- **Extended thinking connects at the default level**: `gemini-3.8-live-extended-thinking` closes the connection when it gets no thinking level, so the default now sends `low`.
+
 ## 0.1.0 (2026-12-24)
 
 First public version. Try it with your own key at [aljal.kr/nunchi](https://aljal.kr/nunchi), or run `npx nunchi-voice`.
