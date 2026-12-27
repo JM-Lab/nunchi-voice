@@ -1,6 +1,4 @@
-import {
-  MOCK_TURN_GAP_MS, cutWordCount, latencyForTurn, speakingMs, spokenWords, startingAt,
-} from './timeline.js';
+import { MOCK_TURN_GAP_MS, cutWordCount, latencyForTurn, speakingMs, spokenWords, startingAt } from './timeline.js';
 import { OUTPUT_SAMPLE_RATE } from '../../data/engines.js';
 
 const SETUP_COMPLETE_AT_MS = 480;
@@ -48,7 +46,10 @@ function usageMessage(inputMs, outputMs, systemTokens) {
       promptTokenCount: inputAudio + systemTokens,
       responseTokenCount: outputAudio,
       totalTokenCount: inputAudio + systemTokens + outputAudio,
-      promptTokensDetails: [{ modality: 'AUDIO', tokenCount: inputAudio }, { modality: 'TEXT', tokenCount: systemTokens }],
+      promptTokensDetails: [
+        { modality: 'AUDIO', tokenCount: inputAudio },
+        { modality: 'TEXT', tokenCount: systemTokens },
+      ],
       responseTokensDetails: [{ modality: 'AUDIO', tokenCount: outputAudio }],
     },
   };

@@ -10,20 +10,39 @@ import { SUB_PATH } from '../scripts/serve.js';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const ENTRY_NAMES = ['nunchi-voice', 'engine', 'audio', 'components'];
-const BUILT_FILES = ['index.html', 'auto.js', 'auto.d.ts', 'saved-presets.js', 'saved-tool-setup.js', 'page.css', 'nunchi-voice.js.map', 'style.css', 'mcp-inspector.css', 'THIRD-PARTY-LICENSES.txt', 'favicon.svg', 'pcm-capture-worklet.js', 'mock-voice/en/bot-0.m4a', 'mock-voice/ko/typed.m4a', ...ENTRY_NAMES.flatMap((name) => [`${name}.js`, `${name}.d.ts`])];
+const BUILT_FILES = [
+  'index.html',
+  'auto.js',
+  'auto.d.ts',
+  'saved-presets.js',
+  'saved-tool-setup.js',
+  'page.css',
+  'nunchi-voice.js.map',
+  'style.css',
+  'mcp-inspector.css',
+  'THIRD-PARTY-LICENSES.txt',
+  'favicon.svg',
+  'pcm-capture-worklet.js',
+  'mock-voice/en/bot-0.m4a',
+  'mock-voice/ko/typed.m4a',
+  ...ENTRY_NAMES.flatMap((name) => [`${name}.js`, `${name}.d.ts`]),
+];
 
 test('the build writes one folder with every file the page needs and only relative paths', () => {
   const outdir = mkdtempSync(join(tmpdir(), 'voice-ai-build-'));
   try {
     execFileSync(process.execPath, ['scripts/build.js', '--outdir', outdir], { cwd: ROOT, stdio: 'pipe' });
     for (const file of BUILT_FILES) assert.ok(existsSync(join(outdir, file)), file);
-    const chunkFiles = readdirSync(join(outdir, 'chunks')).filter((name) => name.endsWith('.js')).map((name) => join('chunks', name));
+    const chunkFiles = readdirSync(join(outdir, 'chunks'))
+      .filter((name) => name.endsWith('.js'))
+      .map((name) => join('chunks', name));
     const scripts = [...ENTRY_NAMES.map((name) => `${name}.js`), ...chunkFiles].map((file) => readFileSync(join(outdir, file), 'utf8'));
     const everything = scripts.join('\n');
     assert.doesNotMatch(everything, /from"node:|\brequire\(["'`]/, 'the bundle is browser only');
     assert.ok(everything.includes('pcm-capture-worklet.js') && everything.includes('mock-voice') && everything.includes('style.css'));
     assert.doesNotMatch(everything, /["'`]\/(?:app\.js|style\.css|mock-voice|pcm-capture-worklet\.js)/, 'no absolute asset paths');
-    for (const chunk of chunkFiles) assert.doesNotMatch(readFileSync(join(outdir, chunk), 'utf8'), /import\.meta\.url/, `${chunk} would look for assets in the chunks folder`);
+    for (const chunk of chunkFiles)
+      assert.doesNotMatch(readFileSync(join(outdir, chunk), 'utf8'), /import\.meta\.url/, `${chunk} would look for assets in the chunks folder`);
     const entry = (name) => readFileSync(join(outdir, `${name}.js`), 'utf8');
     assert.ok(entry('nunchi-voice').includes('import.meta.url'), 'assets are found next to the bundle, wherever the host page lives');
     assert.match(entry('nunchi-voice'), /export\s*\{[^}]*mountPlayground/);

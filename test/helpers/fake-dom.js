@@ -85,7 +85,9 @@ class FakeClassList {
   }
 
   remove(...names) {
-    this.element.className = this.names().filter((name) => !names.includes(name)).join(' ');
+    this.element.className = this.names()
+      .filter((name) => !names.includes(name))
+      .join(' ');
   }
 
   contains(name) {
@@ -100,21 +102,47 @@ class FakeClassList {
 }
 
 const PROPERTY_DEFAULTS = {
-  id: '', className: '', title: '', value: '', checked: false, selected: false, hidden: false, disabled: false, open: false,
-  type: '', placeholder: '', rows: 0, min: '', max: '', step: '', label: '', autocomplete: '', scrollTop: 0,
-  popover: null, popoverTargetElement: null, popoverTargetAction: 'toggle',
-  width: 0, height: 0, clientWidth: 300, clientHeight: 48,
+  id: '',
+  className: '',
+  title: '',
+  value: '',
+  checked: false,
+  selected: false,
+  hidden: false,
+  disabled: false,
+  open: false,
+  type: '',
+  placeholder: '',
+  rows: 0,
+  min: '',
+  max: '',
+  step: '',
+  label: '',
+  autocomplete: '',
+  scrollTop: 0,
+  popover: null,
+  popoverTargetElement: null,
+  popoverTargetAction: 'toggle',
+  width: 0,
+  height: 0,
+  clientWidth: 300,
+  clientHeight: 48,
 };
 
 function createCanvasContext() {
   const calls = [];
-  const recorded = (name) => (...args) => {
-    calls.push(name);
-    return name === 'createRadialGradient' ? { addColorStop() {} } : undefined;
-  };
-  return new Proxy({ calls }, {
-    get: (target, name) => (name in target || typeof name === 'symbol' ? target[name] : recorded(name)),
-  });
+  const recorded =
+    (name) =>
+    (...args) => {
+      calls.push(name);
+      return name === 'createRadialGradient' ? { addColorStop() {} } : undefined;
+    };
+  return new Proxy(
+    { calls },
+    {
+      get: (target, name) => (name in target || typeof name === 'symbol' ? target[name] : recorded(name)),
+    },
+  );
 }
 
 class FakeElement extends FakeNode {
@@ -193,7 +221,11 @@ class FakeElement extends FakeNode {
 
   matches(selector) {
     if (selector.startsWith('#')) return this.id === selector.slice(1);
-    if (selector.startsWith('.')) return selector.slice(1).split('.').every((name) => this.classList.contains(name));
+    if (selector.startsWith('.'))
+      return selector
+        .slice(1)
+        .split('.')
+        .every((name) => this.classList.contains(name));
     return this.tagName === selector.toUpperCase();
   }
 

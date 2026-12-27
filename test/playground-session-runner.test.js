@@ -11,9 +11,11 @@ const WHOLE_DIALOGUE_MS = 60_000;
 
 function fakeSessionAudio() {
   const calls = [];
-  const note = (name) => (...args) => {
-    calls.push(args.length ? [name, ...args] : [name]);
-  };
+  const note =
+    (name) =>
+    (...args) => {
+      calls.push(args.length ? [name, ...args] : [name]);
+    };
   return {
     calls,
     names: () => calls.map(([name]) => name),
@@ -52,9 +54,14 @@ function runnerFor(adapterId, { credential = async () => ({ apiKey: 'runner-test
     onEnd: (record) => seen.records.push(record),
     clock,
   });
-  const start = (connectionMode = 'mock') => runner.start({
-    connectionMode, platformId: adapter.platformId, adapter, settings, micSettings: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
-  });
+  const start = (connectionMode = 'mock') =>
+    runner.start({
+      connectionMode,
+      platformId: adapter.platformId,
+      adapter,
+      settings,
+      micSettings: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+    });
   const states = () => seen.events.filter(({ event }) => event.type === 'state').map(({ event }) => event.state);
   return { clock, sessionAudio, adapter, settings, seen, runner, start, states };
 }
@@ -159,7 +166,11 @@ test('typed text and live settings go to the running session', () => {
 });
 
 test('a live session that cannot get a credential fails, ends by itself and can be started again', async () => {
-  const { sessionAudio, seen, runner, start, states } = runnerFor('gemini-live', { credential: async () => { throw new Error('error.hostCredentials'); } });
+  const { sessionAudio, seen, runner, start, states } = runnerFor('gemini-live', {
+    credential: async () => {
+      throw new Error('error.hostCredentials');
+    },
+  });
   start('live');
   assert.deepEqual(sessionAudio.names(), ['beginLive', 'beginPcmPlayback'], 'this engine sends its sound as pcm');
   assert.equal(runner.canMuteMicrophone(), true);

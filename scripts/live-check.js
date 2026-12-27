@@ -6,7 +6,23 @@ import { openPage } from './chrome.js';
 import { createKeyHost, keyFrom, keyVariablesFor, withoutKeys } from './key-host.js';
 import { readArguments, targetsFor } from './live-check-plan.js';
 import { createLocalMcpServer } from './local-mcp-server.js';
-import { AUDIBLE_DECIBELS, EVERYTHING_KEPT, NOTES, SAVED_RECORDS, SESSION_IDLE, chooseModel, click, count, lastText, loudest, metricText, sendTyped, setField, startWithKey, stateIs } from './playground-page.js';
+import {
+  AUDIBLE_DECIBELS,
+  EVERYTHING_KEPT,
+  NOTES,
+  SAVED_RECORDS,
+  SESSION_IDLE,
+  chooseModel,
+  click,
+  count,
+  lastText,
+  loudest,
+  metricText,
+  sendTyped,
+  setField,
+  startWithKey,
+  stateIs,
+} from './playground-page.js';
 import { SCRIPTED_MICROPHONE_SCRIPT } from './scripted-microphone.js';
 import { SUB_PATH } from './serve.js';
 
@@ -28,7 +44,7 @@ const CHECK_VOICE_DIR = fileURLToPath(new URL('check-voice', import.meta.url));
 const DELIVERY_DAY = /friday/i;
 const cardsOf = (toolName) => `allInApp('.tool-card').filter((card) => card.querySelector('.tool-name').textContent.includes(${JSON.stringify(toolName)}))`;
 const CHECK_VOICE_PATH = '/voice';
-const SAMPLE_TOOLS_SWITCH = "inApp('input[id$=\"-tools-sample\"]')";
+const SAMPLE_TOOLS_SWITCH = 'inApp(\'input[id$="-tools-sample"]\')';
 const TOOL_CARDS = "allInApp('.tool-card').map((card) => ({ name: card.querySelector('.tool-name').textContent, state: card.dataset.state }))";
 const SPOKEN_CLIP = 'mock-voice/en/bot-0.m4a';
 const HTTP_REFUSAL = /HTTP 4\d\d/;
@@ -40,7 +56,7 @@ const CONNECT_ROW = 0;
 const LAST_REPLY_ROW = 1;
 const COST_ROW = 8;
 const DETAIL_LIMIT = 400;
-const APP_MOUNTED = "Boolean(appRoot()?.querySelector('[part=\"session-toggle\"]')?.textContent)";
+const APP_MOUNTED = 'Boolean(appRoot()?.querySelector(\'[part="session-toggle"]\')?.textContent)';
 const STARTED_OR_FAILED = `${stateIs('ready')} || ${stateIs('failed')}`;
 const FINISHED_ANSWERS = count('.bubble.bot:not(.partial)');
 const HEARD_WORDS = lastText('.bubble.user .text');
@@ -125,7 +141,10 @@ async function typed({ page }) {
 async function tools({ page }) {
   await page.evaluate(sendTyped(TOOL_REQUEST));
   const finishedTools = async () => (await page.evaluate(TOOL_CARDS)).filter((card) => card.state === 'done').map((card) => card.name);
-  await page.waitFor(`${JSON.stringify(TOOLS_ASKED)}.every((name) => ${TOOL_CARDS}.some((card) => card.name === name && card.state === 'done'))`, { timeoutMs: ANSWER_TIMEOUT_MS })
+  await page
+    .waitFor(`${JSON.stringify(TOOLS_ASKED)}.every((name) => ${TOOL_CARDS}.some((card) => card.name === name && card.state === 'done'))`, {
+      timeoutMs: ANSWER_TIMEOUT_MS,
+    })
     .catch(async () => {
       throw new Error(`the model did not call both tools (${(await finishedTools()).join(', ') || 'none'}), answered "${await page.evaluate(ANSWER_WORDS)}"`);
     });
@@ -152,9 +171,13 @@ async function spokenYes({ page, orders }) {
   const question = await askedAloud({ page, toolName: STATUS_TOOL, request: STATUS_REQUEST });
   if (toolCallsAt(orders, STATUS_TOOL).length) throw new Error('the tool ran before anybody allowed it');
   await page.evaluate(`scriptedMicrophone.say(${JSON.stringify(orders.clipUrl('yes'))})`);
-  await page.waitFor(`${cardsOf(STATUS_TOOL)}.at(-1).dataset.state === 'done' && ${DELIVERY_DAY}.test(${ANSWER_WORDS})`, { timeoutMs: ANSWER_TIMEOUT_MS }).catch(async () => {
-    throw new Error(`a spoken yes did not run the tool: asked "${question}", heard "${await page.evaluate(HEARD_WORDS)}", answered "${await page.evaluate(ANSWER_WORDS)}"`);
-  });
+  await page
+    .waitFor(`${cardsOf(STATUS_TOOL)}.at(-1).dataset.state === 'done' && ${DELIVERY_DAY}.test(${ANSWER_WORDS})`, { timeoutMs: ANSWER_TIMEOUT_MS })
+    .catch(async () => {
+      throw new Error(
+        `a spoken yes did not run the tool: asked "${question}", heard "${await page.evaluate(HEARD_WORDS)}", answered "${await page.evaluate(ANSWER_WORDS)}"`,
+      );
+    });
   await page.waitFor("allInApp('.bubble.partial').length === 0", { timeoutMs: ANSWER_TIMEOUT_MS });
   const runCount = toolCallsAt(orders, STATUS_TOOL).length;
   if (runCount !== 1) throw new Error(`one yes ran the tool ${runCount} times`);
@@ -247,7 +270,16 @@ async function startOrderServer() {
   };
 }
 
-export async function runLiveCheck({ baseUrl, environment = {}, rehearse = false, keyInBrowser = false, only = [], allModels = false, withTools = false, withServer = false }) {
+export async function runLiveCheck({
+  baseUrl,
+  environment = {},
+  rehearse = false,
+  keyInBrowser = false,
+  only = [],
+  allModels = false,
+  withTools = false,
+  withServer = false,
+}) {
   const keysStayOnServer = !rehearse && !keyInBrowser;
   if (withServer && !keysStayOnServer) throw new Error('--mcp needs the key on the server: leave out --rehearse and --key-in-browser');
   const targets = targetsFor({ only, allModels });
@@ -264,7 +296,10 @@ export async function runLiveCheck({ baseUrl, environment = {}, rehearse = false
       const results = [await reach({ target, baseUrl, initScript })];
       const key = keys[target.platformId];
       const orders = key && withServer ? await startOrderServer() : null;
-      if (key) results.push(...await talk({ target, baseUrl, initScript, keyHost, typedKey: keyHost ? null : key, platformIds, rehearse, secrets, withTools, orders }));
+      if (key)
+        results.push(
+          ...(await talk({ target, baseUrl, initScript, keyHost, typedKey: keyHost ? null : key, platformIds, rehearse, secrets, withTools, orders })),
+        );
       else results.push(result('talk', 'skip', `set ${keyVariablesFor(target.platformId)[0]} to talk to this engine`));
       orders?.close();
       reports.push({ engine: target.adapter.id, model: target.modelId, results: results.map((entry) => ({ ...entry, detail: scrub(entry.detail) })) });
@@ -282,7 +317,9 @@ function printReports(reports) {
   }
   const outcomes = reports.flatMap((report) => report.results.map((entry) => entry.outcome));
   const countOf = (outcome) => outcomes.filter((candidate) => candidate === outcome).length;
-  console.log(`\nlive check of ${reports.length} ${reports.length === 1 ? 'model' : 'models'}: ${countOf('ok')} ok, ${countOf('FAIL')} failed, ${countOf('skip')} skipped`);
+  console.log(
+    `\nlive check of ${reports.length} ${reports.length === 1 ? 'model' : 'models'}: ${countOf('ok')} ok, ${countOf('FAIL')} failed, ${countOf('skip')} skipped`,
+  );
   return countOf('FAIL');
 }
 

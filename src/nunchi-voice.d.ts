@@ -69,7 +69,17 @@ export interface PlaygroundOptions {
   fields?: Record<string, Record<string, FieldOverride>>;
   initial?: SettingsInput | null;
   presets?: Preset[];
-  features?: { keyInput?: boolean; demo?: boolean; history?: boolean; about?: boolean; defaultPresets?: boolean; tools?: boolean; sampleTools?: boolean; mcpServers?: boolean; mcpRegistry?: boolean };
+  features?: {
+    keyInput?: boolean;
+    demo?: boolean;
+    history?: boolean;
+    about?: boolean;
+    defaultPresets?: boolean;
+    tools?: boolean;
+    sampleTools?: boolean;
+    mcpServers?: boolean;
+    mcpRegistry?: boolean;
+  };
   tools?: Array<PageTool & Required<Pick<PageTool, 'run'>>>;
   mcpServers?: GivenServer[];
   mcpRegistryUrl?: string | null;

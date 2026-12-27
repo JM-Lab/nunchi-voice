@@ -26,7 +26,13 @@ function createFakeSocket() {
 }
 
 function createFakeMicrophone() {
-  const track = { enabled: true, stopped: false, stop: () => { track.stopped = true; } };
+  const track = {
+    enabled: true,
+    stopped: false,
+    stop: () => {
+      track.stopped = true;
+    },
+  };
   return { track, stream: { getTracks: () => [track] } };
 }
 
@@ -40,7 +46,12 @@ function tokenServer(respond = () => ({ status: 200, body: { name: ISSUED_TOKEN 
   return { calls, fetchImpl };
 }
 
-async function openTransport({ openMicrophone, getCredential = async () => ({ apiKey: API_KEY }), server = tokenServer(), clock = { now: 0, timers: [] } } = {}) {
+async function openTransport({
+  openMicrophone,
+  getCredential = async () => ({ apiKey: API_KEY }),
+  server = tokenServer(),
+  clock = { now: 0, timers: [] },
+} = {}) {
   const socket = createFakeSocket();
   const sockets = [];
   const reconnects = [];
@@ -70,7 +81,11 @@ async function openTransport({ openMicrophone, getCredential = async () => ({ ap
       capture.startCount += 1;
       capture.options = options;
       capture.onChunk = options.onChunk;
-      return { stop: () => { capture.stopped = true; } };
+      return {
+        stop: () => {
+          capture.stopped = true;
+        },
+      };
     },
   });
   const opened = transport.open(SETUP, {
@@ -105,7 +120,10 @@ test('a key first buys a one-use token, then the socket opens with that token an
   assert.doesNotMatch(socket.url, /[?&]key=/);
   const logged = JSON.stringify(raws);
   assert.ok(!logged.includes(API_KEY) && !logged.includes(ISSUED_TOKEN));
-  assert.deepEqual(raws.map((entry) => entry.message.type), ['http.request', 'http.response', 'websocket.open']);
+  assert.deepEqual(
+    raws.map((entry) => entry.message.type),
+    ['http.request', 'http.response', 'websocket.open'],
+  );
   assert.equal(raws[1].message.status, 200);
   assert.equal(raws[1].message.body.name, 'auth_t...5678');
   assert.match(raws[2].message.url, /access_token=auth_t\.\.\.5678$/);
@@ -128,7 +146,12 @@ test('a token answer without a name is an error and opens nothing', async () => 
 
 test('stopping while the token is on its way opens no socket', async () => {
   let answer = null;
-  const server = tokenServer(() => new Promise((resolve) => { answer = resolve; }));
+  const server = tokenServer(
+    () =>
+      new Promise((resolve) => {
+        answer = resolve;
+      }),
+  );
   const { transport, socket, errors, opened } = await openTransport({ server, openMicrophone: async () => createFakeMicrophone().stream });
   while (!answer) await new Promise((resolve) => setTimeout(resolve));
   transport.close();
@@ -190,7 +213,12 @@ test('the first microphone chunk tells the session when the audio stream started
 test('stopping while the browser still asks for the microphone releases it once it arrives', async () => {
   const microphone = createFakeMicrophone();
   let grant = null;
-  const { transport, socket, opened } = await openTransport({ openMicrophone: () => new Promise((resolve) => { grant = resolve; }) });
+  const { transport, socket, opened } = await openTransport({
+    openMicrophone: () =>
+      new Promise((resolve) => {
+        grant = resolve;
+      }),
+  });
   transport.close();
   grant(microphone.stream);
   await opened;
@@ -223,11 +251,18 @@ test('no usable credential is an error before the microphone is asked for', asyn
 });
 
 test('a failing credential function is reported, and stopping while it runs opens nothing', async () => {
-  const failing = await openTransport({ getCredential: async () => { throw new Error('token server is down'); } });
+  const failing = await openTransport({
+    getCredential: async () => {
+      throw new Error('token server is down');
+    },
+  });
   assert.deepEqual(failing.errors, ['token server is down']);
   let release = null;
   const slow = await openTransport({
-    getCredential: () => new Promise((resolve) => { release = resolve; }),
+    getCredential: () =>
+      new Promise((resolve) => {
+        release = resolve;
+      }),
     openMicrophone: async () => assert.fail('the microphone must not open after stop'),
   });
   slow.transport.close();
@@ -378,9 +413,14 @@ test('a frame that is not json is logged as it came and the session goes on', as
   assert.deepEqual(errors, []);
 });
 
-test('a token request the browser cannot make is one readable error, with the browser\'s words in the log', async () => {
+test("a token request the browser cannot make is one readable error, with the browser's words in the log", async () => {
   const { errors, raws, socket, microphone } = await openTransport({
-    server: { calls: [], fetchImpl: async () => { throw new TypeError('Load failed'); } },
+    server: {
+      calls: [],
+      fetchImpl: async () => {
+        throw new TypeError('Load failed');
+      },
+    },
   });
   assert.deepEqual(errors, ['error.unreachable']);
   assert.deepEqual(raws.at(-1), { direction: 'server', message: { type: 'http.failure', path: '/v1beta/auth_tokens', message: 'Load failed' } });
@@ -431,7 +471,9 @@ test('stopping while a resume is buying a new token opens no new socket', async 
   const server = tokenServer(() => {
     tokenRequests += 1;
     if (tokenRequests === 1) return { status: 200, body: { name: ISSUED_TOKEN } };
-    return new Promise((resolve) => { releaseToken = () => resolve({ status: 200, body: { name: ISSUED_TOKEN } }); });
+    return new Promise((resolve) => {
+      releaseToken = () => resolve({ status: 200, body: { name: ISSUED_TOKEN } });
+    });
   });
   const { transport, socket, sockets, errors } = await readySession({ clock, server });
   clock.now = 26 * 60 * 1000;

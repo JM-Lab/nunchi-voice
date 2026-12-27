@@ -17,16 +17,14 @@ async function decodeInBrowser(bytes) {
   return buffer.getChannelData(0);
 }
 
-export async function loadMockVoice(language, content, {
-  baseUrl,
-  fetchImpl = (...args) => globalThis.fetch(...args),
-  decode = decodeInBrowser,
-} = {}) {
+export async function loadMockVoice(language, content, { baseUrl, fetchImpl = (...args) => globalThis.fetch(...args), decode = decodeInBrowser } = {}) {
   const clips = new Map();
-  await Promise.all(mockVoiceClipNames(content).map(async ({ text, fileName }) => {
-    const response = await fetchImpl(new URL(`${CLIP_DIRECTORY}/${language}/${fileName}`, baseUrl).href);
-    if (!response.ok) throw new Error(`HTTP ${response.status} for ${fileName}`);
-    clips.set(text, await decode(await response.arrayBuffer()));
-  }));
+  await Promise.all(
+    mockVoiceClipNames(content).map(async ({ text, fileName }) => {
+      const response = await fetchImpl(new URL(`${CLIP_DIRECTORY}/${language}/${fileName}`, baseUrl).href);
+      if (!response.ok) throw new Error(`HTTP ${response.status} for ${fileName}`);
+      clips.set(text, await decode(await response.arrayBuffer()));
+    }),
+  );
   return clips;
 }

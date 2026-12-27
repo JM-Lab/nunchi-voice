@@ -61,18 +61,37 @@ test('with tools turned off by the host there is no tools group and nothing is d
 test('a call from the real connection runs in the browser, is answered, shown and recorded', async (context) => {
   const page = mountTools(context, { toolSetup: { local: { sample: { enabled: true } } } });
   const socket = await connectGemini(page);
-  assert.deepEqual(socket.sent[0].setup.tools[0].functionDeclarations.map((tool) => tool.name), ['get_current_time', 'roll_dice', 'get_sample_weather']);
+  assert.deepEqual(
+    socket.sent[0].setup.tools[0].functionDeclarations.map((tool) => tool.name),
+    ['get_current_time', 'roll_dice', 'get_sample_weather'],
+  );
   assert.equal(page.field('tools-sample').disabled, true, 'the list is fixed while a session runs');
-  socket.deliver({ toolCall: { functionCalls: [{ id: 'f1', name: 'get_sample_weather', args: { city: 'Seoul' } }, { id: 'f2', name: 'no_such_tool', args: {} }] } });
+  socket.deliver({
+    toolCall: {
+      functionCalls: [
+        { id: 'f1', name: 'get_sample_weather', args: { city: 'Seoul' } },
+        { id: 'f2', name: 'no_such_tool', args: {} },
+      ],
+    },
+  });
   await settle(5);
   const answers = socket.sent.filter((message) => message.toolResponse).flatMap((message) => message.toolResponse.functionResponses);
   assert.deepEqual(answers.find((answer) => answer.id === 'f1').response, { result: { city: 'Seoul', sky: 'clear', temperatureC: 21, sample: true } });
   assert.match(answers.find((answer) => answer.id === 'f2').response.error, /no tool named/);
-  assert.deepEqual(cardsOf(page).map((card) => card.dataset.state), ['done', 'failed']);
+  assert.deepEqual(
+    cardsOf(page).map((card) => card.dataset.state),
+    ['done', 'failed'],
+  );
   page.pressSession();
   await settle(5);
   const [record] = page.fromHost.ended;
-  assert.deepEqual(record.turns.map((turn) => [turn.role, turn.name, turn.isError]), [['tool', 'get_sample_weather', false], ['tool', 'no_such_tool', true]]);
+  assert.deepEqual(
+    record.turns.map((turn) => [turn.role, turn.name, turn.isError]),
+    [
+      ['tool', 'get_sample_weather', false],
+      ['tool', 'no_such_tool', true],
+    ],
+  );
   assert.deepEqual(record.tools, ['get_current_time', 'roll_dice', 'get_sample_weather']);
 });
 
@@ -93,12 +112,24 @@ const DELETE_ORDER = { name: 'delete_order', annotations: { destructiveHint: tru
 
 test('functions of the host page are offered beside the sample tools, run in the page and answer the model', async (context) => {
   const asked = [];
-  const lookUp = { name: 'look_up', description: 'Looks up an order.', inputSchema: { type: 'object', properties: { id: { type: 'string' } } }, run: (args) => asked.push(args) && { arrives: 'Friday' } };
+  const lookUp = {
+    name: 'look_up',
+    description: 'Looks up an order.',
+    inputSchema: { type: 'object', properties: { id: { type: 'string' } } },
+    run: (args) => asked.push(args) && { arrives: 'Friday' },
+  };
   const page = mountTools(context, { tools: [lookUp, DELETE_ORDER, { name: 'no_run' }] });
   assert.equal(page.field('tools-page').checked, true);
-  assert.equal(page.field('tools-page-mode-1').querySelectorAll('option')[0].textContent, 'Default (Ask first)', 'a tool that deletes asks unless the page says otherwise');
+  assert.equal(
+    page.field('tools-page-mode-1').querySelectorAll('option')[0].textContent,
+    'Default (Ask first)',
+    'a tool that deletes asks unless the page says otherwise',
+  );
   const socket = await connectGemini(page);
-  assert.deepEqual(socket.sent[0].setup.tools[0].functionDeclarations.map(({ name }) => name), ['look_up', 'delete_order']);
+  assert.deepEqual(
+    socket.sent[0].setup.tools[0].functionDeclarations.map(({ name }) => name),
+    ['look_up', 'delete_order'],
+  );
   socket.deliver({ toolCall: { functionCalls: [{ id: 'c1', name: 'look_up', args: { id: '42' } }] } });
   await settle(5);
   assert.deepEqual(asked, [{ id: '42' }]);
@@ -109,7 +140,10 @@ test('functions of the host page are offered beside the sample tools, run in the
 test('a host can keep the server window, the sample tools or the whole group out', (context) => {
   const closed = mountTools(context, { features: { mcpServers: false, sampleTools: false } });
   assert.deepEqual([closed.field('tools-sample'), closed.field('mcp-open')], [null, null], 'nothing is left to choose');
-  const given = mountTools(context, { features: { mcpServers: false, sampleTools: false }, mcpServers: [{ url: 'http://localhost:3001/mcp', name: 'Orders' }] });
+  const given = mountTools(context, {
+    features: { mcpServers: false, sampleTools: false },
+    mcpServers: [{ url: 'http://localhost:3001/mcp', name: 'Orders' }],
+  });
   assert.notEqual(given.field('mcp-open'), null, 'the servers of the page can still be looked at');
   assert.equal(given.field('tools-server-0').checked, true);
 });

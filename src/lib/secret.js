@@ -22,10 +22,9 @@ const STREAM_SECRET_FIELD_NAMES = new Set(['client_secret', 'secret', 'access_to
 function redactWith(value, fieldNames) {
   if (Array.isArray(value)) return value.map((inner) => redactWith(inner, fieldNames));
   if (value === null || typeof value !== 'object') return value;
-  return Object.fromEntries(Object.entries(value).map(([name, inner]) => [
-    name,
-    fieldNames.has(name) ? redactSecretField(inner) : redactWith(inner, fieldNames),
-  ]));
+  return Object.fromEntries(
+    Object.entries(value).map(([name, inner]) => [name, fieldNames.has(name) ? redactSecretField(inner) : redactWith(inner, fieldNames)]),
+  );
 }
 
 function redactSecretField(value) {

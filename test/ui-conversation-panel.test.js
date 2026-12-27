@@ -28,7 +28,16 @@ test('the empty note shows until the first words arrive', () => {
 test('the empty note can carry a link and a button that runs an action', () => {
   const { container, panel } = setup();
   let pressed = 0;
-  panel.setIdleHint('Add a key.', { link: { href: 'https://example.com/key', text: 'Get a key' }, action: { iconName: 'playCircle', text: 'Try the demo', onClick: () => { pressed += 1; } } });
+  panel.setIdleHint('Add a key.', {
+    link: { href: 'https://example.com/key', text: 'Get a key' },
+    action: {
+      iconName: 'playCircle',
+      text: 'Try the demo',
+      onClick: () => {
+        pressed += 1;
+      },
+    },
+  });
   assert.equal(container.querySelector('.empty').querySelector('a').getAttribute('href'), 'https://example.com/key');
   container.querySelector('.empty-action').querySelector('button').dispatch('click');
   assert.equal(pressed, 1);

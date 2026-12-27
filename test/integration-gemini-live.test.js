@@ -9,9 +9,11 @@ const ISSUED_TOKEN = 'auth_tokens/integration-issued-token-0123456789';
 const SILENT_PCM = Buffer.from(new Int16Array(2400).buffer).toString('base64');
 const ONE_SECOND_AT_48K = new Float32Array(48000).fill(0.25);
 
-browser.route('/v1beta/auth_tokens', ({ options }) => (options.headers['x-goog-api-key'] === GOOGLE_KEY
-  ? { status: 200, body: { name: ISSUED_TOKEN, expireTime: '2026-12-22T10:30:00Z' } }
-  : { status: 400, body: { error: { code: 400, message: `API key not valid: ${options.headers['x-goog-api-key']}`, status: 'INVALID_ARGUMENT' } } }));
+browser.route('/v1beta/auth_tokens', ({ options }) =>
+  options.headers['x-goog-api-key'] === GOOGLE_KEY
+    ? { status: 200, body: { name: ISSUED_TOKEN, expireTime: '2026-12-22T10:30:00Z' } }
+    : { status: 400, body: { error: { code: 400, message: `API key not valid: ${options.headers['x-goog-api-key']}`, status: 'INVALID_ARGUMENT' } } },
+);
 
 function mountGemini(options = {}) {
   return mountForTest(browser, mountPlayground, { initial: { platformId: 'google' }, ...options });
@@ -44,13 +46,19 @@ function modelFinishes(socket) {
   socket.deliver({ serverContent: { turnComplete: true } });
   socket.deliver({
     usageMetadata: {
-      promptTokensDetails: [{ modality: 'AUDIO', tokenCount: 400 }, { modality: 'TEXT', tokenCount: 60 }],
+      promptTokensDetails: [
+        { modality: 'AUDIO', tokenCount: 400 },
+        { modality: 'TEXT', tokenCount: 60 },
+      ],
       responseTokensDetails: [{ modality: 'AUDIO', tokenCount: 900 }],
     },
   });
 }
 
-const sentKinds = (socket) => socket.sent.map((message) => Object.keys(message)[0] === 'realtimeInput' ? `realtimeInput.${Object.keys(message.realtimeInput)[0]}` : Object.keys(message)[0]);
+const sentKinds = (socket) =>
+  socket.sent.map((message) =>
+    Object.keys(message)[0] === 'realtimeInput' ? `realtimeInput.${Object.keys(message.realtimeInput)[0]}` : Object.keys(message)[0],
+  );
 
 test('a typed key buys a one-use token, the socket opens with it, and a spoken turn runs end to end', async () => {
   const { page, socket, microphoneTap } = await startGemini();
@@ -86,7 +94,13 @@ test('a typed key buys a one-use token, the socket opens with it, and a spoken t
   assert.equal(browser.microphones.at(-1).stopped, true);
   const [record] = page.storedRecords();
   assert.equal(record.adapterId, 'gemini-live');
-  assert.deepEqual(record.turns.map((turn) => [turn.role, turn.text]), [['user', 'What is the weather?'], ['bot', 'Sunny and warm.']]);
+  assert.deepEqual(
+    record.turns.map((turn) => [turn.role, turn.text]),
+    [
+      ['user', 'What is the weather?'],
+      ['bot', 'Sunny and warm.'],
+    ],
+  );
   const kept = page.everythingKept();
   assert.deepEqual(secretsIn(kept), []);
   assert.equal(kept.includes(ISSUED_TOKEN), false);
@@ -118,7 +132,10 @@ test('speech over an answer cuts it and marks it interrupted', async () => {
   socket.deliver({ serverContent: { interrupted: true } });
   assert.ok(page.tags().includes('interrupted'));
   assert.equal(page.metric(METRIC.interruptions), '1');
-  assert.ok(browser.audioContexts.at(-1).sources.every((source) => source.stopped), 'queued sound stops at once');
+  assert.ok(
+    browser.audioContexts.at(-1).sources.every((source) => source.stopped),
+    'queued sound stops at once',
+  );
   socket.deliver({ serverContent: { inputTranscription: { text: 'Stop' } } });
   assert.deepEqual(page.bubbleTexts('user'), ['Tell me a story', 'Stop']);
   page.pressSession();

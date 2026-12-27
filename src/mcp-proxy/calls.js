@@ -6,8 +6,10 @@ const LATER_DECISIONS = ['later', 'laterOnScreen'];
 const DECISIONS = ['once', 'session', ...LATER_DECISIONS, 'deny'];
 const MESSAGES = {
   declined: 'The user declined this tool call.',
-  later: 'This tool has not run yet, because the user has to allow it first. Ask the user in one short sentence whether to do exactly this, then wait for the answer. If the user agrees, call this tool again with the same arguments. If the user does not agree, do not call it.',
-  laterOnScreen: 'This tool has not run, and nothing has changed yet. Only a button on the screen can allow it, a spoken yes is not enough. Tell the user in one short sentence to press the button on the screen, then wait. Do not say that it is done. When the user has pressed it, you get a message that says so: then call this tool again with the same arguments.',
+  later:
+    'This tool has not run yet, because the user has to allow it first. Ask the user in one short sentence whether to do exactly this, then wait for the answer. If the user agrees, call this tool again with the same arguments. If the user does not agree, do not call it.',
+  laterOnScreen:
+    'This tool has not run, and nothing has changed yet. Only a button on the screen can allow it, a spoken yes is not enough. Tell the user in one short sentence to press the button on the screen, then wait. Do not say that it is done. When the user has pressed it, you get a message that says so: then call this tool again with the same arguments.',
   unanswered: 'The MCP server gave no answer to this call. It may have stopped, and the tool may or may not have run.',
   noAnswer: 'Nobody answered this tool call in time.',
   cancelled: 'This tool call was cancelled.',
@@ -54,7 +56,10 @@ function runLimited({ run, signal, limitMs, clock, isHeld = () => false, maxHold
     }
     signal.addEventListener('abort', onAbort);
     timerId = clock.setTimeout(onLimit, limitMs);
-    new Promise((start) => start(run(controller.signal))).then((value) => finish(resolve, value), (error) => finish(reject, error));
+    new Promise((start) => start(run(controller.signal))).then(
+      (value) => finish(resolve, value),
+      (error) => finish(reject, error),
+    );
   });
 }
 

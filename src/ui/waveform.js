@@ -22,13 +22,17 @@ export function createWaveform(container, { translate, titleKey, iconName }) {
   const levelValue = element('span', { className: 'level-value' });
   const levelFill = element('div', { className: 'level-fill' });
   const levelPeak = element('div', { className: 'level-peak' });
-  const meter = element('div', {
-    className: 'level-meter',
-    role: 'meter',
-    'aria-label': translate('audio.level'),
-    'aria-valuemin': LEVEL_FLOOR_DECIBELS,
-    'aria-valuemax': 0,
-  }, [levelFill, levelPeak]);
+  const meter = element(
+    'div',
+    {
+      className: 'level-meter',
+      role: 'meter',
+      'aria-label': translate('audio.level'),
+      'aria-valuemin': LEVEL_FLOOR_DECIBELS,
+      'aria-valuemax': 0,
+    },
+    [levelFill, levelPeak],
+  );
   const drawing = canvas.getContext('2d');
   const fillHold = createLevelHold(FILL_HOLD);
   const peakHold = createLevelHold(PEAK_HOLD);

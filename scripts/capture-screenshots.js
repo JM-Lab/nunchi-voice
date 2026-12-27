@@ -19,10 +19,11 @@ const OPENED_EVENT = 'input_audio_transcription.completed';
 const VOICE_SPEAKING = "inApp('[part=\"voice-mode\"]').dataset.status === 'speaking' && inApp('.voice-caption').textContent.length > 20";
 
 const DEMO_MODE = "inApp('[part=\"connection-switch\"]').querySelectorAll('button')[1].click()";
-const TOGGLE_SESSION = "inApp('[part=\"session-toggle\"]').click()";
+const TOGGLE_SESSION = 'inApp(\'[part="session-toggle"]\').click()';
 const OPEN_VOICE_MODE = "inApp('.voice-open').click()";
-const TURN_ON_CAPTIONS = "[...inApp('[part=\"voice-mode\"]').querySelectorAll('button')].find((button) => button.getAttribute('aria-pressed') === 'false')?.click()";
-const OPEN_HISTORY = "inApp('[part=\"history-toggle\"]').click()";
+const TURN_ON_CAPTIONS =
+  "[...inApp('[part=\"voice-mode\"]').querySelectorAll('button')].find((button) => button.getAttribute('aria-pressed') === 'false')?.click()";
+const OPEN_HISTORY = 'inApp(\'[part="history-toggle"]\').click()';
 const COST_SHOWN = "allInApp('.metrics dd').at(-1).textContent.startsWith('$')";
 
 const bubbles = (selector, minimum) => `allInApp(${JSON.stringify(selector)}).length >= ${minimum}`;

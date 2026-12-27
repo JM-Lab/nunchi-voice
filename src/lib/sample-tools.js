@@ -43,7 +43,10 @@ export function createSampleTools({ now = () => new Date(), random = Math.random
       name: 'get_current_time',
       title: 'Current time',
       description: 'Get the current date and time, in a given IANA time zone or in the time zone of this browser.',
-      inputSchema: { type: 'object', properties: { timeZone: { type: 'string', description: 'IANA time zone such as Asia/Seoul. Leave out for the local time.' } } },
+      inputSchema: {
+        type: 'object',
+        properties: { timeZone: { type: 'string', description: 'IANA time zone such as Asia/Seoul. Leave out for the local time.' } },
+      },
       annotations: READ_ONLY,
       run: currentTime,
     },

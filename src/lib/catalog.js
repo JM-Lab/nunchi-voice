@@ -10,9 +10,8 @@ function readModel(candidate, builtInModels, adapterIds) {
   if (!isPlainObject(entry) || typeof entry.id !== 'string' || !entry.id.trim()) return null;
   const modelId = entry.id.trim();
   const builtInAdapterIds = distinct(builtInModels.map((model) => model.adapterId));
-  const adapterId = entry.adapterId
-    ?? builtInModels.find((model) => model.id === modelId)?.adapterId
-    ?? (builtInAdapterIds.length === 1 ? builtInAdapterIds[0] : null);
+  const adapterId =
+    entry.adapterId ?? builtInModels.find((model) => model.id === modelId)?.adapterId ?? (builtInAdapterIds.length === 1 ? builtInAdapterIds[0] : null);
   return adapterIds.includes(adapterId) && builtInAdapterIds.includes(adapterId) ? { id: modelId, adapterId } : null;
 }
 
@@ -29,7 +28,9 @@ function readPlatform(builtIn, modelOverrides, adapterIds) {
 
 function choosePlatforms(platformIds, builtInPlatforms) {
   if (!Array.isArray(platformIds)) return builtInPlatforms;
-  const chosen = distinct(platformIds).map((platformId) => builtInPlatforms.find((platform) => platform.id === platformId)).filter(Boolean);
+  const chosen = distinct(platformIds)
+    .map((platformId) => builtInPlatforms.find((platform) => platform.id === platformId))
+    .filter(Boolean);
   return chosen.length ? chosen : builtInPlatforms;
 }
 

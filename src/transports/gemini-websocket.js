@@ -113,7 +113,13 @@ export function createGeminiWebSocketTransport({
       capture.stop();
       return;
     }
-    handlers.onRaw('client', { type: 'microphone.stream', mimeType: MIC_MIME_TYPE, chunkMs: MIC_CHUNK_MS, contextState: context.state, note: 'audio chunks are sent but not logged' });
+    handlers.onRaw('client', {
+      type: 'microphone.stream',
+      mimeType: MIC_MIME_TYPE,
+      chunkMs: MIC_CHUNK_MS,
+      contextState: context.state,
+      note: 'audio chunks are sent but not logged',
+    });
   }
 
   function fail(message) {
@@ -201,7 +207,7 @@ export function createGeminiWebSocketTransport({
   }
 
   async function issueToken(credential) {
-    const issued = credential.token ?? await requestGeminiToken({ apiKey: credential.apiKey, fetchImpl, onRaw: handlers.onRaw });
+    const issued = credential.token ?? (await requestGeminiToken({ apiKey: credential.apiKey, fetchImpl, onRaw: handlers.onRaw }));
     tokenAt = now();
     return issued;
   }

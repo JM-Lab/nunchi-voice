@@ -30,7 +30,10 @@ test('chunks are queued back to back and never scheduled in the past', () => {
 
 test('downsampling averages each window to the target rate', () => {
   const samples = Float32Array.from([0, 0.2, 0.4, 0.6, 0.8, 1]);
-  assert.deepEqual(Array.from(downsample(samples, 48000, 16000)).map((value) => Number(value.toFixed(3))), [0.2, 0.8]);
+  assert.deepEqual(
+    Array.from(downsample(samples, 48000, 16000)).map((value) => Number(value.toFixed(3))),
+    [0.2, 0.8],
+  );
   assert.deepEqual(Array.from(downsample(samples, 16000, 16000)), Array.from(samples));
 });
 
@@ -49,9 +52,15 @@ test('a recorded line is split across its words by length and a cut keeps only t
   const samples = new Float32Array(2400).fill(0.5);
   const voice = new Map([[text, samples]]);
   const whole = spokenWords(text, voice);
-  assert.deepEqual(whole.words.map((word) => word.piece), ['Hi ', 'there ', 'friend']);
+  assert.deepEqual(
+    whole.words.map((word) => word.piece),
+    ['Hi ', 'there ', 'friend'],
+  );
   assert.equal(Math.round(whole.durationMs), 100);
-  assert.equal(whole.words.reduce((sum, word) => sum + decodePcm16Base64(word.audio).length, 0), 2400);
+  assert.equal(
+    whole.words.reduce((sum, word) => sum + decodePcm16Base64(word.audio).length, 0),
+    2400,
+  );
   assert.equal(Math.round(whole.words[1].offsetMs), 20);
   const cut = spokenWords(text, voice, 2);
   assert.equal(cut.words.length, 2);

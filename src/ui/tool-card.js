@@ -19,14 +19,14 @@ function readJson(text) {
 }
 
 export function shownText(value) {
-  const content = typeof value === 'string' ? readJson(value) : value ?? '';
+  const content = typeof value === 'string' ? readJson(value) : (value ?? '');
   return typeof content === 'object' ? JSON.stringify(content, null, 2) : String(value);
 }
 
 export function decisionButtons({ translate, onDecide }) {
-  return DECISIONS.map(({ decision, className }) => (
-    element('button', { type: 'button', className, onClick: () => onDecide(decision) }, translate(`tool.decide.${decision}`))
-  ));
+  return DECISIONS.map(({ decision, className }) =>
+    element('button', { type: 'button', className, onClick: () => onDecide(decision) }, translate(`tool.decide.${decision}`)),
+  );
 }
 
 export function approvalNote(approvalBy, translate) {
@@ -121,7 +121,20 @@ export function createToolCard({ translate, name, args, onDecide = () => {}, onO
     else showNote(isUndecided ? approvalNote(approvalBy, translate) : '');
   }
 
-  function update({ state, toolName = null, waitingFor = null, isQuestionOpen = approval.isQuestionOpen, approvalBy = approval.approvalBy, allowedWords = approval.allowedWords, sourceLabel = '', durationMs = null, output, trace, reason = null, isServerTool = false }) {
+  function update({
+    state,
+    toolName = null,
+    waitingFor = null,
+    isQuestionOpen = approval.isQuestionOpen,
+    approvalBy = approval.approvalBy,
+    allowedWords = approval.allowedWords,
+    sourceLabel = '',
+    durationMs = null,
+    output,
+    trace,
+    reason = null,
+    isServerTool = false,
+  }) {
     if (toolName && !name.endsWith(toolName)) shownName.textContent = toolName;
     if (sourceLabel) sourceText.textContent = sourceLabel;
     if (isServerTool) openButton.hidden = false;

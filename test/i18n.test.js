@@ -22,7 +22,10 @@ test('korean screen texts keep one polite tone, and only the prompts sent to a m
   const korean = createTranslator('ko');
   const formalOrPlainEnding = /(\ub2e4|\uc2dc\uc624)(?=[.?!]|$)/;
   const screenKeys = dictionaryKeys('ko').filter((key) => !/^preset\..*\.instructions$/.test(key));
-  assert.deepEqual(screenKeys.filter((key) => formalOrPlainEnding.test(korean(key))), []);
+  assert.deepEqual(
+    screenKeys.filter((key) => formalOrPlainEnding.test(korean(key))),
+    [],
+  );
 });
 
 test('every adapter field and group has a label', () => {

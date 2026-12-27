@@ -9,9 +9,11 @@ const ANSWER_SDP = 'v=0 fake answer from the live server';
 const LIVE_MODEL = 'gpt-live-1.2';
 const TURN_SETTLE_MS = 1900;
 
-browser.route('/v1/live/sessions', ({ options }) => (options.headers.Authorization === `Bearer ${OPENAI_KEY}`
-  ? { status: 201, body: { id: 'live_sess_1', object: 'live.session', transport: { type: 'webrtc', sdp: ANSWER_SDP } } }
-  : { status: 401, body: { error: { message: 'Incorrect API key provided.' } } }));
+browser.route('/v1/live/sessions', ({ options }) =>
+  options.headers.Authorization === `Bearer ${OPENAI_KEY}`
+    ? { status: 201, body: { id: 'live_sess_1', object: 'live.session', transport: { type: 'webrtc', sdp: ANSWER_SDP } } }
+    : { status: 401, body: { error: { message: 'Incorrect API key provided.' } } },
+);
 
 function mountLive(options = {}) {
   return mountForTest(browser, mountPlayground, { initial: { platformId: 'openai', model: LIVE_MODEL }, ...options });
@@ -83,7 +85,14 @@ test('a typed key creates the session with the offer inside, and the conversatio
   assert.deepEqual(page.notes(), [], 'a close the user asked for is not a disconnect');
   const [record] = page.storedRecords();
   assert.equal(record.adapterId, 'openai-live');
-  assert.deepEqual(record.turns.map((turn) => [turn.role, turn.text]), [['user', 'Is the store open? Today?'], ['bot', 'Yes, until nine.'], ['user', 'Thanks']]);
+  assert.deepEqual(
+    record.turns.map((turn) => [turn.role, turn.text]),
+    [
+      ['user', 'Is the store open? Today?'],
+      ['bot', 'Yes, until nine.'],
+      ['user', 'Thanks'],
+    ],
+  );
   assert.deepEqual(secretsIn(page.everythingKept()), []);
 });
 
@@ -119,7 +128,9 @@ test('a second press while ending does not wait for the server', async () => {
 test('typed text is handed to the model as a thought to answer aloud', async () => {
   const { page, channel } = await startLive();
   page.say('What is "nunchi"?');
-  assert.deepEqual(channel.sent, [{ type: 'session.thinking.append', delegation_id: null, content: 'The caller typed "What is \\"nunchi\\"?". Reply aloud now.' }]);
+  assert.deepEqual(channel.sent, [
+    { type: 'session.thinking.append', delegation_id: null, content: 'The caller typed "What is \\"nunchi\\"?". Reply aloud now.' },
+  ]);
   assert.deepEqual(page.bubbleTexts('user'), ['What is "nunchi"?']);
   modelSays(channel, ['It means reading the room.']);
   assert.deepEqual(page.bubbleTexts('bot'), ['It means reading the room.']);
@@ -206,7 +217,7 @@ test('an error event shows its message, and a refused key is one readable error'
   assert.equal(refused.isRunning(), false);
 });
 
-test('a request the browser is not allowed to make is explained, with the browser\'s own words in the log', async () => {
+test("a request the browser is not allowed to make is explained, with the browser's own words in the log", async () => {
   const restore = browser.route('/v1/live/sessions', () => {
     throw new TypeError('Failed to fetch');
   });

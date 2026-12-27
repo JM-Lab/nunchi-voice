@@ -5,14 +5,23 @@ import { usableStorage } from '../src/lib/usable-storage.js';
 
 test('a storage the browser lets us read is used as it is', () => {
   const store = { getItem: () => null, setItem: () => {}, removeItem: () => {} };
-  assert.equal(usableStorage(() => store), store);
+  assert.equal(
+    usableStorage(() => store),
+    store,
+  );
 });
 
 test('a blocked or missing storage becomes a memory one so the playground still mounts', () => {
   const blocked = [
-    () => { throw new Error('SecurityError'); },
+    () => {
+      throw new Error('SecurityError');
+    },
     () => undefined,
-    () => ({ getItem: () => { throw new Error('SecurityError'); } }),
+    () => ({
+      getItem: () => {
+        throw new Error('SecurityError');
+      },
+    }),
   ];
   for (const readStore of blocked) {
     const store = usableStorage(readStore);

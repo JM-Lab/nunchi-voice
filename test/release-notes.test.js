@@ -24,7 +24,10 @@ const SAMPLE = `# Changelog
 test('the notes are the section of one version, with links to files written out at its tag', () => {
   assert.equal(notesFor(SAMPLE, '0.1.0'), '- First.\n');
   assert.equal(notesFor(SAMPLE.replaceAll('\n', '\r\n'), '0.1.0'), '- First.\n', 'windows line ends');
-  assert.equal(notesFor(SAMPLE, '0.1.1'), '### Added\n\n- One, see [the guide](https://github.com/JM-Lab/nunchi-voice/blob/v0.1.1/docs/embedding.md) and [the site](https://example.com/).\n');
+  assert.equal(
+    notesFor(SAMPLE, '0.1.1'),
+    '### Added\n\n- One, see [the guide](https://github.com/JM-Lab/nunchi-voice/blob/v0.1.1/docs/embedding.md) and [the site](https://example.com/).\n',
+  );
 });
 
 test('a version with no section, no date or no text stops the release', () => {

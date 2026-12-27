@@ -23,7 +23,8 @@ const APP_HELPERS = `
   window.inApp = (selector) => appRoot().querySelector(selector);
   window.allInApp = (selector) => [...appRoot().querySelectorAll(selector)];
   true`;
-const APP_READY = "Boolean(document.getElementById('nunchi-voice')?.shadowRoot?.querySelector('[part=\"session-toggle\"]')?.textContent) && getComputedStyle(document.getElementById('nunchi-voice').shadowRoot.querySelector('.vap')).display === 'flex'";
+const APP_READY =
+  "Boolean(document.getElementById('nunchi-voice')?.shadowRoot?.querySelector('[part=\"session-toggle\"]')?.textContent) && getComputedStyle(document.getElementById('nunchi-voice').shadowRoot.querySelector('.vap')).display === 'flex'";
 const POLL_MS = 100;
 const runningChromes = new Set();
 const waitingToStart = [];
@@ -67,18 +68,22 @@ export async function openPage({ width, height, mobile = false, scale = 1, color
   if (!chromePath) throw new Error('Chrome not found. Set CHROME_PATH to a Chrome or Chromium binary.');
   await roomForOneMore();
   const profileDirectory = mkdtempSync(join(tmpdir(), 'voice-ai-chrome-'));
-  const chrome = spawn(chromePath, [
-    '--headless=new',
-    '--remote-debugging-port=0',
-    `--user-data-dir=${profileDirectory}`,
-    '--hide-scrollbars',
-    '--mute-audio',
-    '--autoplay-policy=no-user-gesture-required',
-    '--no-first-run',
-    ...SANDBOX_FLAGS,
-    ...(fakeMicrophone ? FAKE_MICROPHONE_FLAGS : []),
-    'about:blank',
-  ], { stdio: ['ignore', 'ignore', 'pipe'] });
+  const chrome = spawn(
+    chromePath,
+    [
+      '--headless=new',
+      '--remote-debugging-port=0',
+      `--user-data-dir=${profileDirectory}`,
+      '--hide-scrollbars',
+      '--mute-audio',
+      '--autoplay-policy=no-user-gesture-required',
+      '--no-first-run',
+      ...SANDBOX_FLAGS,
+      ...(fakeMicrophone ? FAKE_MICROPHONE_FLAGS : []),
+      'about:blank',
+    ],
+    { stdio: ['ignore', 'ignore', 'pipe'] },
+  );
   runningChromes.add(chrome);
   const address = await debuggerAddress(chrome);
   const targets = await (await fetch(`http://${address}/json`)).json();
@@ -94,7 +99,8 @@ export async function openPage({ width, height, mobile = false, scale = 1, color
       pending.get(message.id)(message);
       pending.delete(message.id);
     }
-    if (message.method === 'Runtime.exceptionThrown') problems.push(message.params.exceptionDetails.exception?.description ?? message.params.exceptionDetails.text);
+    if (message.method === 'Runtime.exceptionThrown')
+      problems.push(message.params.exceptionDetails.exception?.description ?? message.params.exceptionDetails.text);
     if (message.method === 'Runtime.consoleAPICalled' && message.params.type === 'error') problems.push(describeConsoleCall(message.params));
   });
 
@@ -129,10 +135,12 @@ export async function openPage({ width, height, mobile = false, scale = 1, color
   }
 
   async function screenshot(selector = null, maxHeight = Infinity) {
-    const box = selector ? await evaluate(`(() => {
+    const box = selector
+      ? await evaluate(`(() => {
       const box = (window.inApp?.(${JSON.stringify(selector)}) ?? document.querySelector(${JSON.stringify(selector)})).getBoundingClientRect();
       return { x: box.x, y: box.y, width: box.width, height: box.height };
-    })()`) : null;
+    })()`)
+      : null;
     const clip = box ? { ...box, height: Math.min(box.height, maxHeight), scale: 1 } : undefined;
     const reply = await send('Page.captureScreenshot', { format: 'png', clip });
     return Buffer.from(reply.result.data, 'base64');
@@ -154,7 +162,12 @@ export async function openPage({ width, height, mobile = false, scale = 1, color
   }
 
   async function resize(viewport) {
-    await send('Emulation.setDeviceMetricsOverride', { width: viewport.width, height: viewport.height, deviceScaleFactor: viewport.scale ?? 1, mobile: viewport.mobile ?? false });
+    await send('Emulation.setDeviceMetricsOverride', {
+      width: viewport.width,
+      height: viewport.height,
+      deviceScaleFactor: viewport.scale ?? 1,
+      mobile: viewport.mobile ?? false,
+    });
   }
 
   async function close() {

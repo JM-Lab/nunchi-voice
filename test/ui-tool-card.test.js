@@ -13,7 +13,13 @@ function setup({ onToolTrace = () => {} } = {}) {
   const decisions = [];
   const opened = [];
   const container = dom.container('section');
-  const panel = createConversationPanel(container, { translate, onSendText: () => true, onToolDecision: (...decision) => decisions.push(decision), onToolOpen: (callId) => opened.push(callId), onToolTrace });
+  const panel = createConversationPanel(container, {
+    translate,
+    onSendText: () => true,
+    onToolDecision: (...decision) => decisions.push(decision),
+    onToolOpen: (callId) => opened.push(callId),
+    onToolTrace,
+  });
   const cards = () => container.querySelectorAll('.tool-card');
   const state = (index = 0) => cards()[index].dataset.state;
   return { container, panel, decisions, opened, cards, state };
@@ -91,7 +97,11 @@ test('a cancelled answer that never said a word leaves no empty bubble', () => {
 test('a json answer is laid out, and other text stays as the tool wrote it', () => {
   const { panel, cards } = setup();
   const shownResult = () => cards().at(-1).querySelectorAll('.tool-text')[1].textContent;
-  for (const [callId, output, shown] of [['c1', '{"day":"Friday"}', '{\n  "day": "Friday"\n}'], ['c2', '007', '007'], ['c3', 'null', 'null']]) {
+  for (const [callId, output, shown] of [
+    ['c1', '{"day":"Friday"}', '{\n  "day": "Friday"\n}'],
+    ['c2', '007', '007'],
+    ['c3', 'null', 'null'],
+  ]) {
     panel.handle({ ...CALL, callId }, SUMMARY);
     panel.handle({ type: 'tool.result', callId, output, isError: false, state: 'done', durationMs: 1 }, SUMMARY);
     assert.equal(shownResult(), shown);
@@ -152,5 +162,11 @@ test('a card shows the real name of a tool whose sent name had to change', () =>
   panel.showToolCall({ callId: 'c1', state: 'running', toolName: 'café_menu' });
   panel.handle({ ...CALL, callId: 'c2' }, SUMMARY);
   panel.showToolCall({ callId: 'c2', state: 'running', toolName: 'read' });
-  assert.deepEqual(container.querySelectorAll('.tool-name').map((node) => [node.textContent, node.title]), [['café_menu', 'shop__caf__menu'], ['files__read', 'files__read']]);
+  assert.deepEqual(
+    container.querySelectorAll('.tool-name').map((node) => [node.textContent, node.title]),
+    [
+      ['café_menu', 'shop__caf__menu'],
+      ['files__read', 'files__read'],
+    ],
+  );
 });

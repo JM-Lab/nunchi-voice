@@ -2,10 +2,28 @@ import { OPENAI_LIVE_DATA } from '../data/engines.js';
 import { pricesWith } from '../lib/prices.js';
 import { createLiveMockScript } from './mock/live-script.js';
 import {
-  createToolReplies, functionCallEvent, functionCallOutput, functionTools, isBusy, noteResponseEnd, noteResponseStart, noteToolAnswer, noteToolCall, takeContinuation,
+  createToolReplies,
+  functionCallEvent,
+  functionCallOutput,
+  functionTools,
+  isBusy,
+  noteResponseEnd,
+  noteResponseStart,
+  noteToolAnswer,
+  noteToolCall,
+  takeContinuation,
 } from './tool-replies.js';
 import {
-  addBotText, addUserText, closeBotTurn, createTurns, finalizeUserTurn, markUserTurnAnswered, openBotTurn, openUserTurn, resumeUserTurn, userTurnIsOpen,
+  addBotText,
+  addUserText,
+  closeBotTurn,
+  createTurns,
+  finalizeUserTurn,
+  markUserTurnAnswered,
+  openBotTurn,
+  openUserTurn,
+  resumeUserTurn,
+  userTurnIsOpen,
 } from './turns.js';
 
 const TURN_IDLE_CLOSE_MS = 1500;
@@ -17,7 +35,8 @@ const TOOL_LIST_HEADING = 'Backend tools:';
 const MAX_LISTED_DESCRIPTION = 300;
 const BACKEND_ENDINGS = ['response.completed', 'response.incomplete', 'response.failed', 'response.cancelled'];
 const DISCONNECT_REASONS = { expired: 'expired', content: 'content' };
-const NO_BACKEND_REPLY = 'No tools or backend are connected to this conversation, so the task could not be done. Tell the caller that briefly and carry on talking.';
+const NO_BACKEND_REPLY =
+  'No tools or backend are connected to this conversation, so the task could not be done. Tell the caller that briefly and carry on talking.';
 
 const FIELDS = [
   { key: 'model', group: 'model', type: 'combo', options: OPENAI_LIVE_DATA.models, default: OPENAI_LIVE_DATA.models[0], hidden: true, liveUpdate: false },
@@ -25,7 +44,18 @@ const FIELDS = [
   { key: 'instructions', group: 'prompt', type: 'textarea', default: '', liveUpdate: false },
   { key: 'speechEagerness', group: 'turn', type: 'select', options: ['low', 'medium', 'high'], default: DEFAULT_EAGERNESS, liveUpdate: false },
   { key: 'standby', group: 'turn', type: 'boolean', default: false, liveUpdate: false },
-  { key: 'wakeVadThreshold', group: 'turn', type: 'number', min: 0, max: 1, step: 0.05, default: null, optional: true, liveUpdate: false, showWhen: STANDBY_ON },
+  {
+    key: 'wakeVadThreshold',
+    group: 'turn',
+    type: 'number',
+    min: 0,
+    max: 1,
+    step: 0.05,
+    default: null,
+    optional: true,
+    liveUpdate: false,
+    showWhen: STANDBY_ON,
+  },
   { key: 'idleTimeoutS', group: 'turn', type: 'number', min: 5, max: 60, step: 1, default: null, optional: true, liveUpdate: false, showWhen: STANDBY_ON },
   { key: 'delegationModel', group: 'delegation', type: 'text', default: '', liveUpdate: false },
 ];
@@ -79,7 +109,13 @@ function openRequest(settings, { tools } = {}) {
 
 async function exchangeSdp({ http, credential, request, offerSdp }) {
   const body = { ...request.body, transport: { type: 'webrtc', sdp: offerSdp } };
-  const created = await http.post({ path: request.path, bearer: credential.apiKey, contentType: 'application/json', body: JSON.stringify(body), loggedBody: body });
+  const created = await http.post({
+    path: request.path,
+    bearer: credential.apiKey,
+    contentType: 'application/json',
+    body: JSON.stringify(body),
+    loggedBody: body,
+  });
   if (typeof created?.transport?.sdp !== 'string') throw new Error('error.noSdpAnswer');
   return created.transport.sdp;
 }
@@ -173,14 +209,16 @@ function outputDeltaEvents(message, state, at) {
 }
 
 function usageEvents(message) {
-  return [{
-    type: 'usage',
-    usage: {
-      seconds: message.usage?.seconds ?? null,
-      pausedSeconds: message.usage?.paused_seconds ?? null,
-      contextRatio: message.context_window?.usage_ratio ?? null,
+  return [
+    {
+      type: 'usage',
+      usage: {
+        seconds: message.usage?.seconds ?? null,
+        pausedSeconds: message.usage?.paused_seconds ?? null,
+        contextRatio: message.context_window?.usage_ratio ?? null,
+      },
     },
-  }];
+  ];
 }
 
 function closedEvents(message, state) {
@@ -194,7 +232,11 @@ function closedEvents(message, state) {
 function normalize(message, state, at) {
   switch (message.type) {
     case 'session.started':
-      return [{ type: 'state', state: 'connected' }, { type: 'state', state: 'ready' }, ...standbyEvents(state, message.session?.wake_policy?.type === 'speech')];
+      return [
+        { type: 'state', state: 'connected' },
+        { type: 'state', state: 'ready' },
+        ...standbyEvents(state, message.session?.wake_policy?.type === 'speech'),
+      ];
     case 'session.updated':
       return [{ type: 'state', state: 'ready' }];
     case 'session.resumed':

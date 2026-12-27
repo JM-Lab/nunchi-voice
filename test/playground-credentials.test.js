@@ -52,7 +52,14 @@ test('a value from the host wins over a typed key, and a null entry means the ho
 
 test('a host function is asked at each start with the engine, the model and the request', async () => {
   const asked = [];
-  const credentials = credentialsWith({ sources: { openai: (context) => { asked.push(context); return { token: 'fresh' }; } } });
+  const credentials = credentialsWith({
+    sources: {
+      openai: (context) => {
+        asked.push(context);
+        return { token: 'fresh' };
+      },
+    },
+  });
   const { signal } = new AbortController();
   assert.deepEqual(await credentials.resolve(request('openai', signal)), { token: 'fresh' });
   assert.equal(asked[0].platformId, 'openai');
@@ -64,7 +71,13 @@ test('a host function is asked at each start with the engine, the model and the 
 
 test('a failing host function becomes one fixed message, and the detail is reported only when not cancelled', async (context) => {
   const reported = collectReportedErrors(context);
-  const credentials = credentialsWith({ sources: { openai: async () => { throw new Error('host detail'); } } });
+  const credentials = credentialsWith({
+    sources: {
+      openai: async () => {
+        throw new Error('host detail');
+      },
+    },
+  });
   await assert.rejects(credentials.resolve(request('openai')), /^Error: error\.hostCredentials$/);
   assert.deepEqual(reported, ['host detail']);
   const cancelled = new AbortController();
@@ -86,7 +99,17 @@ test('options get defaults, a storage that throws is tolerated, and features are
   assert.equal(config.storagePrefix, 'nunchi-voice');
   assert.equal(config.language, null);
   assert.deepEqual(config.presets, []);
-  assert.deepEqual(config.features, { keyInput: true, demo: true, history: true, about: true, defaultPresets: true, tools: true, sampleTools: true, mcpServers: true, mcpRegistry: true });
+  assert.deepEqual(config.features, {
+    keyInput: true,
+    demo: true,
+    history: true,
+    about: true,
+    defaultPresets: true,
+    tools: true,
+    sampleTools: true,
+    mcpServers: true,
+    mcpRegistry: true,
+  });
   assert.equal(config.onSessionEnd, null);
   const custom = readOptions({ assetBaseUrl: '/static/', storagePrefix: 'mine', features: { demo: false, history: 'no', unknown: true } }, 'unused');
   assert.equal(custom.assetBaseUrl, '/static/');
@@ -101,7 +124,9 @@ test('a host callback that throws is reported and does not stop the page', (cont
   const reported = collectReportedErrors(context);
   const received = [];
   callHost((value) => received.push(value), 'first');
-  callHost(() => { throw new Error('host bug'); }, 'second');
+  callHost(() => {
+    throw new Error('host bug');
+  }, 'second');
   callHost(null, 'third');
   callHost('not a function', 'fourth');
   assert.deepEqual(received, ['first']);
@@ -112,9 +137,15 @@ test('the server window shows what the host allows: its own registry, its sign-i
   const optionsFor = (options) => inspectorOptions(readOptions(options, 'https://cdn.example.test/'));
   assert.deepEqual(optionsFor({}), { icons: true });
   assert.deepEqual(optionsFor({ mcpRegistryUrl: 'https://registry.example.test/v0.1/servers', mcpOAuth: { clientName: 'Voice Lab' } }), {
-    icons: true, registry: 'https://registry.example.test/v0.1/servers', oauth: { clientName: 'Voice Lab' },
+    icons: true,
+    registry: 'https://registry.example.test/v0.1/servers',
+    oauth: { clientName: 'Voice Lab' },
   });
-  assert.deepEqual(optionsFor({ features: { mcpRegistry: false }, mcpRegistryUrl: 'https://registry.example.test/' }), { icons: false, registry: false }, 'without the registry no other site is asked for a picture');
+  assert.deepEqual(
+    optionsFor({ features: { mcpRegistry: false }, mcpRegistryUrl: 'https://registry.example.test/' }),
+    { icons: false, registry: false },
+    'without the registry no other site is asked for a picture',
+  );
   assert.deepEqual(optionsFor({ features: { mcpServers: false } }), { layout: ['servers'], icons: false, registry: false });
 });
 

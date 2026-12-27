@@ -150,7 +150,14 @@ export function createOpenAiWebRtcTransport({
     openDataChannel(handlers);
     const localSdp = await offerSdp();
     if (closed) return;
-    const remoteSdp = await answerSdp({ http: createOpenAiHttpClient(fetchUntilClosed, handlers), credential, request, offerSdp: localSdp, sendLogged, onRaw: handlers.onRaw });
+    const remoteSdp = await answerSdp({
+      http: createOpenAiHttpClient(fetchUntilClosed, handlers),
+      credential,
+      request,
+      offerSdp: localSdp,
+      sendLogged,
+      onRaw: handlers.onRaw,
+    });
     if (closed) return;
     await peer.setRemoteDescription({ type: 'answer', sdp: remoteSdp });
   }

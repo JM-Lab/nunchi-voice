@@ -66,7 +66,7 @@ export function functionCallEvent({ call_id: callId, name, arguments: argsText }
 }
 
 export function functionCallOutput({ callId, output, isError }) {
-  const answer = isError ? { error: output } : output ?? '';
+  const answer = isError ? { error: output } : (output ?? '');
   return { type: 'function_call_output', call_id: callId, output: typeof answer === 'string' ? answer : JSON.stringify(answer) };
 }
 

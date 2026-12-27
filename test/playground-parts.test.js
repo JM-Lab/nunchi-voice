@@ -53,8 +53,18 @@ function newFrame({ languages = ['en', 'ko'], hostTheme = null, aboutShown = tru
   const languageChanges = [];
   const themeChanges = [];
   const frame = createFrame({
-    parts, translate, language: 'en', languages, strings: {}, preferences, hostTheme, aboutShown, freeKeyUrl: GOOGLE.keyPageUrl,
-    onLanguageChange: (nextLanguage) => languageChanges.push(nextLanguage), onThemeChange: (theme) => themeChanges.push(theme), listening: { signal: new AbortController().signal },
+    parts,
+    translate,
+    language: 'en',
+    languages,
+    strings: {},
+    preferences,
+    hostTheme,
+    aboutShown,
+    freeKeyUrl: GOOGLE.keyPageUrl,
+    onLanguageChange: (nextLanguage) => languageChanges.push(nextLanguage),
+    onThemeChange: (theme) => themeChanges.push(theme),
+    listening: { signal: new AbortController().signal },
   });
   frame.render();
   return { parts, frame, preferences, languageChanges, themeChanges, storage };
@@ -72,7 +82,10 @@ test('the frame draws the title, three tabs, the about panel and the name of the
   assert.match(parts.about.textContent, /Open source under the MIT license/);
   frame.selectTab('debug');
   assert.equal(parts.panels.dataset.activeTab, 'debug');
-  assert.deepEqual(parts.tabs.querySelectorAll('button').map((button) => button.getAttribute('aria-selected')), ['false', 'false', 'true']);
+  assert.deepEqual(
+    parts.tabs.querySelectorAll('button').map((button) => button.getAttribute('aria-selected')),
+    ['false', 'false', 'true'],
+  );
   parts.tabs.querySelectorAll('button')[0].dispatch('click');
   assert.equal(parts.panels.dataset.activeTab, 'settings');
 });
@@ -83,7 +96,10 @@ test('the about panel opens from its button and closes from inside', () => {
   parts.aboutToggle.dispatch('click');
   assert.equal(parts.about.hidden, false);
   assert.equal(parts.aboutToggle.getAttribute('aria-expanded'), 'true');
-  parts.about.querySelectorAll('button').find((button) => button.title === 'Close').dispatch('click');
+  parts.about
+    .querySelectorAll('button')
+    .find((button) => button.title === 'Close')
+    .dispatch('click');
   assert.equal(parts.about.hidden, true);
   frame.setAboutOpen(true);
   parts.aboutToggle.dispatch('click');
@@ -147,8 +163,14 @@ function newDrawer({ shown = true, sessionActive = false } = {}) {
   const historyStore = createHistoryStore({ store: memoryStorage(), prefix: 'drawer-test' });
   const opened = [];
   const drawer = createHistoryDrawer({
-    parts, translate, historyStore, shown, formatDate: (isoDate) => isoDate.slice(0, 10), engineLabel: () => 'Gemini Live',
-    isSessionActive: () => sessionActive, onOpenRecord: (record) => opened.push(record.id),
+    parts,
+    translate,
+    historyStore,
+    shown,
+    formatDate: (isoDate) => isoDate.slice(0, 10),
+    engineLabel: () => 'Gemini Live',
+    isSessionActive: () => sessionActive,
+    onOpenRecord: (record) => opened.push(record.id),
   });
   drawer.renderToggle();
   return { parts, historyStore, drawer, opened };
@@ -166,7 +188,10 @@ test('the history drawer opens from its button, lists saved sessions and closes 
   assert.match(parts.history.querySelector('.record').textContent, /2026-12-20.*Demo.*Gemini Live.*1m 5s.*1 reply.*0\.64s average delay.*hello there/);
   parts.history.querySelector('.record-open').dispatch('click');
   assert.deepEqual(opened, ['first']);
-  parts.history.querySelectorAll('button').find((button) => button.title === 'Close').dispatch('click');
+  parts.history
+    .querySelectorAll('button')
+    .find((button) => button.title === 'Close')
+    .dispatch('click');
   assert.equal(parts.history.hidden, true);
   assert.equal(parts.historyToggle.getAttribute('aria-expanded'), 'false');
   assert.equal(newDrawer({ shown: false }).parts.historyToggle.hidden, true);
@@ -178,7 +203,10 @@ test('one session is deleted at once, and deleting all asks first', () => {
   historyStore.add(savedRecord('second', 'two'));
   historyStore.add(savedRecord('third', 'three'));
   drawer.setOpen(true);
-  parts.history.querySelectorAll('button').find((button) => button.title === 'Delete').dispatch('click');
+  parts.history
+    .querySelectorAll('button')
+    .find((button) => button.title === 'Delete')
+    .dispatch('click');
   assert.equal(parts.history.querySelectorAll('.record').length, 2);
   findByText(parts.history, 'button', 'Delete all').dispatch('click');
   assert.equal(parts.history.querySelector('.confirm-row').getAttribute('role'), 'alert');
@@ -204,7 +232,17 @@ test('copying puts the record on the clipboard as json, and a missing clipboard 
   const copied = [];
   const original = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
   context.after(() => Object.defineProperty(globalThis, 'navigator', original));
-  Object.defineProperty(globalThis, 'navigator', { value: { clipboard: { writeText: async (text) => { copied.push(text); throw new Error('denied'); } } }, configurable: true });
+  Object.defineProperty(globalThis, 'navigator', {
+    value: {
+      clipboard: {
+        writeText: async (text) => {
+          copied.push(text);
+          throw new Error('denied');
+        },
+      },
+    },
+    configurable: true,
+  });
   const copyButton = parts.history.querySelectorAll('button').find((button) => button.title === 'Copy as JSON');
   copyButton.dispatch('click');
   await new Promise((resolve) => setImmediate(resolve));
@@ -217,7 +255,9 @@ function newSessionBar({ demoShown = true } = {}) {
   const { parts } = newShell();
   const calls = [];
   const bar = createSessionBar({
-    parts, translate, demoShown,
+    parts,
+    translate,
+    demoShown,
     onToggleSession: () => calls.push('session'),
     onToggleSound: () => calls.push('sound'),
     onToggleMicrophone: () => calls.push('microphone'),
@@ -268,7 +308,10 @@ test('the connection switch marks the chosen mode, locks during a session and hi
   bar.renderConnection({ connectionMode: 'live', sessionActive: false });
   const buttons = () => parts.connectionSwitch.querySelectorAll('button');
   assert.deepEqual(texts(parts.connectionSwitch, 'button'), ['Live API', 'Demo']);
-  assert.deepEqual(buttons().map((button) => button.getAttribute('aria-pressed')), ['true', 'false']);
+  assert.deepEqual(
+    buttons().map((button) => button.getAttribute('aria-pressed')),
+    ['true', 'false'],
+  );
   assert.equal(parts.connectionSwitch.getAttribute('aria-label'), 'Connection');
   assert.match(parts.modeNotice.textContent, /^Live API:/);
   assert.equal(parts.micWave.hidden, false);
@@ -288,7 +331,10 @@ function newKeyFlow({ refuseWrites = false } = {}) {
   const keyStore = createKeyStore({ sessionStore: memoryStorage({ refuseWrites }), localStore: memoryStorage({ refuseWrites }), prefix: 'flow-test' });
   const calls = [];
   const keyFlow = createKeyFlow({
-    dialogElement: parts.keyDialog, translate, idFor, keyStore,
+    dialogElement: parts.keyDialog,
+    translate,
+    idFor,
+    keyStore,
     onSettled: () => calls.push('settled'),
     onSaved: (prompt) => calls.push(['saved', prompt]),
   });
@@ -354,7 +400,9 @@ const hostPreset = (id, extra = {}) => ({ id, name: `Host ${id}`, common: { inst
 
 test('the preset shelf lists built-in presets first, then the host presets it can use', () => {
   const shelf = createPresetShelf({
-    translate, hasPlatform: (platformId) => platformId === 'google', builtInShown: true,
+    translate,
+    hasPlatform: (platformId) => platformId === 'google',
+    builtInShown: true,
     hostPresets: [hostPreset('mine'), hostPreset('elsewhere', { platformId: 'openai' }), hostPreset('default.agent')],
   });
   const ids = shelf.list().map((preset) => preset.id);
@@ -390,7 +438,11 @@ test('a preset the host has just saved becomes the chosen one, by its name', () 
   const shelf = createPresetShelf({ translate, hasPlatform: () => true, builtInShown: true, hostPresets: [] });
   shelf.chooseSaved('Mine');
   assert.equal(shelf.chosenId(), null, 'a host that has not added it yet changes nothing');
-  shelf.fill([{ ...hostPreset('saved.old'), name: 'Mine' }, { ...hostPreset('saved.new'), name: 'Mine' }, { ...hostPreset('saved.other'), name: 'Other' }]);
+  shelf.fill([
+    { ...hostPreset('saved.old'), name: 'Mine' },
+    { ...hostPreset('saved.new'), name: 'Mine' },
+    { ...hostPreset('saved.other'), name: 'Other' },
+  ]);
   shelf.chooseSaved('Mine');
   assert.equal(shelf.chosenId(), 'saved.new', 'the newest of that name');
   assert.equal(shelf.chosenIsSaved(), true);

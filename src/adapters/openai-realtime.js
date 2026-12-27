@@ -2,7 +2,16 @@ import { LANGUAGE_CODES, OPENAI_REALTIME_DATA } from '../data/engines.js';
 import { addTokenUsage, tokenCost } from '../lib/prices.js';
 import { createRealtimeMockScript } from './mock/realtime-script.js';
 import {
-  createToolReplies, functionCallEvent, functionCallOutput, functionTools, holdForSpeech, noteResponseEnd, noteResponseStart, noteToolAnswer, noteToolCall, takeContinuation,
+  createToolReplies,
+  functionCallEvent,
+  functionCallOutput,
+  functionTools,
+  holdForSpeech,
+  noteResponseEnd,
+  noteResponseStart,
+  noteToolAnswer,
+  noteToolCall,
+  takeContinuation,
 } from './tool-replies.js';
 
 const VAD_TYPES = ['server_vad', 'semantic_vad'];
@@ -10,20 +19,84 @@ const CALLS_PATH = '/v1/realtime/calls';
 const UNLIMITED_OUTPUT_TOKENS = 'inf';
 
 const FIELDS = [
-  { key: 'model', group: 'model', type: 'combo', options: OPENAI_REALTIME_DATA.models, default: OPENAI_REALTIME_DATA.models[0], hidden: true, liveUpdate: false },
+  {
+    key: 'model',
+    group: 'model',
+    type: 'combo',
+    options: OPENAI_REALTIME_DATA.models,
+    default: OPENAI_REALTIME_DATA.models[0],
+    hidden: true,
+    liveUpdate: false,
+  },
   { key: 'voice', group: 'voice', type: 'combo', options: OPENAI_REALTIME_DATA.voices, default: 'marin', liveUpdate: false },
   { key: 'instructions', group: 'prompt', type: 'textarea', default: '', liveUpdate: true },
   { key: 'outputModality', group: 'output', type: 'select', options: ['audio', 'text'], default: 'audio', liveUpdate: true },
   { key: 'turnDetection', group: 'turn', type: 'select', options: ['server_vad', 'semantic_vad', 'none'], default: 'server_vad', liveUpdate: true },
-  { key: 'vadThreshold', group: 'turn', type: 'range', min: 0, max: 1, step: 0.05, default: 0.5, liveUpdate: true, showWhen: { key: 'turnDetection', values: ['server_vad'] } },
-  { key: 'prefixPaddingMs', group: 'turn', type: 'number', min: 0, max: 2000, step: 50, default: 300, liveUpdate: true, showWhen: { key: 'turnDetection', values: ['server_vad'] } },
-  { key: 'silenceDurationMs', group: 'turn', type: 'number', min: 100, max: 3000, step: 50, default: 500, liveUpdate: true, showWhen: { key: 'turnDetection', values: ['server_vad'] } },
-  { key: 'idleTimeoutMs', group: 'turn', type: 'number', min: 5000, max: 30000, step: 1000, default: null, optional: true, liveUpdate: true, showWhen: { key: 'turnDetection', values: ['server_vad'] } },
-  { key: 'eagerness', group: 'turn', type: 'select', options: ['auto', 'low', 'medium', 'high'], default: 'auto', liveUpdate: true, showWhen: { key: 'turnDetection', values: ['semantic_vad'] } },
+  {
+    key: 'vadThreshold',
+    group: 'turn',
+    type: 'range',
+    min: 0,
+    max: 1,
+    step: 0.05,
+    default: 0.5,
+    liveUpdate: true,
+    showWhen: { key: 'turnDetection', values: ['server_vad'] },
+  },
+  {
+    key: 'prefixPaddingMs',
+    group: 'turn',
+    type: 'number',
+    min: 0,
+    max: 2000,
+    step: 50,
+    default: 300,
+    liveUpdate: true,
+    showWhen: { key: 'turnDetection', values: ['server_vad'] },
+  },
+  {
+    key: 'silenceDurationMs',
+    group: 'turn',
+    type: 'number',
+    min: 100,
+    max: 3000,
+    step: 50,
+    default: 500,
+    liveUpdate: true,
+    showWhen: { key: 'turnDetection', values: ['server_vad'] },
+  },
+  {
+    key: 'idleTimeoutMs',
+    group: 'turn',
+    type: 'number',
+    min: 5000,
+    max: 30000,
+    step: 1000,
+    default: null,
+    optional: true,
+    liveUpdate: true,
+    showWhen: { key: 'turnDetection', values: ['server_vad'] },
+  },
+  {
+    key: 'eagerness',
+    group: 'turn',
+    type: 'select',
+    options: ['auto', 'low', 'medium', 'high'],
+    default: 'auto',
+    liveUpdate: true,
+    showWhen: { key: 'turnDetection', values: ['semantic_vad'] },
+  },
   { key: 'createResponse', group: 'turn', type: 'boolean', default: true, liveUpdate: true, showWhen: { key: 'turnDetection', values: VAD_TYPES } },
   { key: 'interruptResponse', group: 'turn', type: 'boolean', default: true, liveUpdate: true, showWhen: { key: 'turnDetection', values: VAD_TYPES } },
   { key: 'noiseReduction', group: 'audio', type: 'select', options: ['off', 'near_field', 'far_field'], default: 'off', liveUpdate: true },
-  { key: 'transcriptionModel', group: 'transcription', type: 'combo', options: OPENAI_REALTIME_DATA.transcriptionModels, default: OPENAI_REALTIME_DATA.transcriptionModels[0], liveUpdate: true },
+  {
+    key: 'transcriptionModel',
+    group: 'transcription',
+    type: 'combo',
+    options: OPENAI_REALTIME_DATA.transcriptionModels,
+    default: OPENAI_REALTIME_DATA.transcriptionModels[0],
+    liveUpdate: true,
+  },
   { key: 'language', group: 'language', type: 'combo', options: LANGUAGE_CODES, default: '', helpKey: 'help.realtimeLanguage', liveUpdate: true },
   { key: 'outputSpeed', group: 'output', type: 'range', min: 0.25, max: 1.5, step: 0.05, default: 1, liveUpdate: true },
   { key: 'reasoningEffort', group: 'output', type: 'select', options: ['minimal', 'low', 'medium', 'high', 'xhigh'], default: 'low', liveUpdate: true },
@@ -93,24 +166,27 @@ function updateMessages(settings) {
 }
 
 async function requestClientSecret({ http, apiKey, request }) {
-  const secret = await http.post({ path: request.path, bearer: apiKey, contentType: 'application/json', body: JSON.stringify(request.body), loggedBody: request.body });
+  const secret = await http.post({
+    path: request.path,
+    bearer: apiKey,
+    contentType: 'application/json',
+    body: JSON.stringify(request.body),
+    loggedBody: request.body,
+  });
   if (typeof secret?.value !== 'string') throw new Error('error.noClientSecret');
   return secret.value;
 }
 
 async function exchangeSdp({ http, credential, request, offerSdp, sendLogged }) {
   if (credential.token) sendLogged(sessionUpdate(request.body.session));
-  const token = credential.token ?? await requestClientSecret({ http, apiKey: credential.apiKey, request });
+  const token = credential.token ?? (await requestClientSecret({ http, apiKey: credential.apiKey, request }));
   const answerSdp = await http.post({ path: CALLS_PATH, bearer: token, contentType: 'application/sdp', body: offerSdp, loggedBody: offerSdp });
   if (typeof answerSdp !== 'string') throw new Error('error.noSdpAnswer');
   return answerSdp;
 }
 
 function textMessages(text) {
-  return [
-    { type: 'conversation.item.create', item: { type: 'message', role: 'user', content: [{ type: 'input_text', text }] } },
-    { type: 'response.create' },
-  ];
+  return [{ type: 'conversation.item.create', item: { type: 'message', role: 'user', content: [{ type: 'input_text', text }] } }, { type: 'response.create' }];
 }
 
 function interruptMessages({ itemId, playedMs }) {
@@ -199,7 +275,10 @@ function outputItemEvents({ response_id: responseId, item }, state) {
 function normalize(message, state) {
   switch (message.type) {
     case 'session.created':
-      return [{ type: 'state', state: 'connected' }, { type: 'state', state: 'ready' }];
+      return [
+        { type: 'state', state: 'connected' },
+        { type: 'state', state: 'ready' },
+      ];
     case 'session.updated':
       return [{ type: 'state', state: 'ready' }];
     case 'input_audio_buffer.speech_started':

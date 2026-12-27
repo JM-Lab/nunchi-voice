@@ -11,7 +11,10 @@ test('every listener of an event gets the payload and other events stay quiet', 
   emitter.on('raw', (payload) => heard.push(['raw', payload]));
   emitter.emit('event', 1);
   emitter.emit('nobody listens', 2);
-  assert.deepEqual(heard, [['first', 1], ['second', 1]]);
+  assert.deepEqual(heard, [
+    ['first', 1],
+    ['second', 1],
+  ]);
 });
 
 test('a listener stops hearing once it unsubscribes', () => {

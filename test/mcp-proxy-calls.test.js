@@ -4,7 +4,12 @@ import { createMcpProxy } from '../src/mcp-proxy.js';
 import { createManualClock } from './helpers/manual-clock.js';
 
 const settle = () => new Promise((resolve) => setImmediate(resolve));
-const echo = { name: 'echo', description: 'Says it back.', inputSchema: { type: 'object', properties: { text: { type: 'string' } } }, run: ({ text }) => `echo: ${text}` };
+const echo = {
+  name: 'echo',
+  description: 'Says it back.',
+  inputSchema: { type: 'object', properties: { text: { type: 'string' } } },
+  run: ({ text }) => `echo: ${text}`,
+};
 const neverEnds = { name: 'never_ends', run: () => new Promise(() => {}) };
 
 function createProxy(options = {}) {
@@ -28,7 +33,12 @@ test('an object from a page tool stays an object, nothing becomes a sentence, an
     tools: [
       { name: 'weather', run: () => ({ degrees: 21 }) },
       { name: 'silent', run: () => undefined },
-      { name: 'broken', run: () => { throw new Error('out of order'); } },
+      {
+        name: 'broken',
+        run: () => {
+          throw new Error('out of order');
+        },
+      },
     ],
   });
   assert.deepEqual((await proxy.call('weather')).output, { degrees: 21 });
@@ -90,7 +100,10 @@ test('a cancelled call says it may have run, and a cancelled wait says it did no
   assert.equal(proxy.cancel('waiting'), true);
   assert.equal(proxy.cancel('unknown'), false);
   assert.deepEqual([(await running).state, (await waiting).state], ['cancelled', 'cancelled']);
-  assert.deepEqual(proxy.calls().map((call) => call.mayHaveRun), [true, false]);
+  assert.deepEqual(
+    proxy.calls().map((call) => call.mayHaveRun),
+    [true, false],
+  );
   assert.equal(proxy.cancel('running'), false, 'a call that ended is left alone');
 });
 
@@ -117,7 +130,10 @@ test('asking: once asks again, for the session does not, and the session end for
   assert.deepEqual(proxy.calls(), []);
   const denied = await proxy.call('echo', { text: '4' });
   assert.deepEqual(outcomes, ['done', 'done', 'done']);
-  assert.deepEqual(asked.map(([text]) => text), ['1', '2', '4']);
+  assert.deepEqual(
+    asked.map(([text]) => text),
+    ['1', '2', '4'],
+  );
   assert.deepEqual([denied.state, denied.output], ['declined', 'The user declined this tool call.']);
   assert.deepEqual(states.slice(0, 3), ['waiting', 'running', 'done']);
 });

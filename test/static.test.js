@@ -9,7 +9,22 @@ import { REPOSITORY_URL } from '../src/lib/meta.js';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const PUBLISHED_FILES = `${REPOSITORY_URL.replace('//github.com', '//raw.githubusercontent.com')}/HEAD/`;
-const DYNAMIC_KEY_PREFIXES = ['field.', 'help.', 'group.', 'option.', 'state.', 'tab.', 'connection.', 'tool.state.', 'tool.say.', 'tool.pressed.', 'tool.decide.', 'tools.phase.', 'tools.approval.', 'tools.mode.'];
+const DYNAMIC_KEY_PREFIXES = [
+  'field.',
+  'help.',
+  'group.',
+  'option.',
+  'state.',
+  'tab.',
+  'connection.',
+  'tool.state.',
+  'tool.say.',
+  'tool.pressed.',
+  'tool.decide.',
+  'tools.phase.',
+  'tools.approval.',
+  'tools.mode.',
+];
 const DYNAMIC_KEY_PATTERNS = [/^preset\.[a-z]+\.(?:name|instructions)$/];
 const read = (relativePath) => readFileSync(join(ROOT, relativePath), 'utf8');
 
@@ -22,15 +37,27 @@ function scriptFiles(directory) {
 }
 
 test('the page may only talk to the hosts the transports use, and all of those are allowed', () => {
-  const policy = read('src/index.html').match(/Content-Security-Policy" content="([^"]+)"/)[1];
+  const policy = read('src/index.html').match(/Content-Security-Policy"\s+content="([^"]+)"/)[1];
   const directives = policy.split(';').map((directive) => directive.trim().split(/\s+/));
   const connectSources = directives.find(([name]) => name === 'connect-src').slice(1);
   const usedOrigins = new Set(scriptFiles('src/transports').flatMap((file) => read(file).match(/(?:https|wss):\/\/[a-z0-9.-]+/g) ?? []));
   assert.ok(usedOrigins.size >= 2);
   for (const origin of usedOrigins) assert.ok(connectSources.includes(origin), origin);
-  assert.deepEqual(directives.find(([name]) => name === 'default-src'), ['default-src', "'self'"]);
-  assert.deepEqual(directives.find(([name]) => name === 'img-src'), ['img-src', "'self'", 'https:'], 'servers show their own icons');
-  for (const kind of ['script-src', 'style-src', 'font-src']) assert.equal(directives.some(([name]) => name === kind), false, `${kind} falls back to self only`);
+  assert.deepEqual(
+    directives.find(([name]) => name === 'default-src'),
+    ['default-src', "'self'"],
+  );
+  assert.deepEqual(
+    directives.find(([name]) => name === 'img-src'),
+    ['img-src', "'self'", 'https:'],
+    'servers show their own icons',
+  );
+  for (const kind of ['script-src', 'style-src', 'font-src'])
+    assert.equal(
+      directives.some(([name]) => name === kind),
+      false,
+      `${kind} falls back to self only`,
+    );
 });
 
 test('every file the page script imports is copied or built, so the published page starts', () => {
@@ -57,7 +84,10 @@ test('the stylesheet and the script agree on where the narrow layout starts, mea
 });
 
 test('every string the code asks for exists and every string in the table is used', () => {
-  const code = scriptFiles('src').filter((file) => !file.startsWith(join('src', 'i18n'))).map(read).join('\n');
+  const code = scriptFiles('src')
+    .filter((file) => !file.startsWith(join('src', 'i18n')))
+    .map(read)
+    .join('\n');
   const keys = new Set(dictionaryKeys('en'));
   const requested = [...code.matchAll(/translate\(([^)]*)/g)].flatMap((call) => [...call[1].matchAll(/'([a-zA-Z]+\.[a-zA-Z_.]+)'/g)].map((match) => match[1]));
   assert.ok(requested.length > 50);
@@ -84,7 +114,9 @@ test('dark pictures in the readme have a full address, because npm completes onl
 });
 
 test('a readme picture that shares its line with other tags ends on that line, because github drops its dark version otherwise', () => {
-  const sharedLines = read('README.md').split('\n').filter((line) => line.includes('<picture>') && line.trim() !== '<picture>');
+  const sharedLines = read('README.md')
+    .split('\n')
+    .filter((line) => line.includes('<picture>') && line.trim() !== '<picture>');
   assert.ok(sharedLines.length > 0);
   for (const line of sharedLines) assert.ok(line.includes('</picture>'), line.slice(0, 80));
 });
@@ -93,11 +125,12 @@ test('the component stylesheet only styles what is inside the component and expo
   const css = read('src/style.css');
   assert.doesNotMatch(css, /(^|\n)(?::root|html|body)\b/, 'no page-level selectors');
   assert.doesNotMatch(css, /(^|\n)\s*#[\w-]+/, 'no id selectors');
-  for (const name of ['--nunchi-accent', '--nunchi-bg', '--nunchi-text', '--nunchi-font', '--nunchi-radius', '--nunchi-model-color', '--nunchi-user-color']) assert.ok(css.includes(`var(${name},`), name);
+  for (const name of ['--nunchi-accent', '--nunchi-bg', '--nunchi-text', '--nunchi-font', '--nunchi-radius', '--nunchi-model-color', '--nunchi-user-color'])
+    assert.ok(css.includes(`var(${name},`), name);
 });
 
 test('the page policy allows no inline styles, plugins, base changes or form posts', () => {
-  const policy = read('src/index.html').match(/Content-Security-Policy" content="([^"]+)"/)[1];
+  const policy = read('src/index.html').match(/Content-Security-Policy"\s+content="([^"]+)"/)[1];
   assert.doesNotMatch(policy, /unsafe-inline|unsafe-eval|blob:|data:/);
   for (const directive of ["object-src 'none'", "base-uri 'none'", "form-action 'none'"]) assert.ok(policy.includes(directive), directive);
 });
@@ -120,11 +153,21 @@ test('the mcp proxy stands on its own: it imports nothing outside its folder, an
   for (const file of scriptFiles(proxyFolder)) {
     for (const target of importsOf(file)) assert.match(target, /^\.\/[a-z-]+\.js$/, `${file} imports ${target}`);
   }
-  const importers = scriptFiles('src').filter((file) => !file.startsWith(join(proxyFolder, '/')) && importsOf(file).some((target) => target.includes('mcp-proxy/')));
+  const importers = scriptFiles('src').filter(
+    (file) => !file.startsWith(join(proxyFolder, '/')) && importsOf(file).some((target) => target.includes('mcp-proxy/')),
+  );
   assert.deepEqual(importers, [join('src', 'mcp-proxy.js')]);
 });
 
 test('the public documents never point at the internal ones', () => {
-  const documents = ['README.md', 'CHANGELOG.md', 'CONTRIBUTING.md', 'SECURITY.md', ...readdirSync(join(ROOT, 'docs')).filter((name) => name.endsWith('.md')).map((name) => join('docs', name))];
+  const documents = [
+    'README.md',
+    'CHANGELOG.md',
+    'CONTRIBUTING.md',
+    'SECURITY.md',
+    ...readdirSync(join(ROOT, 'docs'))
+      .filter((name) => name.endsWith('.md'))
+      .map((name) => join('docs', name)),
+  ];
   for (const file of documents) assert.doesNotMatch(read(file), /internal\/|CLAUDE\.md|(?:qa-scenarios|tools-design|design)\.md/, file);
 });

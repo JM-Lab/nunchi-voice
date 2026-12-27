@@ -42,7 +42,10 @@ test('every part the guide names is there to be styled from outside', () => {
   const partsLine = guide.split('\n').find((line) => line.startsWith('Parts can be styled from outside'));
   const names = [...partsLine.matchAll(/`([a-z-]+)`/g)].map((match) => match[1]);
   assert.equal(names.length, 16);
-  assert.deepEqual(names.filter((name) => !page.part(name)), []);
+  assert.deepEqual(
+    names.filter((name) => !page.part(name)),
+    [],
+  );
   page.part('try-demo').dispatch('click');
   assert.equal(page.isRunning(), true, 'the demo starts without a key');
   page.playground.destroy();
@@ -64,7 +67,11 @@ test('the field being edited keeps the focus when the settings are drawn again',
 
 test('a folded group stays folded when the settings are drawn again and when the language changes', () => {
   const page = mountForTest(browser, mountPlayground, { initial: { platformId: 'openai', model: 'gpt-realtime-2.1' } });
-  const group = (name) => page.part('settings').querySelectorAll('details').find((section) => section.dataset.group === name);
+  const group = (name) =>
+    page
+      .part('settings')
+      .querySelectorAll('details')
+      .find((section) => section.dataset.group === name);
   assert.equal(group('turn').open, true);
   group('turn').open = false;
   group('turn').dispatch('toggle');
@@ -72,18 +79,31 @@ test('a folded group stays folded when the settings are drawn again and when the
   assert.equal(group('turn').open, false);
   page.part('language-toggle').dispatch('click');
   assert.equal(group('turn').open, false, 'the fold is carried into the other language');
-  assert.equal(page.field('field-turnDetection').querySelectorAll('option').find((option) => option.selected).value, 'semantic_vad');
+  assert.equal(
+    page
+      .field('field-turnDetection')
+      .querySelectorAll('option')
+      .find((option) => option.selected).value,
+    'semantic_vad',
+  );
 });
 
 test('the common pauses and the turn detection of the engine fold apart', () => {
   const page = mountForTest(browser, mountPlayground, { initial: { platformId: 'openai', model: 'gpt-realtime-2.1' } });
-  const turnGroups = () => page.part('settings').querySelectorAll('details').filter((section) => section.dataset.group === 'turn');
+  const turnGroups = () =>
+    page
+      .part('settings')
+      .querySelectorAll('details')
+      .filter((section) => section.dataset.group === 'turn');
   const [, engineTurn] = turnGroups();
   engineTurn.open = false;
   engineTurn.dispatch('toggle');
   page.choose('field-turnDetection', 'semantic_vad');
   page.choose('field-turnDetection', 'server_vad');
-  assert.deepEqual(turnGroups().map((section) => section.open), [true, false]);
+  assert.deepEqual(
+    turnGroups().map((section) => section.open),
+    [true, false],
+  );
 });
 
 test('settings drawn again stay where they were scrolled to', () => {
@@ -189,12 +209,18 @@ test('a preset needs a name: an empty one saves nothing, and escape leaves the n
   page.part('settings').querySelector('form').dispatch('submit');
   assert.deepEqual(saved, []);
   assert.ok(page.field('preset-name'), 'the name is still being asked for');
-  page.part('settings').querySelector('form').dispatch('keydown', { key: 'Escape', stopPropagation() {} });
+  page
+    .part('settings')
+    .querySelector('form')
+    .dispatch('keydown', { key: 'Escape', stopPropagation() {} });
   assert.equal(page.field('preset-name'), null);
   saveButton().dispatch('click');
   page.field('preset-name').value = '  Mine  ';
   page.part('settings').querySelector('form').dispatch('submit');
-  assert.deepEqual(saved.map((preset) => preset.name), ['Mine']);
+  assert.deepEqual(
+    saved.map((preset) => preset.name),
+    ['Mine'],
+  );
   assert.equal(JSON.stringify(saved).includes('apiKey'), false);
   page.choose('preset', 'no.such.preset');
   assert.equal(page.playground.getSettings().platformId, 'google', 'a preset that is not listed changes nothing');

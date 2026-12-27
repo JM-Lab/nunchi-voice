@@ -30,13 +30,16 @@ export function readSnapshot(snapshot, context) {
   const engineValues = isPlainObject(source.engines) ? source.engines : {};
   const { platform, model } = chooseModel(source, flat, context);
   const adapter = findAdapter(model.adapterId);
-  const engines = Object.fromEntries(adapters.map((candidate) => {
-    const given = isPlainObject(engineValues[candidate.id]) ? engineValues[candidate.id] : {};
-    const values = candidate.id === adapter.id
-      ? { ...withoutCommon(flat), ...given, model: model.id }
-      : { ...given, model: modelFor(candidate, catalog, [given.model, current?.models?.[candidate.id]]) };
-    return [candidate.id, withoutCommon(sanitizeSettings(candidate.fields, values))];
-  }));
+  const engines = Object.fromEntries(
+    adapters.map((candidate) => {
+      const given = isPlainObject(engineValues[candidate.id]) ? engineValues[candidate.id] : {};
+      const values =
+        candidate.id === adapter.id
+          ? { ...withoutCommon(flat), ...given, model: model.id }
+          : { ...given, model: modelFor(candidate, catalog, [given.model, current?.models?.[candidate.id]]) };
+      return [candidate.id, withoutCommon(sanitizeSettings(candidate.fields, values))];
+    }),
+  );
   return {
     platformId: platform.id,
     adapterId: adapter.id,

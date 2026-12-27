@@ -12,12 +12,16 @@ const USAGE = {
   output_token_details: { audio_tokens: 800, text_tokens: 50 },
 };
 
-browser.route('/v1/realtime/client_secrets', ({ options }) => (options.headers.Authorization === `Bearer ${OPENAI_KEY}`
-  ? { status: 200, body: { value: CLIENT_SECRET, expires_at: 1790000000 } }
-  : { status: 401, body: { error: { message: `Incorrect API key provided: ${options.headers.Authorization}` } } }));
-browser.route('/v1/realtime/calls', ({ options }) => (options.headers.Authorization === `Bearer ${CLIENT_SECRET}`
-  ? { status: 201, body: ANSWER_SDP }
-  : { status: 401, body: { error: { message: 'Invalid client secret' } } }));
+browser.route('/v1/realtime/client_secrets', ({ options }) =>
+  options.headers.Authorization === `Bearer ${OPENAI_KEY}`
+    ? { status: 200, body: { value: CLIENT_SECRET, expires_at: 1790000000 } }
+    : { status: 401, body: { error: { message: `Incorrect API key provided: ${options.headers.Authorization}` } } },
+);
+browser.route('/v1/realtime/calls', ({ options }) =>
+  options.headers.Authorization === `Bearer ${CLIENT_SECRET}`
+    ? { status: 201, body: ANSWER_SDP }
+    : { status: 401, body: { error: { message: 'Invalid client secret' } } },
+);
 
 async function startRealtime(options = {}) {
   const page = mountForTest(browser, mountPlayground, { initial: { platformId: 'openai', model: 'gpt-realtime-2.1' }, ...options });
@@ -69,12 +73,15 @@ test('a typed key mints a client secret, connects over webrtc and holds a whole 
   modelStarts(channel, 'resp_1', 'It is ');
   assert.deepEqual(page.bubbleTexts('user'), ['What time is it?']);
   assert.deepEqual(page.bubbleTexts('bot'), ['It is ']);
-  modelFinishes(channel, 'resp_1', 'It is three o\'clock.');
-  assert.deepEqual(page.bubbleTexts('bot'), ['It is three o\'clock.']);
+  modelFinishes(channel, 'resp_1', "It is three o'clock.");
+  assert.deepEqual(page.bubbleTexts('bot'), ["It is three o'clock."]);
   assert.equal(page.metric(METRIC.botTurns), '1');
   assert.match(page.metric(METRIC.lastLatency), /s$/);
   assert.match(page.metric(METRIC.cost), /^\$0\.0/);
-  assert.ok(page.tags().some((tag) => tag.startsWith('reply ')), 'the reply delay is on the bubble');
+  assert.ok(
+    page.tags().some((tag) => tag.startsWith('reply ')),
+    'the reply delay is on the bubble',
+  );
 
   page.pressSession();
   assert.equal(page.sessionState(), 'closed');
@@ -84,7 +91,13 @@ test('a typed key mints a client secret, connects over webrtc and holds a whole 
   const [record] = page.storedRecords();
   assert.equal(record.adapterId, 'openai-realtime');
   assert.equal(record.connectionMode, 'live');
-  assert.deepEqual(record.turns.map((turn) => [turn.role, turn.text]), [['user', 'What time is it?'], ['bot', 'It is three o\'clock.']]);
+  assert.deepEqual(
+    record.turns.map((turn) => [turn.role, turn.text]),
+    [
+      ['user', 'What time is it?'],
+      ['bot', "It is three o'clock."],
+    ],
+  );
   assert.equal(page.fromHost.ended.length, 1);
 });
 
@@ -130,7 +143,11 @@ test('speech over an answer marks it interrupted, and the server does the cuttin
 test('settings that can change live are sent as an update without the model or the voice, and the rest ask for a new session', async () => {
   const { page, channel } = await startRealtime();
   page.field('field-instructions').dispatch('input', { target: { value: 'Answer in one word.' } });
-  const applyButton = () => page.part('settings').querySelectorAll('button').find((button) => button.textContent === 'Apply to session');
+  const applyButton = () =>
+    page
+      .part('settings')
+      .querySelectorAll('button')
+      .find((button) => button.textContent === 'Apply to session');
   applyButton().dispatch('click');
   const [update] = channel.sent;
   assert.equal(update.type, 'session.update');
@@ -176,7 +193,13 @@ test('a connection that fails ends the session by itself, keeps the reason and c
 
 test('stopping while the key is being traded for a client secret sends no offer', async () => {
   let answer = null;
-  const restore = browser.route('/v1/realtime/client_secrets', () => new Promise((resolve) => { answer = resolve; }));
+  const restore = browser.route(
+    '/v1/realtime/client_secrets',
+    () =>
+      new Promise((resolve) => {
+        answer = resolve;
+      }),
+  );
   const page = mountForTest(browser, mountPlayground, { initial: { platformId: 'openai', model: 'gpt-realtime-2.1' } });
   const sentBefore = browser.requests.length;
   page.pressSession();
@@ -187,7 +210,10 @@ test('stopping while the key is being traded for a client secret sends no offer'
   answer({ status: 200, body: { value: CLIENT_SECRET } });
   await settle(5);
   restore();
-  assert.deepEqual(browser.requests.slice(sentBefore).map((request) => new URL(request.url).pathname), ['/v1/realtime/client_secrets']);
+  assert.deepEqual(
+    browser.requests.slice(sentBefore).map((request) => new URL(request.url).pathname),
+    ['/v1/realtime/client_secrets'],
+  );
   assert.equal(page.isRunning(), false);
   assert.deepEqual(page.notes(), [], 'stopping early is not an error');
   assert.equal(browser.peers.at(-1).closed, true);
@@ -209,13 +235,22 @@ test('a token from the host skips the key, connects with the token and sends the
   const asked = [];
   const before = browser.requests.length;
   const { page, channel } = await startRealtime({
-    credentials: { openai: (request) => { asked.push(request); return { token: CLIENT_SECRET }; } },
+    credentials: {
+      openai: (request) => {
+        asked.push(request);
+        return { token: CLIENT_SECRET };
+      },
+    },
   });
   assert.equal(page.part('key-dialog').open, false);
   assert.equal(asked.length, 1);
   assert.equal(asked[0].adapterId, 'openai-realtime');
   assert.equal(asked[0].sessionRequest.body.session.model, 'gpt-realtime-2.1');
-  assert.deepEqual(browser.requests.slice(before).map((request) => request.url), ['https://api.openai.com/v1/realtime/calls'], 'no secret is minted');
+  assert.deepEqual(
+    browser.requests.slice(before).map((request) => request.url),
+    ['https://api.openai.com/v1/realtime/calls'],
+    'no secret is minted',
+  );
   assert.equal(browser.requests.at(-1).headers.Authorization, `Bearer ${CLIENT_SECRET}`);
   assert.equal(channel.sent[0].type, 'session.update');
   assert.equal(page.field('key-button'), null, 'a host credential shows no key button');
@@ -226,7 +261,16 @@ test('a token from the host skips the key, connects with the token and sends the
 test('the host can trade the offer itself, and then the browser never calls openai', async () => {
   const before = browser.requests.length;
   const offers = [];
-  const { page, peer } = await startRealtime({ credentials: { openai: { exchangeSdp: async (offerSdp) => { offers.push(offerSdp); return ANSWER_SDP; } } } });
+  const { page, peer } = await startRealtime({
+    credentials: {
+      openai: {
+        exchangeSdp: async (offerSdp) => {
+          offers.push(offerSdp);
+          return ANSWER_SDP;
+        },
+      },
+    },
+  });
   assert.deepEqual(offers, ['v=0 fake offer']);
   assert.equal(browser.requests.length, before);
   assert.deepEqual(peer.remoteDescription, { type: 'answer', sdp: ANSWER_SDP });

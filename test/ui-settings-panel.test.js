@@ -13,7 +13,10 @@ const MIC_FIELDS = [{ key: 'echoCancellation', group: 'mic', type: 'boolean', de
 
 function render(overrides = {}) {
   const calls = [];
-  const record = (name) => (...args) => calls.push([name, ...args.filter((arg) => !arg?.preventDefault)]);
+  const record =
+    (name) =>
+    (...args) =>
+      calls.push([name, ...args.filter((arg) => !arg?.preventDefault)]);
   const adapter = findAdapter(overrides.adapterId ?? 'openai-realtime');
   const container = dom.container('aside');
   const props = {
@@ -52,7 +55,10 @@ test('model settings come before personal settings and list models grouped by en
   const { container } = render();
   assert.deepEqual(texts(container, 'h2'), ['Model settings', 'Microphone']);
   const groups = container.querySelectorAll('optgroup');
-  assert.deepEqual(groups.map((group) => group.label), ['OpenAI Realtime', 'OpenAI GPT-Live']);
+  assert.deepEqual(
+    groups.map((group) => group.label),
+    ['OpenAI Realtime', 'OpenAI GPT-Live'],
+  );
   assert.deepEqual(texts(groups[1], 'option'), ['gpt-live-1.2', 'gpt-live-1.1', 'gpt-live-1']);
   assert.equal(container.querySelector('#model').value, '');
   assert.equal(container.querySelectorAll('option').find((option) => option.selected && option.value === 'gpt-realtime-2.1').value, 'gpt-realtime-2.1');
@@ -79,7 +85,11 @@ test('changing a field reports the coerced value', () => {
   container.querySelector('#field-silenceDurationMs').dispatch('change', { target: { value: '99999' } });
   container.querySelector('#field-createResponse').dispatch('change', { target: { checked: false } });
   container.querySelector('#model').dispatch('change', { target: { value: 'gpt-live-1' } });
-  assert.deepEqual(calls, [['setting', 'silenceDurationMs', 3000], ['setting', 'createResponse', false], ['model', 'gpt-live-1']]);
+  assert.deepEqual(calls, [
+    ['setting', 'silenceDurationMs', 3000],
+    ['setting', 'createResponse', false],
+    ['model', 'gpt-live-1'],
+  ]);
 });
 
 test('during a session the model is locked, restart badges show and an apply button appears', () => {
@@ -97,8 +107,13 @@ test('during a session the model is locked, restart badges show and an apply but
 
 test('an engine that cannot change a running session shows one note instead of badges and an apply button', () => {
   const { container } = render({ adapterId: 'openai-live', sessionActive: true });
-  assert.deepEqual(texts(container, 'span').filter((text) => text === 'next session'), []);
-  assert.deepEqual(texts(container.querySelector('.apply-row'), 'p'), ['This engine reads settings when a session starts. Stop and start again to use your changes.']);
+  assert.deepEqual(
+    texts(container, 'span').filter((text) => text === 'next session'),
+    [],
+  );
+  assert.deepEqual(texts(container.querySelector('.apply-row'), 'p'), [
+    'This engine reads settings when a session starts. Stop and start again to use your changes.',
+  ]);
   assert.equal(findByText(container, 'button', 'Apply to session'), null);
   assert.equal(render({ adapterId: 'openai-live' }).container.querySelector('.apply-row'), null);
 });
@@ -112,7 +127,10 @@ test('a missing key shows a badge and an add button that opens the key dialog', 
   assert.equal(addButton.getAttribute('aria-label'), 'Add a OpenAI key');
   assert.equal(addButton.querySelector('svg').dataset.icon, 'key');
   assert.ok(addButton.classList.contains('needs-key'));
-  assert.equal(container.querySelector('#key-help').textContent, 'The key is not used in demo mode. Your key goes straight from this browser to OpenAI, and nowhere else.');
+  assert.equal(
+    container.querySelector('#key-help').textContent,
+    'The key is not used in demo mode. Your key goes straight from this browser to OpenAI, and nowhere else.',
+  );
   addButton.dispatch('click');
   assert.deepEqual(calls, [['keyOpen']]);
   assert.ok(!container.querySelectorAll('input').some((input) => input.type === 'password'), 'the key is never typed into the settings panel');
@@ -124,26 +142,45 @@ test('a saved key shows only its last four characters, and a host key cannot be 
   assert.equal(stored.querySelector('#key-button').textContent, 'ends in 9xyz');
   assert.equal(stored.querySelector('#key-button').getAttribute('aria-label'), 'Change or clear the OpenAI key');
   assert.equal(stored.querySelector('#key-help').textContent, 'Your key goes straight from this browser to OpenAI, and nowhere else.');
-  assert.equal(render({ keyState: { kind: 'stored', lastFour: '9xyz', canEdit: true }, keyLocked: true }).container.querySelector('#key-button').disabled, true);
-  assert.equal(render({ keyState: { kind: 'stored', lastFour: '9xyz', canEdit: true }, sessionActive: true, keyLocked: false }).container.querySelector('#key-button').disabled, false, 'a failed session leaves the key open to change');
+  assert.equal(
+    render({ keyState: { kind: 'stored', lastFour: '9xyz', canEdit: true }, keyLocked: true }).container.querySelector('#key-button').disabled,
+    true,
+  );
+  assert.equal(
+    render({ keyState: { kind: 'stored', lastFour: '9xyz', canEdit: true }, sessionActive: true, keyLocked: false }).container.querySelector('#key-button')
+      .disabled,
+    false,
+    'a failed session leaves the key open to change',
+  );
   const injected = render({ keyState: { kind: 'injected', canEdit: false } }).container;
   assert.equal(injected.querySelector('#key-button'), null);
   assert.ok(texts(injected, 'span').includes('Provided by this page'));
   assert.equal(injected.querySelector('#key-help').textContent, 'The key is not used in demo mode.');
-  assert.equal(render({ keyState: { kind: 'injected', canEdit: false }, connectionMode: 'live' }).container.querySelector('#key-help'), null, 'where a host key goes is up to the page');
+  assert.equal(
+    render({ keyState: { kind: 'injected', canEdit: false }, connectionMode: 'live' }).container.querySelector('#key-help'),
+    null,
+    'where a host key goes is up to the page',
+  );
   const forbidden = render({ keyState: { kind: 'missing', canEdit: false } }).container;
   assert.equal(forbidden.querySelector('#key-button'), null);
   assert.ok(texts(forbidden, 'span').includes('This page provides the keys, and it has none for OpenAI.'));
 });
 
 test('presets sit above the platform, apply when chosen, and saving hands the settings to the host', () => {
-  const presets = [{ id: 'calm', name: 'Calm' }, { id: 'fast', name: 'Fast' }];
+  const presets = [
+    { id: 'calm', name: 'Calm' },
+    { id: 'fast', name: 'Fast' },
+  ];
   const { container, calls } = render({ presets, presetId: 'fast', onPresetSave: () => calls.push(['presetSave']) });
   const picker = container.querySelector('#preset');
   assert.deepEqual(texts(picker, 'option'), ['Choose a preset', 'Calm', 'Fast']);
   assert.equal(picker.querySelectorAll('option').find((option) => option.selected).value, 'fast');
   const blockChildren = container.querySelector('.preset-field').parentNode.childNodes;
-  assert.equal(blockChildren.indexOf(container.querySelector('.preset-field')) + 1, blockChildren.indexOf(container.querySelector('.picker')), 'the preset row sits right above platform and model');
+  assert.equal(
+    blockChildren.indexOf(container.querySelector('.preset-field')) + 1,
+    blockChildren.indexOf(container.querySelector('.picker')),
+    'the preset row sits right above platform and model',
+  );
   picker.dispatch('change', { target: { value: 'calm' } });
   picker.dispatch('change', { target: { value: '' } });
   findByText(container, 'button', 'Save these settings as a preset').dispatch('click');
@@ -152,7 +189,13 @@ test('presets sit above the platform, apply when chosen, and saving hands the se
 });
 
 test('saving asks for a name in place, which enter hands on and escape or the close button drops', () => {
-  const { container, calls } = render({ presets: [{ id: 'calm', name: 'Calm' }], namingPreset: true, onPresetSave: () => {}, onPresetName: (name) => calls.push(['name', name]), onPresetNameCancel: () => calls.push(['cancel']) });
+  const { container, calls } = render({
+    presets: [{ id: 'calm', name: 'Calm' }],
+    namingPreset: true,
+    onPresetSave: () => {},
+    onPresetName: (name) => calls.push(['name', name]),
+    onPresetNameCancel: () => calls.push(['cancel']),
+  });
   const form = container.querySelector('form');
   assert.equal(findByText(container, 'button', 'Save these settings as a preset').getAttribute('aria-expanded'), 'true');
   container.querySelector('#preset-name').value = 'Pirate';
@@ -161,7 +204,11 @@ test('saving asks for a name in place, which enter hands on and escape or the cl
   form.dispatch('keydown', { key: 'Enter', stopPropagation: () => {} });
   findByText(form, 'button', 'Cancel').dispatch('click');
   assert.deepEqual(calls, [['name', 'Pirate'], ['cancel'], ['cancel']]);
-  assert.equal(render({ presets: [{ id: 'calm', name: 'Calm' }], onPresetSave: () => {} }).container.querySelector('form'), null, 'no name form until save is pressed');
+  assert.equal(
+    render({ presets: [{ id: 'calm', name: 'Calm' }], onPresetSave: () => {} }).container.querySelector('form'),
+    null,
+    'no name form until save is pressed',
+  );
 });
 
 test('a delete button shows only when the chosen preset can be deleted, and is off during a session', () => {
@@ -170,13 +217,22 @@ test('a delete button shows only when the chosen preset can be deleted, and is o
   const { container, calls } = render({ presets, presetId: 'calm', onPresetDelete: () => calls.push(['delete']) });
   findByText(container, 'button', 'Delete this preset').dispatch('click');
   assert.deepEqual(calls, [['delete']]);
-  assert.equal(findByText(render({ presets, presetId: 'calm', sessionActive: true, onPresetDelete: () => {} }).container, 'button', 'Delete this preset').disabled, true);
+  assert.equal(
+    findByText(render({ presets, presetId: 'calm', sessionActive: true, onPresetDelete: () => {} }).container, 'button', 'Delete this preset').disabled,
+    true,
+  );
 });
 
 test('common settings this engine does not use are named once, and kept', () => {
   const { container } = render({ adapterId: 'openai-live', unusedCommonKeys: ['language'] });
-  assert.deepEqual(texts(container, '.hint').filter((text) => text.includes('does not use')), ['OpenAI GPT-Live does not use these common settings: Language (empty = auto). They are kept for the other engines.']);
-  assert.equal(texts(render().container, '.hint').some((text) => text.includes('does not use')), false);
+  assert.deepEqual(
+    texts(container, '.hint').filter((text) => text.includes('does not use')),
+    ['OpenAI GPT-Live does not use these common settings: Language (empty = auto). They are kept for the other engines.'],
+  );
+  assert.equal(
+    texts(render().container, '.hint').some((text) => text.includes('does not use')),
+    false,
+  );
 });
 
 test('without host presets or a save handler there is no preset row', () => {
@@ -207,8 +263,12 @@ test('settings common to every voice api come first, then the ones only this eng
   const { container } = render();
   assert.deepEqual(texts(container, '.subhead'), ['Common to all voice APIs', 'OpenAI Realtime only']);
   const groupOrder = container.querySelectorAll('details').map((section) => section.dataset.group);
-  assert.deepEqual(groupOrder.slice(0, 4), ['prompt', 'turn', 'language', 'voice'], 'the prompt, pauses and language are common; the voice belongs to the engine');
-  assert.equal(groupOrder.filter((group) => group === 'turn').length, 2, 'common pauses and the engine\'s own turn detection sit apart');
+  assert.deepEqual(
+    groupOrder.slice(0, 4),
+    ['prompt', 'turn', 'language', 'voice'],
+    'the prompt, pauses and language are common; the voice belongs to the engine',
+  );
+  assert.equal(groupOrder.filter((group) => group === 'turn').length, 2, "common pauses and the engine's own turn detection sit apart");
 });
 
 test('groups fold, start folded when asked and report when they are opened', () => {
@@ -231,13 +291,24 @@ test('a slider shows its number next to it and reports it as a number while it m
   slider.dispatch('input', { target: { value: '1.25' } });
   assert.equal(shown(), '1.25');
   slider.dispatch('input', { target: { value: '9' } });
-  assert.deepEqual(calls, [['setting', 'outputSpeed', 1.25], ['setting', 'outputSpeed', 1.5]], 'a value past the end is held at the end');
+  assert.deepEqual(
+    calls,
+    [
+      ['setting', 'outputSpeed', 1.25],
+      ['setting', 'outputSpeed', 1.5],
+    ],
+    'a value past the end is held at the end',
+  );
 });
 
 test('every setting explains itself behind an icon, and nothing is spelled out under the fields', () => {
   for (const adapterId of ['openai-realtime', 'openai-live', 'gemini-live']) {
     const { container } = render({ adapterId, presets: [{ id: 'calm', name: 'Calm' }] });
-    const fieldIds = container.querySelectorAll('div').flatMap((row) => row.children).map((node) => node.id).filter((id) => id.startsWith('field-'));
+    const fieldIds = container
+      .querySelectorAll('div')
+      .flatMap((row) => row.children)
+      .map((node) => node.id)
+      .filter((id) => id.startsWith('field-'));
     assert.ok(fieldIds.length > 5, adapterId);
     for (const fieldId of fieldIds) {
       const helpId = `${fieldId.slice('field-'.length)}-help`;
@@ -255,8 +326,26 @@ test('an engine that uses a shared setting its own way explains it its own way',
   assert.match(languageHelp('openai-realtime'), /your speech is transcribed in/);
 });
 
-const ORDER_SERVER = { id: 'mcp:shop', kind: 'mcp', label: 'Shop', url: 'https://shop.example/mcp', alias: 'shop', enabled: true, approval: 'hint', phase: 'ready', toolCount: 2, offeredCount: 1 };
-const orderEntry = (name, details) => ({ sourceId: ORDER_SERVER.id, sentName: `shop__${name}`, chosenMode: null, defaultMode: 'ask', tool: { name, description: '' }, ...details });
+const ORDER_SERVER = {
+  id: 'mcp:shop',
+  kind: 'mcp',
+  label: 'Shop',
+  url: 'https://shop.example/mcp',
+  alias: 'shop',
+  enabled: true,
+  approval: 'hint',
+  phase: 'ready',
+  toolCount: 2,
+  offeredCount: 1,
+};
+const orderEntry = (name, details) => ({
+  sourceId: ORDER_SERVER.id,
+  sentName: `shop__${name}`,
+  chosenMode: null,
+  defaultMode: 'ask',
+  tool: { name, description: '' },
+  ...details,
+});
 
 function renderToolsOptions(record = () => () => {}) {
   return {
@@ -273,7 +362,10 @@ function renderToolsOptions(record = () => () => {}) {
 
 function renderTools(overrides) {
   const changes = [];
-  const record = (name) => (...args) => changes.push([name, ...args]);
+  const record =
+    (name) =>
+    (...args) =>
+      changes.push([name, ...args]);
   const { container } = render({ tools: renderToolsOptions(record), ...overrides });
   const field = (name) => container.descendants().find((node) => node.id.endsWith(name));
   return { container, field, changes };
@@ -282,7 +374,10 @@ function renderTools(overrides) {
 test('each tool of a server is set to its default, run, ask or off', () => {
   const { container, field, changes } = renderTools();
   assert.ok(findByText(container, 'span', '1 of 2 tools'));
-  assert.deepEqual(field('tools-server-0-mode-0').children.map((option) => option.textContent), ['Default (Ask first)', 'Run at once', 'Ask first', 'Off']);
+  assert.deepEqual(
+    field('tools-server-0-mode-0').children.map((option) => option.textContent),
+    ['Default (Ask first)', 'Run at once', 'Ask first', 'Off'],
+  );
   assert.equal(field('tools-server-0-mode-1').children.find((option) => option.selected).value, 'off');
   field('tools-server-0-mode-0').dispatch('change', { target: { value: 'auto' } });
   field('tools-server-0-mode-1').dispatch('change', { target: { value: 'default' } });
@@ -304,8 +399,18 @@ test('a tool shows what its server marks it as, and a tool that is off is told a
   ];
   const { container } = render({ tools: { ...renderToolsOptions(), entries } });
   const rows = container.querySelectorAll('.tool-mode');
-  assert.deepEqual(rows.map((row) => [row.dataset.kind, row.dataset.mode]), [['readOnly', 'auto'], ['write', 'ask'], ['destructive', 'off']]);
-  assert.deepEqual(rows.map((row) => row.querySelector('svg').dataset.icon), ['eye', 'pencil', 'trash']);
+  assert.deepEqual(
+    rows.map((row) => [row.dataset.kind, row.dataset.mode]),
+    [
+      ['readOnly', 'auto'],
+      ['write', 'ask'],
+      ['destructive', 'off'],
+    ],
+  );
+  assert.deepEqual(
+    rows.map((row) => row.querySelector('svg').dataset.icon),
+    ['eye', 'pencil', 'trash'],
+  );
   assert.ok(findByText(rows[2], 'span', 'Marked destructive: it may delete or overwrite'), 'the mark has words for a screen reader');
 });
 

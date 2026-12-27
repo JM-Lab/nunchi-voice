@@ -102,23 +102,15 @@ test('unused imports are reported by their local name', () => {
   assert.deepEqual(messagesFor(text), ['1: unused import "resolvePath"']);
 });
 
-test('indentation, whitespace and the final newline are checked', () => {
-  const text = 'export function run() {\n    return 1; \n}\n\tconst tabbed = 1;';
-  assert.deepEqual(messagesFor(text), [
-    '2: trailing whitespace',
-    '2: indented 4 spaces (use 2)',
-    '4: missing final newline',
-    '4: tab indentation (use 2 spaces)',
-  ]);
+test('a missing final newline is reported', () => {
+  assert.deepEqual(messagesFor('export function run() {\n  return 1;\n}'), ['3: missing final newline']);
 });
 
 test('dashes are reported in every file and Korean only in code outside src/i18n', () => {
   assert.deepEqual(messagesFor(`a ${EM_DASH} b\n`, 'docs/notes.md'), ['1: em dash or en dash']);
   assert.deepEqual(messagesFor(`${HANGUL_SAMPLE}\n`, 'docs/notes.md'), []);
   assert.deepEqual(messagesFor(`export const label = '${HANGUL_SAMPLE}';\n`, 'src/i18n/ko.js'), []);
-  assert.deepEqual(messagesFor(`export const label = '${HANGUL_SAMPLE}';\n`), [
-    '1: Korean text in code (move it to src/i18n/)',
-  ]);
+  assert.deepEqual(messagesFor(`export const label = '${HANGUL_SAMPLE}';\n`), ['1: Korean text in code (move it to src/i18n/)']);
 });
 
 test('absolute asset paths in html are reported', () => {

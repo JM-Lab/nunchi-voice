@@ -25,7 +25,7 @@ const TOOL_SCENARIOS = [
   { name: 'tools with realtime on a phone', viewport: PHONE, language: 'ko', platformId: 'openai', modelId: 'gpt-realtime-2.1' },
   { name: 'tools with gpt-live on a small phone', viewport: SMALL_PHONE, language: 'en', platformId: 'openai', modelId: 'gpt-live-1.2' },
 ];
-const SAMPLE_TOOLS_SWITCH = "inApp('input[id$=\"-tools-sample\"]')";
+const SAMPLE_TOOLS_SWITCH = 'inApp(\'input[id$="-tools-sample"]\')';
 const PHONE_SIDEWAYS = { width: 874, height: 300, mobile: true, scale: 2 };
 const TABS = ['settings', 'conversation', 'debug'];
 const RESIZE_SETTLE_MS = 400;
@@ -40,9 +40,9 @@ const PUBLISHED_FILES = 'https://cdn.jsdelivr.net/npm/nunchi-voice@0.1/dist/';
 
 const FITS_WIDTH = 'document.documentElement.scrollWidth <= window.innerWidth';
 const PANELS_FIT = "allInApp('.panel, .audio-strip, .conversation-body').every((box) => box.offsetParent === null || box.scrollWidth <= box.clientWidth + 1)";
-const CONVERSATION_HEIGHT = "inApp('[part=\"conversation\"]').getBoundingClientRect().height";
+const CONVERSATION_HEIGHT = 'inApp(\'[part="conversation"]\').getBoundingClientRect().height';
 const COMPOSER_ON_SCREEN = "inApp('.composer-area').getBoundingClientRect().bottom <= window.innerHeight + 1";
-const TITLE_FITS = "(() => { const title = inApp('[part=\"title\"]'); return title.scrollWidth <= title.clientWidth; })()";
+const TITLE_FITS = '(() => { const title = inApp(\'[part="title"]\'); return title.scrollWidth <= title.clientWidth; })()';
 const UNNAMED_BUTTONS = `allInApp('button')
   .filter((button) => button.offsetParent !== null && !button.textContent.trim() && !button.title && !button.getAttribute('aria-label'))
   .map((button) => button.getAttribute('part') || button.className)`;
@@ -122,16 +122,18 @@ async function checkLayout(page, expect, where) {
 async function checkTabs(page, expect) {
   for (const tab of TABS) {
     await page.evaluate(`inApp('[part="tabs"] [data-tab="${tab}"]').click()`);
-    const shown = await page.evaluate("allInApp('[part=\"panels\"] > [data-tab]').filter((panel) => getComputedStyle(panel).display !== 'none').map((panel) => panel.dataset.tab)");
+    const shown = await page.evaluate(
+      "allInApp('[part=\"panels\"] > [data-tab]').filter((panel) => getComputedStyle(panel).display !== 'none').map((panel) => panel.dataset.tab)",
+    );
     expect(shown.length === 1 && shown[0] === tab, `the ${tab} tab shows ${shown.join(', ')}`);
     await checkLayout(page, expect, `${tab} tab`);
   }
-  await page.evaluate("inApp('[part=\"tabs\"] [data-tab=\"conversation\"]').click()");
+  await page.evaluate('inApp(\'[part="tabs"] [data-tab="conversation"]\').click()');
 }
 
 async function checkHelp(page, expect, { mobile = false }) {
   const pointAt = mobile ? page.tap : page.moveMouse;
-  await page.evaluate("inApp('[part=\"tabs\"] [data-tab=\"settings\"]').click()");
+  await page.evaluate('inApp(\'[part="tabs"] [data-tab="settings"]\').click()');
   await page.evaluate("allInApp('details.group').forEach((group) => { group.open = true; })");
   const helpCount = await page.evaluate(count('.info-button'));
   expect(helpCount > 8, `only ${helpCount} settings explain themselves`);
@@ -139,65 +141,66 @@ async function checkHelp(page, expect, { mobile = false }) {
     await page.moveMouse(AWAY_FROM_ICONS);
     const target = await page.evaluate(helpTarget(i));
     await pointAt(target);
-    await page.waitFor(`${OPEN_HELP}?.id === ${JSON.stringify(target.bubbleId)}`, { timeoutMs: 3000 })
+    await page
+      .waitFor(`${OPEN_HELP}?.id === ${JSON.stringify(target.bubbleId)}`, { timeoutMs: 3000 })
       .catch(() => expect(false, `${target.bubbleId} did not open`));
     expect(await page.evaluate(OPEN_HELP_FITS), `${target.bubbleId} is cut off by the window`);
   }
-  await page.evaluate("inApp('[part=\"settings\"]').scrollTop = 0");
+  await page.evaluate('inApp(\'[part="settings"]\').scrollTop = 0');
   await page.waitFor(`${OPEN_HELP} === null`, { timeoutMs: 3000 }).catch(() => expect(false, 'scrolling left an explanation open'));
 }
 
 async function checkKeyDialog(page, expect) {
   await page.evaluate(click('session-toggle'));
-  expect(await page.evaluate("inApp('[part=\"key-dialog\"]').open"), 'the start button without a key did not open the key dialog');
+  expect(await page.evaluate('inApp(\'[part="key-dialog"]\').open'), 'the start button without a key did not open the key dialog');
   expect(await page.evaluate(KEY_DIALOG_FITS), 'the key dialog does not fit the screen');
   expect(await page.evaluate("appRoot().activeElement?.id.endsWith('-key-input') ?? false"), 'the key field did not get focus');
   await checkLayout(page, expect, 'key dialog');
   await page.evaluate("inApp('.key-actions').querySelectorAll('button')[1].click()");
-  expect(!(await page.evaluate("inApp('[part=\"key-dialog\"]').open")), 'cancel left the key dialog open');
-  expect(await page.evaluate("appRoot().activeElement === inApp('[part=\"session-toggle\"]')"), 'focus did not return to the start button');
-  await page.evaluate("inApp('[id$=\"-key-button\"]').click()");
+  expect(!(await page.evaluate('inApp(\'[part="key-dialog"]\').open')), 'cancel left the key dialog open');
+  expect(await page.evaluate('appRoot().activeElement === inApp(\'[part="session-toggle"]\')'), 'focus did not return to the start button');
+  await page.evaluate('inApp(\'[id$="-key-button"]\').click()');
   await page.evaluate("inApp('input[id$=\"-key-input\"]').value = 'AIzaFakeKeyForBrowserCheck1234'");
   await page.pressEnter();
   await sleep(KEY_SETTLE_MS);
-  expect(!(await page.evaluate("inApp('[part=\"key-dialog\"]').open")), 'pressing enter to save left the key dialog open, or the same enter opened it again');
+  expect(!(await page.evaluate('inApp(\'[part="key-dialog"]\').open')), 'pressing enter to save left the key dialog open, or the same enter opened it again');
   expect(/1234/.test(await page.evaluate(textOf('[id$="-key-button"]'))), 'pressing enter did not save the key');
-  expect(await page.evaluate("inApp('[part=\"session-toggle\"]').dataset.active") === 'false', 'saving a key from the key button started a session');
+  expect((await page.evaluate('inApp(\'[part="session-toggle"]\').dataset.active')) === 'false', 'saving a key from the key button started a session');
 }
 
 async function checkSession(page, expect, content) {
   const [firstTurn] = content.dialogue;
   await page.evaluate(click('session-toggle'));
   await page.waitFor(`${count('.bubble.bot')} >= 1`);
-  expect(await loudestMeterLevel(page) > -60, 'the level meter never moved while the model spoke');
+  expect((await loudestMeterLevel(page)) > -60, 'the level meter never moved while the model spoke');
   await page.waitFor(`${count('.bubble.bot:not(.partial)')} >= 1`);
-  expect(await page.evaluate(textOf('.bubble.user .text')) === firstTurn.user, 'the first user bubble does not match the script');
-  expect(await page.evaluate(textOf('.bubble.bot .text')) === firstTurn.bot, 'the first answer does not match the script');
+  expect((await page.evaluate(textOf('.bubble.user .text'))) === firstTurn.user, 'the first user bubble does not match the script');
+  expect((await page.evaluate(textOf('.bubble.bot .text'))) === firstTurn.bot, 'the first answer does not match the script');
   expect(/\d/.test(await page.evaluate(textOf('[part="model-wave"] .waveform-status'))), 'the waveform status shows no received audio');
   await page.waitFor(`${count('.tag.warn')} >= 1`);
-  expect(await page.evaluate(`allInApp('[part="metrics"] dd')[${INTERRUPTIONS_ROW}].textContent`) === '1', 'the interruption was not counted');
-  expect(await page.evaluate(count('[part="event-log"] .log-row')) > 10, 'the event log is nearly empty');
+  expect((await page.evaluate(`allInApp('[part="metrics"] dd')[${INTERRUPTIONS_ROW}].textContent`)) === '1', 'the interruption was not counted');
+  expect((await page.evaluate(count('[part="event-log"] .log-row'))) > 10, 'the event log is nearly empty');
   await page.evaluate(click('session-toggle'));
   await page.waitFor(SESSION_ENDED).catch(() => expect(false, 'the session did not end'));
-  expect(await page.evaluate("inApp('[part=\"session-toggle\"]').dataset.active") === 'false', 'the stop button stayed after the session ended');
+  expect((await page.evaluate('inApp(\'[part="session-toggle"]\').dataset.active')) === 'false', 'the stop button stayed after the session ended');
 }
 
 async function checkHistory(page, expect, prefix) {
   const records = await page.evaluate(savedRecords(prefix));
   expect(records.length === 1, `expected one saved session, found ${records.length}`);
   await page.evaluate(click('history-toggle'));
-  expect(await page.evaluate(count('[part="history"] .record')) === 1, 'the history drawer does not list the session');
+  expect((await page.evaluate(count('[part="history"] .record'))) === 1, 'the history drawer does not list the session');
   await checkLayout(page, expect, 'history drawer');
-  await page.evaluate("inApp('[part=\"history\"] .record-open').click()");
-  expect(await page.evaluate("inApp('[part=\"history\"]').hidden"), 'opening a record did not close the drawer');
-  expect(await page.evaluate(count('.bubble')) === records[0]?.turns.length, 'the reopened record shows a different number of turns');
-  expect(await page.evaluate(count('.system-note.neutral')) === 1, 'the reopened record has no heading');
+  await page.evaluate('inApp(\'[part="history"] .record-open\').click()');
+  expect(await page.evaluate('inApp(\'[part="history"]\').hidden'), 'opening a record did not close the drawer');
+  expect((await page.evaluate(count('.bubble'))) === records[0]?.turns.length, 'the reopened record shows a different number of turns');
+  expect((await page.evaluate(count('.system-note.neutral'))) === 1, 'the reopened record has no heading');
 }
 
 async function checkVoiceMode(page, expect, prefix) {
   await page.evaluate("inApp('.voice-open').click()");
-  expect(await page.evaluate("inApp('[part=\"voice-mode\"]').open"), 'voice mode did not open');
-  expect(await page.evaluate(displayOf('[part="voice-mode"]')) === 'grid', 'voice mode is not laid out');
+  expect(await page.evaluate('inApp(\'[part="voice-mode"]\').open'), 'voice mode did not open');
+  expect((await page.evaluate(displayOf('[part="voice-mode"]'))) === 'grid', 'voice mode is not laid out');
   await page.waitFor("inApp('[part=\"voice-mode\"]').dataset.status === 'speaking'", { timeoutMs: 20000 });
   const painted = await page.evaluate(`(() => {
     const canvas = inApp('.voice-canvas');
@@ -209,7 +212,7 @@ async function checkVoiceMode(page, expect, prefix) {
   expect(painted > 1000, `the sound rings were not drawn (${painted} pixels)`);
   await checkLayout(page, expect, 'voice mode');
   await page.evaluate("[...inApp('[part=\"voice-mode\"]').querySelectorAll('button')].find((button) => button.classList.contains('voice-end')).click()");
-  expect(!(await page.evaluate("inApp('[part=\"voice-mode\"]').open")), 'ending voice mode left it open');
+  expect(!(await page.evaluate('inApp(\'[part="voice-mode"]\').open')), 'ending voice mode left it open');
   await page.waitFor(SESSION_ENDED).catch(() => expect(false, 'the voice session did not end'));
   expect((await page.evaluate(savedRecords(prefix))).length === 2, 'the voice session was not saved as its own record');
 }
@@ -252,15 +255,18 @@ async function runToolScenario(scenario, baseUrl) {
     await page.evaluate(`${SAMPLE_TOOLS_SWITCH}.click()`);
     await page.evaluate(click('session-toggle'));
     await page.waitFor(`inApp('.tool-card')?.dataset.state === 'done'`, { timeoutMs: 15000 });
-    expect(await page.evaluate(textOf('.tool-name')) === toolScene.tool, 'the card names another tool');
+    expect((await page.evaluate(textOf('.tool-name'))) === toolScene.tool, 'the card names another tool');
     await checkLayout(page, expect, 'open tool card');
     await page.waitFor(`${count('.bubble.bot:not(.partial)')} >= 1`, { timeoutMs: 20000 });
-    expect(await page.evaluate(textOf('.bubble.bot .text')) === toolScene.bot, 'the answer does not match the script');
+    expect((await page.evaluate(textOf('.bubble.bot .text'))) === toolScene.bot, 'the answer does not match the script');
     expect(await page.evaluate(`${SAMPLE_TOOLS_SWITCH}.disabled`), 'the tools can be switched while a session runs');
     await page.evaluate(click('session-toggle'));
     await page.waitFor(SESSION_ENDED);
     const [record] = await page.evaluate(savedRecords('nunchi-voice'));
-    expect(record?.turns.some((turn) => turn.role === 'tool' && turn.isError === false), 'the record has no tool call');
+    expect(
+      record?.turns.some((turn) => turn.role === 'tool' && turn.isError === false),
+      'the record has no tool call',
+    );
     await page.goto(`${baseUrl}?lang=${scenario.language}`);
     expect(await page.evaluate(`${SAMPLE_TOOLS_SWITCH}.checked`), 'the page forgot that the sample tools are on');
     expect(page.problems.length === 0, `console problems: ${page.problems.join(' | ')}`);
@@ -281,11 +287,11 @@ async function runTurnedPhone(baseUrl) {
   try {
     await page.goto(`${baseUrl}?lang=ko`);
     await page.evaluate(chooseEngine('google', 'gemini-3.8-live'));
-    await page.evaluate("inApp('[part=\"tabs\"] [data-tab=\"conversation\"]').click()");
+    await page.evaluate('inApp(\'[part="tabs"] [data-tab="conversation"]\').click()');
     await page.evaluate(click('session-toggle'));
     await page.waitFor(`${count('.bubble.bot')} >= 1`);
     await checkLayout(page, expect, 'sideways');
-    expect(await page.evaluate(CONVERSATION_HEIGHT) >= READABLE_CONVERSATION_PX, 'sideways: the conversation has no room');
+    expect((await page.evaluate(CONVERSATION_HEIGHT)) >= READABLE_CONVERSATION_PX, 'sideways: the conversation has no room');
     expect(await page.evaluate(COMPOSER_ON_SCREEN), 'sideways: the message box is off the screen');
     await page.resize(PHONE);
     await sleep(RESIZE_SETTLE_MS);
@@ -327,22 +333,39 @@ async function runEmbedded(baseUrl) {
     })()`);
     await page.installAppHelpers();
     await page.waitFor("appRoot()?.querySelector('[part=\"session-toggle\"]')?.textContent === 'Go'");
-    await page.waitFor(`getComputedStyle(inApp('[part="session-toggle"]')).backgroundColor === ${JSON.stringify(HOST_ACCENT)}`, { timeoutMs: STYLE_SETTLE_MS }).catch(() => {});
-    expect(await page.evaluate("getComputedStyle(inApp('[part=\"session-toggle\"]')).backgroundColor") === HOST_ACCENT, 'the host color variable did not reach the start button');
-    expect(await page.evaluate("getComputedStyle(inApp('[part=\"session-toggle\"]')).fontSize") !== HOST_BUTTON_FONT, 'the host button style leaked into the component');
-    expect(await page.evaluate("getComputedStyle(document.querySelector('.host-button')).fontSize") === HOST_BUTTON_FONT, 'the component changed the host page');
-    expect(await page.evaluate(displayOf('[part="tabs"]')) === 'flex', 'a 700px box did not switch to the narrow layout');
+    await page
+      .waitFor(`getComputedStyle(inApp('[part="session-toggle"]')).backgroundColor === ${JSON.stringify(HOST_ACCENT)}`, { timeoutMs: STYLE_SETTLE_MS })
+      .catch(() => {});
+    expect(
+      (await page.evaluate('getComputedStyle(inApp(\'[part="session-toggle"]\')).backgroundColor')) === HOST_ACCENT,
+      'the host color variable did not reach the start button',
+    );
+    expect(
+      (await page.evaluate('getComputedStyle(inApp(\'[part="session-toggle"]\')).fontSize')) !== HOST_BUTTON_FONT,
+      'the host button style leaked into the component',
+    );
+    expect(
+      (await page.evaluate("getComputedStyle(document.querySelector('.host-button')).fontSize")) === HOST_BUTTON_FONT,
+      'the component changed the host page',
+    );
+    expect((await page.evaluate(displayOf('[part="tabs"]'))) === 'flex', 'a 700px box did not switch to the narrow layout');
     expect(await page.evaluate("inApp('.key-field').textContent.includes('Provided by this page')"), 'an injected key was not shown as provided');
-    expect(await page.evaluate("inApp('textarea[id$=\"-field-instructions\"]').disabled"), 'a locked field can still be edited');
-    expect(await page.evaluate("[...inApp('select[id$=\"-preset\"]').options].at(-1).value") === 'calm', 'the host preset is not listed after the built-in ones');
-    expect(await page.evaluate("document.querySelector('[data-playground-host]').getBoundingClientRect().height") === EMBED_BOX.height, 'the component did not stay in its box');
+    expect(await page.evaluate('inApp(\'textarea[id$="-field-instructions"]\').disabled'), 'a locked field can still be edited');
+    expect(
+      (await page.evaluate('[...inApp(\'select[id$="-preset"]\').options].at(-1).value')) === 'calm',
+      'the host preset is not listed after the built-in ones',
+    );
+    expect(
+      (await page.evaluate("document.querySelector('[data-playground-host]').getBoundingClientRect().height")) === EMBED_BOX.height,
+      'the component did not stay in its box',
+    );
     await page.evaluate("inApp('[part=\"connection-switch\"]').querySelectorAll('button')[1].click()");
     await page.evaluate(click('session-toggle'));
-    await page.evaluate("inApp('[part=\"tabs\"] [data-tab=\"conversation\"]').click()");
+    await page.evaluate('inApp(\'[part="tabs"] [data-tab="conversation"]\').click()');
     await page.waitFor(`${count('.bubble.bot')} >= 1`);
-    expect(await loudestMeterLevel(page) > -60, 'the demo voice did not load from the bundle folder');
-    await page.evaluate("window.playground.destroy()");
-    expect(await page.evaluate("appRoot().childNodes.length") === 0, 'destroy left the component on the page');
+    expect((await loudestMeterLevel(page)) > -60, 'the demo voice did not load from the bundle folder');
+    await page.evaluate('window.playground.destroy()');
+    expect((await page.evaluate('appRoot().childNodes.length')) === 0, 'destroy left the component on the page');
     expect((await page.evaluate(savedRecords('host-test'))).length === 1, 'the session was not saved under the host prefix');
     expect(page.problems.length === 0, `console problems: ${page.problems.join(' | ')}`);
   } catch (error) {
@@ -387,10 +410,10 @@ async function runParts(baseUrl) {
       return true;
     })()`);
     await page.waitFor(`${inPart('conversation', '.bubble.bot')} !== null`);
-    expect(await page.evaluate(`getComputedStyle(${inPart('conversation', '.bubble.bot')}).borderRadius`) !== '0px', 'the part did not load its style sheet');
-    expect(await page.evaluate(`${inPart('log', '.log-rows')}.children.length`) > 0, 'the event log part shows no events');
-    expect(await page.evaluate(`${inPart('metrics', 'dl')}.children.length`) > 0, 'the metrics part is empty');
-    expect(await page.evaluate(`${inPart('model-wave', 'canvas')}.getBoundingClientRect().width`) > 0, 'the waveform part has no canvas');
+    expect((await page.evaluate(`getComputedStyle(${inPart('conversation', '.bubble.bot')}).borderRadius`)) !== '0px', 'the part did not load its style sheet');
+    expect((await page.evaluate(`${inPart('log', '.log-rows')}.children.length`)) > 0, 'the event log part shows no events');
+    expect((await page.evaluate(`${inPart('metrics', 'dl')}.children.length`)) > 0, 'the metrics part is empty');
+    expect((await page.evaluate(`${inPart('model-wave', 'canvas')}.getBoundingClientRect().width`)) > 0, 'the waveform part has no canvas');
     await page.evaluate('window.partsSession.close()');
     expect(page.problems.length === 0, `console problems: ${page.problems.join(' | ')}`);
   } catch (error) {
@@ -417,24 +440,26 @@ async function runReadmePage() {
   const host = createServer((request, response) => response.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end(html));
   const hostUrl = `http://127.0.0.1:${await listenOnAnyPort(host)}/`;
   const page = await openPage(DESKTOP);
-  const lastPreset = "[...inApp('select[id$=\"-preset\"]').options].at(-1).textContent";
+  const lastPreset = '[...inApp(\'select[id$="-preset"]\').options].at(-1).textContent';
   try {
     await page.goto(hostUrl);
     expect(html.includes(`127.0.0.1:${filesPort}`), 'its files do not come from the published package');
-    expect(await page.evaluate("appRoot().host.getBoundingClientRect().height === window.innerHeight"), 'the playground does not fill the page');
+    expect(await page.evaluate('appRoot().host.getBoundingClientRect().height === window.innerHeight'), 'the playground does not fill the page');
     await checkLayout(page, expect, 'one script tag');
-    await page.evaluate("allInApp('button').find((button) => [button.title, button.getAttribute('aria-label'), button.textContent.trim()].includes('Save these settings as a preset')).click()");
+    await page.evaluate(
+      "allInApp('button').find((button) => [button.title, button.getAttribute('aria-label'), button.textContent.trim()].includes('Save these settings as a preset')).click()",
+    );
     await page.evaluate(`(() => {
       const name = inApp('input[id$="-preset-name"]');
       name.value = 'Mine';
       name.form.requestSubmit();
     })()`);
     await page.goto(hostUrl);
-    expect(await page.evaluate(lastPreset) === 'Mine', 'a saved preset did not come back on the next visit');
+    expect((await page.evaluate(lastPreset)) === 'Mine', 'a saved preset did not come back on the next visit');
     await page.evaluate("inApp('[part=\"connection-switch\"]').querySelectorAll('button')[1].click()");
     await page.evaluate(click('session-toggle'));
     await page.waitFor(`${count('.bubble.bot')} >= 1`);
-    expect(await loudestMeterLevel(page) > -60, 'the demo voice did not load from the other origin');
+    expect((await loudestMeterLevel(page)) > -60, 'the demo voice did not load from the other origin');
     await page.evaluate(click('session-toggle'));
     await page.waitFor(SESSION_ENDED);
     expect((await page.evaluate(savedRecords('nunchi-voice'))).length === 1, 'the session was not kept in the history');
@@ -453,9 +478,9 @@ async function rehearseLiveCheck(baseUrl) {
   const named = (message) => `rehearsal of the live check: ${message}`;
   try {
     const reports = await runLiveCheck({ baseUrl, rehearse: true, withTools: true });
-    return reports.flatMap((report) => report.results
-      .filter((entry) => entry.outcome === 'FAIL')
-      .map((entry) => named(`${report.engine}, ${entry.step}: ${entry.detail}`)));
+    return reports.flatMap((report) =>
+      report.results.filter((entry) => entry.outcome === 'FAIL').map((entry) => named(`${report.engine}, ${entry.step}: ${entry.detail}`)),
+    );
   } catch (error) {
     return [named(error.message)];
   }
@@ -473,16 +498,23 @@ async function runServerScenario(baseUrl) {
   const orders = createLocalMcpServer();
   const address = `http://localhost:${await listenOnAnyPort(orders.server)}/mcp`;
   const page = await openPage({ ...DESKTOP, colorScheme: 'dark', fakeMicrophone: true, initScript: FAKE_PROVIDERS_SCRIPT });
-  const callFromModel = (id, name) => page.evaluate(`fakeProvider.socket().deliver(${JSON.stringify({ toolCall: { functionCalls: [{ id, name, args: { order_id: '42' } }] } })})`);
+  const callFromModel = (id, name) =>
+    page.evaluate(`fakeProvider.socket().deliver(${JSON.stringify({ toolCall: { functionCalls: [{ id, name, args: { order_id: '42' } }] } })})`);
   const cardState = (index) => `allInApp('.tool-card')[${index}]?.dataset.state`;
-  const openWindow = "inApp('[id$=\"-mcp-open\"]').click()";
+  const openWindow = 'inApp(\'[id$="-mcp-open"]\').click()';
   const closeWindow = "inApp('.mcp-head button').click()";
   try {
     await page.goto(`${baseUrl}?lang=en`);
-    expect(await page.evaluate("performance.getEntriesByType('resource').every((entry) => !entry.name.includes('inspector'))"), 'the MCP screen was loaded before anybody asked for it');
+    expect(
+      await page.evaluate("performance.getEntriesByType('resource').every((entry) => !entry.name.includes('inspector'))"),
+      'the MCP screen was loaded before anybody asked for it',
+    );
     await page.evaluate(openWindow);
     await page.waitFor("Boolean(inApp('.mcp-screen input[name=url]'))");
-    expect(await page.evaluate("allInApp('.mcp-screen button').every((button) => getComputedStyle(button).whiteSpace === 'normal')"), 'our button style reached into the server window');
+    expect(
+      await page.evaluate("allInApp('.mcp-screen button').every((button) => getComputedStyle(button).whiteSpace === 'normal')"),
+      'our button style reached into the server window',
+    );
     await page.evaluate(`(() => { const field = inApp('.mcp-screen input[name=url]'); field.focus(); field.value = ${JSON.stringify(address)}; })()`);
     await page.pressEnter();
     await page.waitFor("inApp('.mcp-offered').textContent.startsWith('2 ')");
@@ -494,7 +526,9 @@ async function runServerScenario(baseUrl) {
     await page.evaluate(closeWindow);
     await startWithKey(page, ACCEPTED_KEY);
     await page.waitFor(stateIs('ready'));
-    const [{ name: statusTool }, { name: invoiceTool }] = await page.evaluate("fakeProvider.socket().sent[0].setup.tools.flatMap((group) => group.functionDeclarations ?? [])");
+    const [{ name: statusTool }, { name: invoiceTool }] = await page.evaluate(
+      'fakeProvider.socket().sent[0].setup.tools.flatMap((group) => group.functionDeclarations ?? [])',
+    );
 
     await callFromModel('call_status', statusTool);
     await page.waitFor(`${cardState(0)} === 'done'`);
@@ -503,7 +537,10 @@ async function runServerScenario(baseUrl) {
     expect(await page.evaluate("inApp('.tool-trace-body').scrollTop === 0 && inApp('.vap').scrollTop === 0"), 'opening the exchange of a call moved the page');
     await callFromModel('call_invoice', invoiceTool);
     await page.waitFor(`${cardState(1)} === 'failed'`);
-    expect(await page.evaluate("allInApp('.tool-card')[1].textContent.includes('The invoice service is closed.')"), 'the reason of a failed tool is not on its card');
+    expect(
+      await page.evaluate("allInApp('.tool-card')[1].textContent.includes('The invoice service is closed.')"),
+      'the reason of a failed tool is not on its card',
+    );
     await checkLayout(page, expect, 'tool cards of a server');
     await page.evaluate("inApp('.tool-open').click()");
     await page.waitFor("allInApp('.mcp-screen input').some((field) => field.value === '42')");
@@ -518,7 +555,10 @@ async function runServerScenario(baseUrl) {
     await page.evaluate(click('session-toggle'));
     await page.waitFor(stateIs('ready'));
     expect(orders.received.length > callsBefore, 'a saved server was not connected at the start');
-    expect(await page.evaluate("fakeProvider.socket().sent[0].setup.tools.flatMap((group) => group.functionDeclarations ?? []).length") === 2, 'the tools of a saved server were not offered');
+    expect(
+      (await page.evaluate('fakeProvider.socket().sent[0].setup.tools.flatMap((group) => group.functionDeclarations ?? []).length')) === 2,
+      'the tools of a saved server were not offered',
+    );
     await page.evaluate(click('session-toggle'));
     await page.waitFor(SESSION_ENDED);
 
@@ -526,20 +566,28 @@ async function runServerScenario(baseUrl) {
     await page.evaluate(chooseIn('tools-server-0-mode-0', 'ask'));
     await page.evaluate(chooseIn('tools-server-0-mode-1', 'off'));
     await page.evaluate(chooseIn('tools-server-0-alias', 'my shop'));
-    expect(await page.evaluate("inApp('.source-details').open && inApp('[id$=\"-tools-server-0-alias\"]').value === 'my_shop'"), 'a changed short name was not taken, or closed the tool settings');
+    expect(
+      await page.evaluate("inApp('.source-details').open && inApp('[id$=\"-tools-server-0-alias\"]').value === 'my_shop'"),
+      'a changed short name was not taken, or closed the tool settings',
+    );
     await checkLayout(page, expect, 'tool settings');
     await page.evaluate(click('voice-open'));
     await page.waitFor(stateIs('ready'));
-    const offered = await page.evaluate("fakeProvider.socket().sent[0].setup.tools.flatMap((group) => group.functionDeclarations ?? []).map((tool) => tool.name)");
+    const offered = await page.evaluate(
+      'fakeProvider.socket().sent[0].setup.tools.flatMap((group) => group.functionDeclarations ?? []).map((tool) => tool.name)',
+    );
     expect(offered.join() === 'my_shop__order_status', `the tool settings were not used: ${offered.join()}`);
     const runsBefore = orders.received.length;
     await callFromModel('call_asked', offered[0]);
     await page.waitFor("inApp('.voice-ask').checkVisibility()");
     expect(orders.received.length === runsBefore, 'a tool ran before anybody allowed it');
     await checkLayout(page, expect, 'approval in voice mode');
-    expect(await page.evaluate(cardState(0)) === 'asked', 'the model was not told to ask while the person talks');
+    expect((await page.evaluate(cardState(0))) === 'asked', 'the model was not told to ask while the person talks');
     await page.evaluate("inApp('.voice-ask button').click()");
-    expect(await page.evaluate("!inApp('.voice-ask').checkVisibility() && allInApp('.bubble.user').at(-1).textContent.includes('Yes, go ahead.')"), 'the button of a question did not answer it');
+    expect(
+      await page.evaluate("!inApp('.voice-ask').checkVisibility() && allInApp('.bubble.user').at(-1).textContent.includes('Yes, go ahead.')"),
+      'the button of a question did not answer it',
+    );
     await callFromModel('call_allowed', offered[0]);
     await page.waitFor(`${cardState(1)} === 'done'`);
 
@@ -552,7 +600,10 @@ async function runServerScenario(baseUrl) {
     expect(orders.received.length === runsSoFar, 'a tool ran before the model called it again');
     await callFromModel('call_spoken_again', offered[0]);
     await page.waitFor(`${cardState(3)} === 'done'`);
-    expect(await page.evaluate("allInApp('.tool-card')[3].querySelector('.tool-note').textContent.includes('Yes, please.')"), 'the words that allowed a tool are not on its card');
+    expect(
+      await page.evaluate("allInApp('.tool-card')[3].querySelector('.tool-note').textContent.includes('Yes, please.')"),
+      'the words that allowed a tool are not on its card',
+    );
     expect(page.problems.length === 0, `console problems: ${page.problems.join(' | ')}`);
   } catch (error) {
     failures.push(`mcp server: ${error.message}`);
@@ -572,7 +623,8 @@ async function runHostTools(baseUrl) {
   const orders = createLocalMcpServer({ token });
   const address = `http://localhost:${await listenOnAnyPort(orders.server)}/mcp`;
   const page = await openPage({ ...DESKTOP, fakeMicrophone: true, initScript: FAKE_PROVIDERS_SCRIPT });
-  const callFromModel = (id, name, args) => page.evaluate(`fakeProvider.socket().deliver(${JSON.stringify({ toolCall: { functionCalls: [{ id, name, args }] } })})`);
+  const callFromModel = (id, name, args) =>
+    page.evaluate(`fakeProvider.socket().deliver(${JSON.stringify({ toolCall: { functionCalls: [{ id, name, args }] } })})`);
   const cardState = (index) => `allInApp('.tool-card')[${index}]?.dataset.state`;
   try {
     await page.goto(new URL('../', baseUrl).href, { waitForApp: false });
@@ -592,19 +644,28 @@ async function runHostTools(baseUrl) {
     })()`);
     await page.installAppHelpers();
     await page.waitFor("allInApp('.source-name').length === 2");
-    expect(await page.evaluate("allInApp('.source-name').map((name) => name.textContent).join()") === 'Shop orders,Tools of this page', 'the server and the functions of the page are not listed');
+    expect(
+      (await page.evaluate("allInApp('.source-name').map((name) => name.textContent).join()")) === 'Shop orders,Tools of this page',
+      'the server and the functions of the page are not listed',
+    );
     await checkLayout(page, expect, 'tools of the host');
     await page.evaluate(click('session-toggle'));
     await page.waitFor(stateIs('ready'));
-    const offered = await page.evaluate("fakeProvider.socket().sent[0].setup.tools.flatMap((group) => group.functionDeclarations ?? []).map((tool) => tool.name)");
+    const offered = await page.evaluate(
+      'fakeProvider.socket().sent[0].setup.tools.flatMap((group) => group.functionDeclarations ?? []).map((tool) => tool.name)',
+    );
     expect(offered.length === 3 && offered.includes('page_title'), `not every tool was offered: ${offered.join()}`);
     await callFromModel('call_page', 'page_title', {});
     await page.waitFor(`${cardState(0)} === 'done'`);
-    await callFromModel('call_server', offered.find((name) => name.endsWith('order_status')), { order_id: '42' });
+    await callFromModel(
+      'call_server',
+      offered.find((name) => name.endsWith('order_status')),
+      { order_id: '42' },
+    );
     await page.waitFor(`${cardState(1)} === 'done'`);
     await page.evaluate("allInApp('.tool-trace').at(-1).open = true");
     await page.waitFor("allInApp('.tool-trace-body').at(-1).textContent.includes('tools/call')");
-    expect(!(await page.evaluate("appRoot().textContent")).includes(token), 'a header value of the host is on the screen');
+    expect(!(await page.evaluate('appRoot().textContent')).includes(token), 'a header value of the host is on the screen');
     await page.evaluate("allInApp('.tool-open').at(-1).click()");
     await page.waitFor("allInApp('.mcp-screen input').some((field) => field.value === '42')");
     expect(await page.evaluate("!inApp('.mcp-screen input[name=url]')"), 'a person can still add a server');
@@ -612,7 +673,9 @@ async function runHostTools(baseUrl) {
     await page.evaluate("inApp('.mcp-head button').click()");
     await page.evaluate(click('session-toggle'));
     await page.waitFor(SESSION_ENDED);
-    const kept = await page.evaluate('JSON.stringify([window.setups, window.playground.getToolSetup(), Object.entries(localStorage), Object.entries(sessionStorage)])');
+    const kept = await page.evaluate(
+      'JSON.stringify([window.setups, window.playground.getToolSetup(), Object.entries(localStorage), Object.entries(sessionStorage)])',
+    );
     expect(!kept.includes(token), 'a header value of the host was stored or handed back');
     await page.evaluate('window.playground.destroy()');
     expect(page.problems.length === 0, `console problems: ${page.problems.join(' | ')}`);
@@ -707,7 +770,9 @@ const CHECKS = {
   live: { size: LIVE_SCENARIO_COUNT + 1, run: () => [runLiveScenarios(baseUrl), rehearseLiveCheck(baseUrl)] },
 };
 const only = process.argv.find((argument) => argument.startsWith('--only='))?.slice('--only='.length);
-const chosen = Object.entries(CHECKS).filter(([name]) => !only || name === only).map(([, check]) => check);
+const chosen = Object.entries(CHECKS)
+  .filter(([name]) => !only || name === only)
+  .map(([, check]) => check);
 if (!chosen.length) throw new Error(`--only takes one of ${Object.keys(CHECKS).join(', ')}`);
 const failures = (await Promise.all(chosen.flatMap((check) => check.run()))).flat();
 server.close();

@@ -180,7 +180,7 @@ export function createSession({ adapter, settings, transport, tools = [], prices
   }
 
   function sayFarewell() {
-    const farewell = live && !closing ? adapter.farewellMessages?.() ?? [] : [];
+    const farewell = live && !closing ? (adapter.farewellMessages?.() ?? []) : [];
     for (const message of farewell) send(message);
     return farewell.length > 0;
   }

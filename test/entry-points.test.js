@@ -29,7 +29,10 @@ function demoSession(adapterId = 'gemini-live') {
 
 test('the engine entry lists every engine and platform and builds a demo transport without a screen', () => {
   assert.deepEqual(ADAPTERS.map((adapter) => adapter.id).sort(), ['gemini-live', 'openai-live', 'openai-realtime']);
-  assert.deepEqual(PLATFORMS.map((platform) => platform.id), ['google', 'openai']);
+  assert.deepEqual(
+    PLATFORMS.map((platform) => platform.id),
+    ['google', 'openai'],
+  );
   for (const adapter of ADAPTERS) {
     const transport = createDemoTransport(adapter.id, { language: 'ko' });
     assert.equal(typeof transport.open, 'function');

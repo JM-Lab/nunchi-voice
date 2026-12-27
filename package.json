@@ -77,14 +77,17 @@
     "serve": "node scripts/serve.js",
     "test": "node --test \"test/**/*.test.js\"",
     "check": "node scripts/check-style.js",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
     "check:browser": "node scripts/build.js && node scripts/browser-check.js",
     "check:live": "node scripts/live-check.js",
     "screenshots": "node scripts/build.js && node scripts/capture-screenshots.js",
-    "prepublishOnly": "npm run check && npm test && npm run build"
+    "prepublishOnly": "npm run check && npm run format:check && npm test && npm run build"
   },
   "devDependencies": {
     "esbuild": "0.28.2",
-    "mcp-inspector-web": "0.1.5"
+    "mcp-inspector-web": "0.1.5",
+    "prettier": "3.10.3"
   },
   "publishConfig": {
     "access": "public"

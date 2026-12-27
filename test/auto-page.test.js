@@ -18,7 +18,10 @@ await import('../src/auto.js');
 
 const within = (suffix) => host.descendants().find((node) => node.id.endsWith(`-${suffix}`)) ?? null;
 const settings = () => host.descendants().find((node) => node.getAttribute('part') === 'settings');
-const presetNames = () => within('preset').querySelectorAll('option').map((option) => option.textContent);
+const presetNames = () =>
+  within('preset')
+    .querySelectorAll('option')
+    .map((option) => option.textContent);
 
 test('without an element of its own the entry fills the page, so one script tag is a whole page', async () => {
   browser.dom.body.replaceChildren();
@@ -41,8 +44,17 @@ test('a preset saved on the page is offered at once, chosen, and gone again when
   within('preset-name').value = 'Kept by the page';
   settings().querySelector('form').dispatch('submit');
   assert.ok(presetNames().includes('Kept by the page'));
-  assert.equal(within('preset').querySelectorAll('option').find((option) => option.selected).textContent, 'Kept by the page', 'the saved preset is the chosen one');
-  assert.deepEqual(JSON.parse(localStorage.getItem('nunchi-voice.saved-presets')).map((preset) => preset.name), ['Kept by the page']);
+  assert.equal(
+    within('preset')
+      .querySelectorAll('option')
+      .find((option) => option.selected).textContent,
+    'Kept by the page',
+    'the saved preset is the chosen one',
+  );
+  assert.deepEqual(
+    JSON.parse(localStorage.getItem('nunchi-voice.saved-presets')).map((preset) => preset.name),
+    ['Kept by the page'],
+  );
   findByText(settings(), 'button', translate('preset.delete')).dispatch('click');
   assert.equal(presetNames().includes('Kept by the page'), false);
   assert.deepEqual(JSON.parse(localStorage.getItem('nunchi-voice.saved-presets')), []);

@@ -1,6 +1,4 @@
-import {
-  MOCK_TURN_GAP_MS, cutWordCount, groupPieces, latencyForTurn, speakingMs, spokenWords, startingAt, wordPieces,
-} from './timeline.js';
+import { MOCK_TURN_GAP_MS, cutWordCount, groupPieces, latencyForTurn, speakingMs, spokenWords, startingAt, wordPieces } from './timeline.js';
 
 const FIRST_TURN_AT_MS = 1400;
 const TOOL_CALL_AFTER_MS = 480;
@@ -54,11 +52,29 @@ function responseEntries({ text, voice, startMs, latencyMs, responseId, itemId, 
 
 function callEntries({ toolScene, startMs, responseId, inputTokens }) {
   const callAtMs = startMs + TOOL_CALL_AFTER_MS;
-  const item = { id: 'item_call_1', type: 'function_call', status: 'completed', call_id: 'call_mock_1', name: toolScene.tool, arguments: JSON.stringify(toolScene.args) };
+  const item = {
+    id: 'item_call_1',
+    type: 'function_call',
+    status: 'completed',
+    call_id: 'call_mock_1',
+    name: toolScene.tool,
+    arguments: JSON.stringify(toolScene.args),
+  };
   const usage = { input_token_details: { audio_tokens: inputTokens, text_tokens: 160 }, output_token_details: { audio_tokens: 0, text_tokens: 18 } };
   const entries = [
     { delayMs: startMs + 40, message: { type: 'response.created', response: { id: responseId, status: 'in_progress' } } },
-    { delayMs: callAtMs, message: { type: 'response.function_call_arguments.done', response_id: responseId, item_id: item.id, output_index: 0, call_id: item.call_id, name: item.name, arguments: item.arguments } },
+    {
+      delayMs: callAtMs,
+      message: {
+        type: 'response.function_call_arguments.done',
+        response_id: responseId,
+        item_id: item.id,
+        output_index: 0,
+        call_id: item.call_id,
+        name: item.name,
+        arguments: item.arguments,
+      },
+    },
     { delayMs: callAtMs + 5, message: { type: 'response.output_item.done', response_id: responseId, output_index: 0, item } },
     { delayMs: callAtMs + 20, message: { type: 'response.done', response: { id: responseId, status: 'completed', output: [item], usage } } },
   ];
@@ -126,7 +142,9 @@ export function createRealtimeMockScript({ dialogue, typedReply, toolScene, voic
   function reply(message) {
     if (message.type === 'session.update') return [{ delayMs: 60, message: { type: 'session.updated', session: message.session } }];
     if (message.type === 'conversation.item.truncate') {
-      return [{ delayMs: 40, message: { type: 'conversation.item.truncated', item_id: message.item_id, content_index: 0, audio_end_ms: message.audio_end_ms } }];
+      return [
+        { delayMs: 40, message: { type: 'conversation.item.truncated', item_id: message.item_id, content_index: 0, audio_end_ms: message.audio_end_ms } },
+      ];
     }
     if (message.type === 'conversation.item.create' && message.item.type === 'function_call_output') {
       toolAnswer = { isError: message.item.output.startsWith('{"error":') };

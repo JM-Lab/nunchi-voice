@@ -39,7 +39,18 @@ test('gemini declares functions by json schema and reports each call and each ca
     { functionDeclarations: [{ name: TOOL.name, description: TOOL.description, parametersJsonSchema: TOOL.inputSchema }] },
   ]);
   const state = geminiLiveAdapter.createState();
-  const calls = geminiLiveAdapter.normalize({ toolCall: { functionCalls: [{ id: 'f1', name: TOOL.name, args: { path: 'a.txt' } }, { id: 'f2', name: TOOL.name }] } }, state, 0);
+  const calls = geminiLiveAdapter.normalize(
+    {
+      toolCall: {
+        functionCalls: [
+          { id: 'f1', name: TOOL.name, args: { path: 'a.txt' } },
+          { id: 'f2', name: TOOL.name },
+        ],
+      },
+    },
+    state,
+    0,
+  );
   assert.deepEqual(calls, [
     { type: 'tool.call', callId: 'f1', name: TOOL.name, args: { path: 'a.txt' }, origin: 'model' },
     { type: 'tool.call', callId: 'f2', name: TOOL.name, args: {}, origin: 'model' },
@@ -49,12 +60,26 @@ test('gemini declares functions by json schema and reports each call and each ca
 
 test('gemini gets the answers of calls that came together in one message, because it calls again when they come one by one', () => {
   const conversation = conversationWith(geminiLiveAdapter);
-  const callBoth = { toolCall: { functionCalls: [{ id: 'f1', name: TOOL.name }, { id: 'f2', name: TOOL.name }] } };
+  const callBoth = {
+    toolCall: {
+      functionCalls: [
+        { id: 'f1', name: TOOL.name },
+        { id: 'f2', name: TOOL.name },
+      ],
+    },
+  };
   conversation.receive(callBoth);
   assert.deepEqual(conversation.answer('f2', { lines: 2 }), []);
-  assert.deepEqual(conversation.answer('f1', 'no such file', true), [{
-    toolResponse: { functionResponses: [{ id: 'f2', name: TOOL.name, response: { result: { lines: 2 } } }, { id: 'f1', name: TOOL.name, response: { error: 'no such file' } }] },
-  }]);
+  assert.deepEqual(conversation.answer('f1', 'no such file', true), [
+    {
+      toolResponse: {
+        functionResponses: [
+          { id: 'f2', name: TOOL.name, response: { result: { lines: 2 } } },
+          { id: 'f1', name: TOOL.name, response: { error: 'no such file' } },
+        ],
+      },
+    },
+  ]);
   conversation.receive(callBoth);
   conversation.receive({ toolCall: { functionCalls: [{ id: 'f3', name: TOOL.name }] } });
   assert.equal(conversation.answer('f3', 'three')[0].toolResponse.functionResponses[0].id, 'f3', 'a later call does not wait for an earlier message');
@@ -63,10 +88,20 @@ test('gemini gets the answers of calls that came together in one message, becaus
 test('gemini does not wait for a call it took back', () => {
   const conversation = conversationWith(geminiLiveAdapter);
   const cancelled = { toolCallCancellation: { ids: ['f2'] } };
-  conversation.receive({ toolCall: { functionCalls: [{ id: 'f1', name: TOOL.name }, { id: 'f2', name: TOOL.name }] } });
+  conversation.receive({
+    toolCall: {
+      functionCalls: [
+        { id: 'f1', name: TOOL.name },
+        { id: 'f2', name: TOOL.name },
+      ],
+    },
+  });
   conversation.answer('f1', 'one');
   conversation.receive(cancelled);
-  assert.deepEqual(conversation.replies(cancelled).map((message) => message.toolResponse.functionResponses.map(({ id }) => id)), [['f1']]);
+  assert.deepEqual(
+    conversation.replies(cancelled).map((message) => message.toolResponse.functionResponses.map(({ id }) => id)),
+    [['f1']],
+  );
   conversation.receive({ toolCall: { functionCalls: [{ id: 'f4', name: TOOL.name }] } });
   conversation.receive({ toolCallCancellation: { ids: ['f4'] } });
   assert.deepEqual(conversation.replies({ toolCallCancellation: { ids: ['f4'] } }), [], 'a message with nothing left to answer gets no answer');
@@ -88,7 +123,9 @@ test('realtime goes on once after two calls in one response, whichever comes las
   const ended = { type: 'response.done', response: { id: 'r1', status: 'completed' } };
   answeredLast.receive(ended);
   assert.deepEqual(answeredLast.replies(ended), []);
-  assert.deepEqual(answeredLast.answer('c1', 'one'), [{ type: 'conversation.item.create', item: { type: 'function_call_output', call_id: 'c1', output: 'one' } }]);
+  assert.deepEqual(answeredLast.answer('c1', 'one'), [
+    { type: 'conversation.item.create', item: { type: 'function_call_output', call_id: 'c1', output: 'one' } },
+  ]);
   assert.deepEqual(answeredLast.answer('c2', { two: 2 })[1], CONTINUE);
 
   const endedLast = conversationWith(openaiRealtimeAdapter);
@@ -127,7 +164,10 @@ test('gpt-live gives the tools to the delegation model and lists them in the pro
   assert.equal(session.delegation.responses.model, OPENAI_LIVE_DATA.delegationModel);
   assert.deepEqual(session.delegation.responses.tools, [{ type: 'function', name: TOOL.name, description: TOOL.description, parameters: TOOL.inputSchema }]);
   assert.equal('tools' in session, false);
-  assert.ok(session.instructions.startsWith('Be brief.\n\nDelegation policy:\nBackend tools:\n- files__read: Read a file. Give the path.\n'), session.instructions);
+  assert.ok(
+    session.instructions.startsWith('Be brief.\n\nDelegation policy:\nBackend tools:\n- files__read: Read a file. Give the path.\n'),
+    session.instructions,
+  );
   assert.match(session.instructions, /Delegate to the backend when/);
   assert.equal(requestWithTools(openaiLiveAdapter, { delegationModel: 'gpt-6-sol' }).body.session.delegation.responses.model, 'gpt-6-sol');
   assert.match(requestWithTools(openaiLiveAdapter, { model: 'gpt-live-1' }).body.session.instructions, /Generate <\|SpawnThinking\|> when/);
@@ -156,6 +196,10 @@ test('gpt-live reads calls from the wrapped backend events and shows the backend
 test('a backend that fails says why', () => {
   const talk = conversationWith(openaiLiveAdapter);
   talk.receive({ type: 'response.event', delegation_id: 'd1', event: { type: 'response.created', response: { id: 'r1' } } });
-  const events = talk.receive({ type: 'response.event', delegation_id: 'd1', event: { type: 'response.failed', response: { id: 'r1', error: { message: 'Model is overloaded.' } } } });
+  const events = talk.receive({
+    type: 'response.event',
+    delegation_id: 'd1',
+    event: { type: 'response.failed', response: { id: 'r1', error: { message: 'Model is overloaded.' } } },
+  });
   assert.deepEqual(events, [{ type: 'error', message: 'Model is overloaded.' }, { type: 'work.end' }]);
 });

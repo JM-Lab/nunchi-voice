@@ -50,13 +50,18 @@ test('the key host buys a gemini token with the key and hands the page the token
 });
 
 test('the key host makes the realtime call itself: a client secret holding the session, then the offer', async (testContext) => {
-  const { host, ask, requests } = await startKeyHost(testContext, (pathname) => (pathname.endsWith('/client_secrets') ? { body: { value: CLIENT_SECRET } } : { status: 201, body: ANSWER_SDP }));
+  const { host, ask, requests } = await startKeyHost(testContext, (pathname) =>
+    pathname.endsWith('/client_secrets') ? { body: { value: CLIENT_SECRET } } : { status: 201, body: ANSWER_SDP },
+  );
   assert.deepEqual(await (await ask(`${host.doorway}/credential`, { adapterId: 'openai-realtime' })).json(), { exchange: true });
   assert.equal(requests.length, 0, 'nothing is bought until the page has an offer');
   const sessionRequest = sessionRequestOf('openai-realtime');
   const reply = await (await ask(`${host.doorway}/exchange`, { adapterId: 'openai-realtime', sessionRequest, offerSdp: OFFER_SDP })).json();
   assert.deepEqual(reply, { sdp: ANSWER_SDP });
-  assert.deepEqual(requests.map((request) => request.pathname), ['/v1/realtime/client_secrets', '/v1/realtime/calls']);
+  assert.deepEqual(
+    requests.map((request) => request.pathname),
+    ['/v1/realtime/client_secrets', '/v1/realtime/calls'],
+  );
   assert.equal(requests[0].headers.Authorization, `Bearer ${SERVER_KEY}`);
   assert.deepEqual(JSON.parse(requests[0].body), sessionRequest.body);
   assert.equal(requests[1].headers.Authorization, `Bearer ${CLIENT_SECRET}`);
@@ -66,7 +71,10 @@ test('the key host makes the realtime call itself: a client secret holding the s
 });
 
 test('the key host starts a gpt-live session itself, with the offer inside the session request', async (testContext) => {
-  const { host, ask, requests } = await startKeyHost(testContext, () => ({ status: 201, body: { id: 'live_1', transport: { type: 'webrtc', sdp: ANSWER_SDP } } }));
+  const { host, ask, requests } = await startKeyHost(testContext, () => ({
+    status: 201,
+    body: { id: 'live_1', transport: { type: 'webrtc', sdp: ANSWER_SDP } },
+  }));
   const sessionRequest = sessionRequestOf('openai-live');
   const reply = await (await ask(`${host.doorway}/exchange`, { adapterId: 'openai-live', sessionRequest, offerSdp: OFFER_SDP })).json();
   assert.deepEqual(reply, { sdp: ANSWER_SDP });
@@ -107,7 +115,12 @@ test('keys come from the environment by platform, and flags from the command lin
   assert.equal(keyFrom({ OPENAI_API_KEY: '  ' }, 'openai'), null);
   assert.deepEqual(readArguments([]), { rehearse: false, keyInBrowser: false, allModels: false, withTools: false, withServer: false, only: [] });
   assert.deepEqual(readArguments(['--rehearse', '--key-in-browser', '--all-models', '--tools', '--mcp', '--only=openai-live,gemini-3.8-live']), {
-    rehearse: true, keyInBrowser: true, allModels: true, withTools: true, withServer: true, only: ['openai-live', 'gemini-3.8-live'],
+    rehearse: true,
+    keyInBrowser: true,
+    allModels: true,
+    withTools: true,
+    withServer: true,
+    only: ['openai-live', 'gemini-3.8-live'],
   });
 });
 

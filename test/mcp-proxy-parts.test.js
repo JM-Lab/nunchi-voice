@@ -52,7 +52,14 @@ test('a sent name has no run of underscores for a model to miscount, whatever le
 
 test('a tool list from outside is read again: bad items, repeats and tools hidden from the model are left out', () => {
   const tools = readTools([
-    { name: 'good', title: 'Good', description: 'Does good.', inputSchema: { type: 'object', properties: { city: { type: 'string' } } }, annotations: { readOnlyHint: true, destructiveHint: 'yes' }, secret: 1 },
+    {
+      name: 'good',
+      title: 'Good',
+      description: 'Does good.',
+      inputSchema: { type: 'object', properties: { city: { type: 'string' } } },
+      annotations: { readOnlyHint: true, destructiveHint: 'yes' },
+      secret: 1,
+    },
     { name: 'good', description: 'again' },
     { name: 'no-schema', inputSchema: { type: 'string' } },
     { name: 'for-the-screen', _meta: { ui: { visibility: ['app'] } } },
@@ -60,7 +67,13 @@ test('a tool list from outside is read again: bad items, repeats and tools hidde
     null,
   ]);
   assert.deepEqual(tools, [
-    { name: 'good', title: 'Good', description: 'Does good.', inputSchema: { type: 'object', properties: { city: { type: 'string' } } }, annotations: { readOnlyHint: true } },
+    {
+      name: 'good',
+      title: 'Good',
+      description: 'Does good.',
+      inputSchema: { type: 'object', properties: { city: { type: 'string' } } },
+      annotations: { readOnlyHint: true },
+    },
     { name: 'no-schema', description: '', inputSchema: { type: 'object', properties: {} }, annotations: {} },
   ]);
   assert.deepEqual(readTools('nothing'), []);
@@ -77,7 +90,10 @@ test('only a tool that says it is read-only runs without asking, and a choice fo
 });
 
 test('a tool result becomes one value a model can read', () => {
-  assert.deepEqual(toModelResult({ content: [{ type: 'text', text: 'ignored' }], structuredContent: { degrees: 21 } }, LIMIT), { output: { degrees: 21 }, isError: false });
+  assert.deepEqual(toModelResult({ content: [{ type: 'text', text: 'ignored' }], structuredContent: { degrees: 21 } }, LIMIT), {
+    output: { degrees: 21 },
+    isError: false,
+  });
   assert.deepEqual(toModelResult({ structuredContent: [1, 2] }, LIMIT), { output: [1, 2], isError: false });
   const parts = [
     { type: 'text', text: 'one' },
@@ -86,7 +102,10 @@ test('a tool result becomes one value a model can read', () => {
     { type: 'resource_link', name: 'report', uri: 'https://example.com/r' },
   ];
   assert.equal(toModelResult({ content: parts }, LIMIT).output, 'one\n[image image/png]\ninside\n[link report https://example.com/r]');
-  assert.deepEqual(toModelResult({ content: [{ type: 'text', text: 'City not found' }], structuredContent: {}, isError: true }, LIMIT), { output: 'City not found', isError: true });
+  assert.deepEqual(toModelResult({ content: [{ type: 'text', text: 'City not found' }], structuredContent: {}, isError: true }, LIMIT), {
+    output: 'City not found',
+    isError: true,
+  });
   assert.match(toModelResult({ content: [] }, LIMIT).output, /no content/);
   assert.match(toModelResult(undefined, LIMIT).output, /no content/);
 });
@@ -109,17 +128,19 @@ test('an address that is kept holds no user, password, query value or fragment, 
 });
 
 test('a setup from outside is read again, and what is written reads back the same', () => {
-  const setup = writeSetup(readSetup({
-    servers: [
-      { url: 'http://localhost:3001/mcp', alias: 'my tools', approval: 'always', tools: { echo: 'auto', drop: 'sometimes', __proto__: null } },
-      { url: 'http://localhost:3001/mcp', alias: 'again' },
-      { url: 'http://localhost:3002/mcp', alias: 'my tools', enabled: false, token: 'secret' },
-      { url: 'file:///etc/passwd' },
-      null,
-    ],
-    local: { samples: { enabled: false, tools: { roll_dice: 'off' } } },
-    callTimeoutMs: 5,
-  }));
+  const setup = writeSetup(
+    readSetup({
+      servers: [
+        { url: 'http://localhost:3001/mcp', alias: 'my tools', approval: 'always', tools: { echo: 'auto', drop: 'sometimes', __proto__: null } },
+        { url: 'http://localhost:3001/mcp', alias: 'again' },
+        { url: 'http://localhost:3002/mcp', alias: 'my tools', enabled: false, token: 'secret' },
+        { url: 'file:///etc/passwd' },
+        null,
+      ],
+      local: { samples: { enabled: false, tools: { roll_dice: 'off' } } },
+      callTimeoutMs: 5,
+    }),
+  );
   assert.deepEqual(setup, {
     servers: [
       { url: 'http://localhost:3001/mcp', alias: 'my_tools', enabled: true, approval: 'hint', tools: { echo: 'auto' } },

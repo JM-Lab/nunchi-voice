@@ -13,7 +13,11 @@ function licenseOf(packageDirectory) {
 }
 
 export function bundledLicenses({ metafile, rootDirectory }) {
-  const folders = new Set(Object.keys(metafile.inputs).map((file) => file.match(PACKAGE_FOLDER)?.[1]).filter(Boolean));
+  const folders = new Set(
+    Object.keys(metafile.inputs)
+      .map((file) => file.match(PACKAGE_FOLDER)?.[1])
+      .filter(Boolean),
+  );
   const licenses = [...folders].map((folder) => licenseOf(join(rootDirectory, folder))).sort((left, right) => left.name.localeCompare(right.name));
   return `The files in chunks/ bundle the packages below. Each is shown with its license.\n\n${licenses.map(({ text }) => text).join('\n')}`;
 }

@@ -3,7 +3,7 @@ import { acceptsTypedKey } from '../transports/credential.js';
 
 export function createCredentials({ sources, keyInput, keyStore }) {
   const hostSources = isPlainObject(sources) ? sources : {};
-  const fromHost = (platformId) => (Object.hasOwn(hostSources, platformId) ? hostSources[platformId] ?? null : null);
+  const fromHost = (platformId) => (Object.hasOwn(hostSources, platformId) ? (hostSources[platformId] ?? null) : null);
   const typedKey = (platformId) => (keyInput ? keyStore.read(platformId) : '');
 
   function keyState(platformId) {

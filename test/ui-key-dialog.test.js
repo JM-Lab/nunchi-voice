@@ -56,7 +56,12 @@ test('saving needs a key, warns about a key that looks like another company, and
   input.dispatch('input');
   assert.equal(warning(), '');
   let prevented = false;
-  input.dispatch('keydown', { key: 'Enter', preventDefault: () => { prevented = true; } });
+  input.dispatch('keydown', {
+    key: 'Enter',
+    preventDefault: () => {
+      prevented = true;
+    },
+  });
   assert.deepEqual(calls, [['save', { value: 'AIzaRealKey', remember: true }]]);
   assert.equal(prevented, true, 'the same enter must not also press the button that gets focus next');
 });
@@ -83,7 +88,11 @@ test('cancel and escape both cancel, and closing wipes the field and returns foc
   keyDialog.open({ platform: GOOGLE, platformLabel: 'Google', hasKey: false, remembered: false, returnFocus: () => opener });
   findByText(dialog, 'button', 'Cancel').dispatch('click');
   let prevented = false;
-  dialog.dispatch('cancel', { preventDefault: () => { prevented = true; } });
+  dialog.dispatch('cancel', {
+    preventDefault: () => {
+      prevented = true;
+    },
+  });
   assert.deepEqual(calls, [['cancel'], ['cancel']]);
   assert.equal(prevented, true, 'escape is handled here so the cancel can be recorded');
   input.value = 'AIzaTyped';

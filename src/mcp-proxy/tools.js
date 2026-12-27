@@ -42,13 +42,15 @@ export function readTools(candidates) {
 
 export function readLocalTools(candidates) {
   const list = Array.isArray(candidates) ? candidates : [];
-  return firstOfEachName(list.map((candidate) => {
-    const tool = readTool(candidate);
-    if (!tool) return null;
-    return {
-      ...tool,
-      run: typeof candidate.run === 'function' ? candidate.run : null,
-      approval: ['auto', 'ask'].includes(candidate.approval) ? candidate.approval : null,
-    };
-  }));
+  return firstOfEachName(
+    list.map((candidate) => {
+      const tool = readTool(candidate);
+      if (!tool) return null;
+      return {
+        ...tool,
+        run: typeof candidate.run === 'function' ? candidate.run : null,
+        approval: ['auto', 'ask'].includes(candidate.approval) ? candidate.approval : null,
+      };
+    }),
+  );
 }

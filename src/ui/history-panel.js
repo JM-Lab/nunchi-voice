@@ -20,7 +20,9 @@ function recordStats(record, translate) {
     translate(summary.botTurns === 1 ? 'history.oneReply' : 'history.replies', { count: summary.botTurns }),
     typeof summary.averageLatencyMs === 'number' ? translate('history.averageDelay', { seconds: (summary.averageLatencyMs / 1000).toFixed(2) }) : null,
     dollarsText(cost),
-  ].filter(Boolean).join(MIDDLE_DOT);
+  ]
+    .filter(Boolean)
+    .join(MIDDLE_DOT);
 }
 
 function recordItem(record, props) {
@@ -45,18 +47,25 @@ function recordItem(record, props) {
 
 export function renderHistoryPanel(container, props) {
   const { translate, records, maxRecords, sessionActive } = props;
-  replaceKeepingScroll(container, [
-    element('div', { className: 'drawer-head' }, [
-      element('h2', {}, translate('history.title')),
-      iconButton('close', translate('control.close'), { onClick: props.onClose }),
-    ]),
-    element('p', { className: 'hint' }, translate('history.notice', { count: maxRecords })),
-    sessionActive ? element('p', { className: 'hint strong' }, translate('history.stopFirst')) : null,
-    records.length
-      ? element('ul', { className: 'records' }, records.map((record) => recordItem(record, props)))
-      : element('p', { className: 'empty' }, translate('history.empty')),
-    records.length ? clearControls(props) : null,
-  ].filter(Boolean));
+  replaceKeepingScroll(
+    container,
+    [
+      element('div', { className: 'drawer-head' }, [
+        element('h2', {}, translate('history.title')),
+        iconButton('close', translate('control.close'), { onClick: props.onClose }),
+      ]),
+      element('p', { className: 'hint' }, translate('history.notice', { count: maxRecords })),
+      sessionActive ? element('p', { className: 'hint strong' }, translate('history.stopFirst')) : null,
+      records.length
+        ? element(
+            'ul',
+            { className: 'records' },
+            records.map((record) => recordItem(record, props)),
+          )
+        : element('p', { className: 'empty' }, translate('history.empty')),
+      records.length ? clearControls(props) : null,
+    ].filter(Boolean),
+  );
 }
 
 function clearControls({ translate, confirmingClear, onClear, onConfirmClear, onCancelClear }) {

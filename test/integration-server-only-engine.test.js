@@ -56,7 +56,16 @@ test('another engine of the same platform still takes a typed key', () => {
 
 test('with a server from the host the same engine connects, and a typed key is never an option', async () => {
   const offers = [];
-  const page = mountServerOnly({ credentials: { openai: { exchangeSdp: async (offerSdp) => { offers.push(offerSdp); return 'v=0 answer from the host'; } } } });
+  const page = mountServerOnly({
+    credentials: {
+      openai: {
+        exchangeSdp: async (offerSdp) => {
+          offers.push(offerSdp);
+          return 'v=0 answer from the host';
+        },
+      },
+    },
+  });
   assert.equal(page.sessionButton(), 'Start');
   page.pressSession();
   await settle(5);

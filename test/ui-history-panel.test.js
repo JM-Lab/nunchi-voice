@@ -15,7 +15,10 @@ const RECORDS = [
     connectionMode: 'live',
     adapterId: 'gemini-live',
     model: 'gemini-3.8-live',
-    turns: [{ role: 'user', text: 'Is it open late?' }, { role: 'bot', text: 'Until ten.' }],
+    turns: [
+      { role: 'user', text: 'Is it open late?' },
+      { role: 'bot', text: 'Until ten.' },
+    ],
     notes: [],
     summary: { botTurns: 4, averageLatencyMs: 482 },
     cost: 0.0039,
@@ -36,7 +39,10 @@ const RECORDS = [
 
 function render(overrides = {}) {
   const calls = [];
-  const record = (name) => (...args) => calls.push([name, ...args.filter((arg) => !arg?.preventDefault).map((arg) => arg.id)]);
+  const record =
+    (name) =>
+    (...args) =>
+      calls.push([name, ...args.filter((arg) => !arg?.preventDefault).map((arg) => arg.id)]);
   const container = dom.container('aside');
   renderHistoryPanel(container, {
     translate,
@@ -60,10 +66,7 @@ test('each saved session shows when, which engine, how it went and its first wor
   assert.match(texts(container, '.hint')[0], /The latest 30 are kept and older ones are deleted\. Audio is not saved\.$/);
   const [live, demo] = container.querySelectorAll('.record');
   assert.equal(live.querySelector('.record-title').textContent, 'date 12:30Live API');
-  assert.deepEqual(texts(live, '.record-detail'), [
-    'engine gemini-live · gemini-3.8-live',
-    '1m 12s · 4 replies · 0.48s average delay · $0.0039',
-  ]);
+  assert.deepEqual(texts(live, '.record-detail'), ['engine gemini-live · gemini-3.8-live', '1m 12s · 4 replies · 0.48s average delay · $0.0039']);
   assert.equal(live.querySelector('.record-preview').textContent, 'Is it open late?');
   assert.equal(demo.querySelector('.record-title').textContent, 'date 12:00Demo');
   assert.equal(texts(demo, '.record-detail')[1], '2s · 1 reply');

@@ -71,7 +71,11 @@ export function createEventLogPanel(container, { translate }) {
       entry.detail = null;
       return;
     }
-    entry.detail = element('pre', { className: 'log-json' }, JSON.stringify(entry.audio ? shortenLongStrings(entry.message, AUDIO_PREVIEW) : entry.message, null, 2));
+    entry.detail = element(
+      'pre',
+      { className: 'log-json' },
+      JSON.stringify(entry.audio ? shortenLongStrings(entry.message, AUDIO_PREVIEW) : entry.message, null, 2),
+    );
     entry.row.append(entry.detail);
   }
 
@@ -80,12 +84,14 @@ export function createEventLogPanel(container, { translate }) {
     const arrow = direction === 'client' ? '↑' : '↓';
     const row = element('li', { className: `log-row ${direction}` });
     const entry = { direction, message, at, audio, row, detail: null };
-    row.append(element('button', { type: 'button', className: 'log-line', onClick: () => toggleDetail(entry) }, [
-      element('span', { className: 'log-time' }, `+${(at / 1000).toFixed(3)}s`),
-      element('span', { className: 'log-arrow' }, arrow),
-      element('span', { className: 'log-type' }, breakableLabel(messageLabel(message))),
-      element('span', { className: 'log-preview' }, previewText(entry)),
-    ]));
+    row.append(
+      element('button', { type: 'button', className: 'log-line', onClick: () => toggleDetail(entry) }, [
+        element('span', { className: 'log-time' }, `+${(at / 1000).toFixed(3)}s`),
+        element('span', { className: 'log-arrow' }, arrow),
+        element('span', { className: 'log-type' }, breakableLabel(messageLabel(message))),
+        element('span', { className: 'log-preview' }, previewText(entry)),
+      ]),
+    );
     row.hidden = !matches(entry);
     entries.push(entry);
     list.append(row);
@@ -101,7 +107,12 @@ export function createEventLogPanel(container, { translate }) {
 
   copyButton.addEventListener('click', async () => {
     const visible = entries.filter(matches).map(({ direction, message, at }) => ({ direction, at, message }));
-    const copied = navigator.clipboard ? await navigator.clipboard.writeText(JSON.stringify(visible, null, 2)).then(() => true, () => false) : false;
+    const copied = navigator.clipboard
+      ? await navigator.clipboard.writeText(JSON.stringify(visible, null, 2)).then(
+          () => true,
+          () => false,
+        )
+      : false;
     showCopyState(copied ? 'check' : 'copy', translate(copied ? 'log.copied' : 'log.copyFailed'));
     setTimeout(() => showCopyState('copy', translate('log.copy')), COPIED_NOTE_MS);
   });
@@ -115,16 +126,20 @@ export function createEventLogPanel(container, { translate }) {
         refreshVisibility();
       },
     }),
-    element('select', {
-      onChange: (event) => {
-        filters.direction = event.target.value;
-        refreshVisibility();
+    element(
+      'select',
+      {
+        onChange: (event) => {
+          filters.direction = event.target.value;
+          refreshVisibility();
+        },
       },
-    }, [
-      element('option', { value: 'all' }, translate('log.directionAll')),
-      element('option', { value: 'client' }, translate('log.directionClient')),
-      element('option', { value: 'server' }, translate('log.directionServer')),
-    ]),
+      [
+        element('option', { value: 'all' }, translate('log.directionAll')),
+        element('option', { value: 'client' }, translate('log.directionClient')),
+        element('option', { value: 'server' }, translate('log.directionServer')),
+      ],
+    ),
     element('label', { className: 'inline-check' }, [
       element('input', {
         type: 'checkbox',
@@ -136,10 +151,7 @@ export function createEventLogPanel(container, { translate }) {
       }),
       translate('log.hideAudio'),
     ]),
-    element('div', { className: 'log-actions' }, [
-      copyButton,
-      iconButton('trash', translate('log.clear'), { onClick: reset }),
-    ]),
+    element('div', { className: 'log-actions' }, [copyButton, iconButton('trash', translate('log.clear'), { onClick: reset })]),
   ]);
 
   container.replaceChildren(element('h2', {}, translate('log.title')), toolbar, emptyNote, list);

@@ -13,7 +13,11 @@ function setup() {
   log.append({ direction: 'client', message: { type: 'http.request', method: 'POST', path: '/v1/realtime/client_secrets' }, at: 0 });
   log.append({ direction: 'server', message: { type: 'response.output_audio.delta', delta: 'A'.repeat(400) }, at: 1200, audio: true });
   log.append({ direction: 'server', message: { type: 'response.output_audio_transcript.delta', delta: 'Sure' }, at: 1234.5 });
-  const visibleTypes = () => container.querySelectorAll('.log-row').filter((row) => !row.hidden).map((row) => row.querySelector('.log-type').textContent);
+  const visibleTypes = () =>
+    container
+      .querySelectorAll('.log-row')
+      .filter((row) => !row.hidden)
+      .map((row) => row.querySelector('.log-type').textContent);
   return { container, log, visibleTypes };
 }
 
@@ -63,7 +67,16 @@ test('clicking a row opens its JSON with the audio payload shortened, and again 
 test('copy puts the visible rows with the full payload on the clipboard', async () => {
   const { container } = setup();
   let copied = null;
-  Object.defineProperty(globalThis, 'navigator', { value: { clipboard: { writeText: async (text) => { copied = text; } } }, configurable: true });
+  Object.defineProperty(globalThis, 'navigator', {
+    value: {
+      clipboard: {
+        writeText: async (text) => {
+          copied = text;
+        },
+      },
+    },
+    configurable: true,
+  });
   await findByText(container, 'button', 'Copy JSON').dispatch('click');
   await new Promise((resolve) => setImmediate(resolve));
   const entries = JSON.parse(copied);
@@ -106,7 +119,16 @@ test('a clipboard that refuses, or a browser without one, says the copy failed, 
     copyButton.dispatch('click');
     await new Promise((resolve) => setImmediate(resolve));
   };
-  Object.defineProperty(globalThis, 'navigator', { value: { clipboard: { writeText: async () => { throw new Error('NotAllowedError'); } } }, configurable: true });
+  Object.defineProperty(globalThis, 'navigator', {
+    value: {
+      clipboard: {
+        writeText: async () => {
+          throw new Error('NotAllowedError');
+        },
+      },
+    },
+    configurable: true,
+  });
   await pressCopy();
   assert.equal(copyButton.textContent, 'Copy failed');
   context.mock.timers.tick(1200);
@@ -145,6 +167,9 @@ test('odd messages still get a row: no keys, a list inside, a web address', () =
   log.append({ direction: 'client', message: {}, at: 0 });
   log.append({ direction: 'client', message: { items: [1, 2] }, at: 1 });
   log.append({ direction: 'client', message: { type: 'websocket.open', url: 'wss://example.test/live' }, at: 2 });
-  assert.deepEqual(container.querySelectorAll('.log-type').map((label) => label.textContent), ['{}', 'items', 'websocket.open']);
+  assert.deepEqual(
+    container.querySelectorAll('.log-type').map((label) => label.textContent),
+    ['{}', 'items', 'websocket.open'],
+  );
   assert.equal(container.querySelectorAll('.log-preview').at(-1).textContent, 'wss://example.test/live');
 });

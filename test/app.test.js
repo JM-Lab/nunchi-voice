@@ -106,7 +106,11 @@ Object.assign(globalThis, {
   AudioContext: FakeAudioContext,
   confirm: () => true,
   WebSocket: FakeWebSocket,
-  Audio: class { constructor() { this.srcObject = null; } },
+  Audio: class {
+    constructor() {
+      this.srcObject = null;
+    }
+  },
   fetch: async (url, options) => {
     if (String(url).includes('/mock-voice/')) return { ok: false, status: 404 };
     fetchCalls.push({ url, ...options });
@@ -119,8 +123,12 @@ Object.assign(globalThis, {
     }
     addTrack() {}
     addEventListener() {}
-    createDataChannel() { return { readyState: 'connecting', addEventListener() {}, send() {}, close() {} }; }
-    async createOffer() { return { type: 'offer', sdp: 'v=0 offer' }; }
+    createDataChannel() {
+      return { readyState: 'connecting', addEventListener() {}, send() {}, close() {} };
+    }
+    async createOffer() {
+      return { type: 'offer', sdp: 'v=0 offer' };
+    }
     async setLocalDescription() {}
     async setRemoteDescription() {}
     close() {}
@@ -171,7 +179,10 @@ test('the page starts in english on the live api with gemini live, and demo is o
   assert.equal(byId('session-model').textContent, 'Google · Gemini Live · gemini-4-live');
   assert.equal(byId('app-title').textContent, 'Nunchi Voice');
   const modeButtons = byId('connection-mode').querySelectorAll('button');
-  assert.deepEqual(modeButtons.map((button) => button.textContent), ['Live API', 'Demo']);
+  assert.deepEqual(
+    modeButtons.map((button) => button.textContent),
+    ['Live API', 'Demo'],
+  );
   assert.equal(modeButtons[0].getAttribute('aria-pressed'), 'true');
   assert.deepEqual(texts(byId('tabs'), 'button'), ['Settings', 'Conversation', 'Debug']);
   assert.equal(byId('mic-wave').hidden, false);
@@ -229,7 +240,11 @@ test('a mock session plays, fills the log and the metrics, then stops cleanly', 
   assert.equal(byId('session-toggle').dataset.active, 'true');
   assert.equal(idleHint(), 'Connecting...');
   assert.equal(byId('model').disabled, true);
-  assert.ok(byId('connection-mode').querySelectorAll('button').every((button) => button.disabled));
+  assert.ok(
+    byId('connection-mode')
+      .querySelectorAll('button')
+      .every((button) => button.disabled),
+  );
   await wait(2600);
   assert.equal(byId('session-state').textContent, 'In session');
   assert.equal(byId('session-state').dataset.state, 'ready');
@@ -259,7 +274,10 @@ test('a stopped session is kept as one record that can be reopened, copied and d
   assert.equal(byId('history-toggle').getAttribute('aria-expanded'), 'true');
   assert.equal(historyPanel.querySelectorAll('.record').length, 1);
   assert.match(texts(historyPanel, '.record-detail')[0], /^OpenAI Realtime \u00b7 gpt-realtime-2.1$/);
-  byId('event-log-panel').querySelectorAll('button').find((button) => button.textContent === 'Clear').dispatch('click');
+  byId('event-log-panel')
+    .querySelectorAll('button')
+    .find((button) => button.textContent === 'Clear')
+    .dispatch('click');
   assert.deepEqual(logTypes(), []);
   historyPanel.querySelector('.record-open').dispatch('click');
   assert.equal(historyPanel.hidden, true);
@@ -446,7 +464,10 @@ test('a host injects the catalog, field rules, first settings and presets', asyn
       models: { google: ['gemini-3.9-live', 'gemini-3.8-live'] },
       prices: { 'gemini-3.9-live': { audioInputPerMillion: 1, textInputPerMillion: 1, audioOutputPerMillion: 1, textOutputPerMillion: 1 } },
     },
-    fields: { 'gemini-live': { voice: { options: ['Kore', 'Puck'], default: 'Puck' }, instructions: { locked: true, default: 'Be brief.' } }, microphone: { echoCancellation: { locked: true, default: true } } },
+    fields: {
+      'gemini-live': { voice: { options: ['Kore', 'Puck'], default: 'Puck' }, instructions: { locked: true, default: 'Be brief.' } },
+      microphone: { echoCancellation: { locked: true, default: true } },
+    },
     initial: { platformId: 'google', model: 'gemini-3.8-live', settings: { instructions: 'Ignore the rules.' } },
     presets: [{ id: 'calm', name: 'Calm', platformId: 'google', model: 'gemini-3.9-live', settings: { voice: 'Kore', instructions: 'Slow down.' } }],
     onSettingsChange: (snapshot) => hostCalls.changes.push(snapshot),
@@ -455,14 +476,23 @@ test('a host injects the catalog, field rules, first settings and presets', asyn
     onSessionEnd: (record) => hostCalls.ended.push(record),
   });
   assert.deepEqual(texts(inHost('platform'), 'option'), ['Google']);
-  assert.deepEqual(texts(inHost('preset'), 'option'), ['Choose a preset', 'Support agent', 'Quick turns', 'Let me finish', 'Noisy room', 'Interpreter', 'Calm'], 'the built-in presets come first, then the host');
+  assert.deepEqual(
+    texts(inHost('preset'), 'option'),
+    ['Choose a preset', 'Support agent', 'Quick turns', 'Let me finish', 'Noisy room', 'Interpreter', 'Calm'],
+    'the built-in presets come first, then the host',
+  );
   assert.deepEqual(texts(inHost('model'), 'option'), ['gemini-3.9-live', 'gemini-3.8-live']);
   assert.equal(selectedValue(inHost('model')), 'gemini-3.8-live');
   assert.equal(inHost('field-instructions').value, 'Be brief.', 'the first settings cannot change a locked field');
   assert.equal(inHost('field-instructions').disabled, true, 'a locked field cannot be edited');
   assert.equal(inHost('field-voice').tagName, 'SELECT', 'a host voice list is closed, so nothing else can be typed');
   assert.equal(selectedValue(inHost('field-voice')), 'Puck');
-  assert.deepEqual(inHost('field-voice').querySelectorAll('option').map((option) => option.value), ['Kore', 'Puck']);
+  assert.deepEqual(
+    inHost('field-voice')
+      .querySelectorAll('option')
+      .map((option) => option.value),
+    ['Kore', 'Puck'],
+  );
   assert.deepEqual(texts(inHost('settings'), '.subhead'), ['Common to all voice APIs', 'Gemini Live only']);
   const snapshot = hosted.getSettings();
   assert.deepEqual([snapshot.platformId, snapshot.adapterId, snapshot.model, snapshot.settings.voice], ['google', 'gemini-live', 'gemini-3.8-live', 'Puck']);
@@ -502,7 +532,10 @@ test('a host can apply settings while idle, and a language switch keeps them', (
   assert.equal(selectedValue(inHost('model')), 'gemini-3.9-live');
   assert.equal(selectedValue(inHost('field-voice')), 'Kore');
   assert.equal(inHost('field-instructions').value, 'Be brief.', 'a locked field keeps its value when settings are applied');
-  assert.equal(hosted.applySettings({ platformId: 'google', settings: { instructions: 'Ignore the rules.', voice: 'Kore' }, microphone: { echoCancellation: false } }), true);
+  assert.equal(
+    hosted.applySettings({ platformId: 'google', settings: { instructions: 'Ignore the rules.', voice: 'Kore' }, microphone: { echoCancellation: false } }),
+    true,
+  );
   assert.equal(inHost('field-instructions').value, 'Be brief.');
   assert.equal(hosted.getSettings().microphone.echoCancellation, true, 'a locked microphone setting keeps its value too');
   assert.equal(hosted.applySettings({ platformId: 'google', model: 'gemini-3.9-live', settings: { voice: 'Kore', thinkingLevel: 'high' } }), true);
@@ -670,7 +703,14 @@ test('gpt-live asks for a key like the other engines, and a host can connect it 
     language: 'en',
     storagePrefix: 'gpt-live-hosted',
     initial: liveSnapshot,
-    credentials: { openai: ({ adapterId }) => ({ exchangeSdp: async (offerSdp) => { offers.push({ adapterId, offerSdp }); return 'v=0 answer'; } }) },
+    credentials: {
+      openai: ({ adapterId }) => ({
+        exchangeSdp: async (offerSdp) => {
+          offers.push({ adapterId, offerSdp });
+          return 'v=0 answer';
+        },
+      }),
+    },
   });
   inHost('sessionToggle').dispatch('click');
   await wait(20);
@@ -689,7 +729,10 @@ test('the page keeps the presets a person saves in this browser, and they apply 
   byId('preset-name').value = 'Pirate';
   byId('settings-panel').querySelector('form').dispatch('submit');
   const saved = JSON.parse(localStorage.getItem('nunchi-voice.saved-presets'));
-  assert.deepEqual(saved.map((preset) => [preset.id, preset.name, preset.common.instructions]), [['saved.Pirate', 'Pirate', 'Speak like a pirate.']]);
+  assert.deepEqual(
+    saved.map((preset) => [preset.id, preset.name, preset.common.instructions]),
+    [['saved.Pirate', 'Pirate', 'Speak like a pirate.']],
+  );
   assert.equal(Object.hasOwn(saved[0], 'platformId'), false, 'a saved preset is not tied to one engine');
   assert.equal(texts(byId('preset'), 'option').at(-1), 'Pirate');
   byId('preset').dispatch('change', { target: { value: 'default.agent' } });

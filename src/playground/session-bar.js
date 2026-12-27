@@ -44,13 +44,21 @@ export function createSessionBar({ parts, translate, demoShown, onToggleSession,
 
   function renderConnection({ connectionMode, sessionActive }) {
     const live = connectionMode === 'live';
-    parts.connectionSwitch.replaceChildren(...CONNECTION_MODES.map((mode) => element('button', {
-      type: 'button',
-      dataset: { mode },
-      disabled: sessionActive,
-      'aria-pressed': String(mode === connectionMode),
-      onClick: () => onChooseConnection(mode),
-    }, labelWithIcon(CONNECTION_ICONS[mode], translate(`connection.${mode}`)))));
+    parts.connectionSwitch.replaceChildren(
+      ...CONNECTION_MODES.map((mode) =>
+        element(
+          'button',
+          {
+            type: 'button',
+            dataset: { mode },
+            disabled: sessionActive,
+            'aria-pressed': String(mode === connectionMode),
+            onClick: () => onChooseConnection(mode),
+          },
+          labelWithIcon(CONNECTION_ICONS[mode], translate(`connection.${mode}`)),
+        ),
+      ),
+    );
     parts.connectionSwitch.setAttribute('aria-label', translate('connection.label'));
     parts.connectionSwitch.hidden = !demoShown;
     parts.modeNotice.textContent = translate(live ? 'app.liveNotice' : 'app.mockNotice');

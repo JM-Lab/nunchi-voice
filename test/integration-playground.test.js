@@ -25,7 +25,10 @@ test('the first screen offers the demo, and one press plays it with the recorded
   await settle(5);
   const clipNames = mockVoiceClipNames(mockContentFor('en')).map((clip) => clip.fileName);
   assert.deepEqual(
-    requestsTo('/mock-voice/').slice(-clipNames.length).map((request) => request.url).sort(),
+    requestsTo('/mock-voice/')
+      .slice(-clipNames.length)
+      .map((request) => request.url)
+      .sort(),
     clipNames.map((fileName) => `https://cdn.example.test/tools/voice/mock-voice/en/${fileName}`).sort(),
     'the clips load from where the bundle is, in the page language',
   );
@@ -117,7 +120,11 @@ test('a preset and the common settings follow from engine to engine, and every e
   page.pressSession();
 
   page.choose('model', 'gpt-live-1.2');
-  const unusedNote = page.part('settings').querySelectorAll('.hint').map((hint) => hint.textContent).find((text) => text.includes('Language'));
+  const unusedNote = page
+    .part('settings')
+    .querySelectorAll('.hint')
+    .map((hint) => hint.textContent)
+    .find((text) => text.includes('Language'));
   assert.ok(unusedNote, 'the settings say which common values this engine has no use for');
   page.pressSession();
   await settle(5);
