@@ -16,7 +16,11 @@ export function keyVariablesFor(platformId) {
 }
 
 export function keyFrom(environment, platformId) {
-  return keyVariablesFor(platformId).map((name) => environment[name]?.trim()).find(Boolean) ?? null;
+  return (
+    keyVariablesFor(platformId)
+      .map((name) => environment[name]?.trim())
+      .find(Boolean) ?? null
+  );
 }
 
 export function withoutKeys(environment) {

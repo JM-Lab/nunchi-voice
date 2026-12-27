@@ -49,7 +49,10 @@ test('turn settings, the prompt and thinking map to the documented enums and are
   assert.deepEqual(setup.systemInstruction, { parts: [{ text: 'Be brief.' }] });
   assert.deepEqual(setup.realtimeInputConfig, {
     automaticActivityDetection: {
-      startOfSpeechSensitivity: 'START_SENSITIVITY_LOW', endOfSpeechSensitivity: 'END_SENSITIVITY_HIGH', prefixPaddingMs: 40, silenceDurationMs: 600,
+      startOfSpeechSensitivity: 'START_SENSITIVITY_LOW',
+      endOfSpeechSensitivity: 'END_SENSITIVITY_HIGH',
+      prefixPaddingMs: 40,
+      silenceDurationMs: 600,
     },
     activityHandling: 'NO_INTERRUPTION',
   });
@@ -60,7 +63,10 @@ test('turn settings, the prompt and thinking map to the documented enums and are
 
 test('a thinking level goes only to the models that take one', () => {
   const thinkingOf = (model, thinkingLevel) => buildGeminiSetup({ ...DEFAULTS, model, thinkingLevel }).generationConfig.thinkingConfig;
-  assert.deepEqual(['gemini-4-live', 'gemini-live-1', 'gemini-3.8-live-extended-thinking'].map((model) => thinkingOf(model, 'high')), Array(3).fill({ thinkingLevel: 'high' }));
+  assert.deepEqual(
+    ['gemini-4-live', 'gemini-live-1', 'gemini-3.8-live-extended-thinking'].map((model) => thinkingOf(model, 'high')),
+    Array(3).fill({ thinkingLevel: 'high' }),
+  );
   assert.equal(thinkingOf('gemini-3.8-live', 'high'), undefined, 'this model closes the connection when it gets a level');
   assert.equal(thinkingOf('gemini-4-live', 'default'), undefined);
 });
@@ -76,7 +82,10 @@ test('a spoken turn opens from the transcript, the reply closes it and turn comp
   assert.deepEqual(types(normalize({ serverContent: { inputTranscription: { text: 'Hi ' } } }, 100)), ['vad.start', 'user.partial']);
   normalize({ serverContent: { inputTranscription: { text: 'there' } } }, 400);
   const audio = normalize({ serverContent: { modelTurn: { parts: [{ inlineData: { mimeType: 'audio/pcm;rate=24000', data: 'AAAA' } }] } } }, 1000);
-  assert.deepEqual(audio, [{ type: 'vad.stop', turnId: 'user-1', inferred: true, at: 400 }, { type: 'audio.out.start', turnId: 'bot-1' }]);
+  assert.deepEqual(audio, [
+    { type: 'vad.stop', turnId: 'user-1', inferred: true, at: 400 },
+    { type: 'audio.out.start', turnId: 'bot-1' },
+  ]);
   assert.deepEqual(types(normalize({ serverContent: { outputTranscription: { text: 'Hello' } } }, 1010)), ['bot.partial']);
   assert.deepEqual(types(normalize({ serverContent: { inputTranscription: { text: '!' } } }, 1100)), ['user.partial'], 'a late transcript joins the same turn');
   const done = normalize({ serverContent: { turnComplete: true } }, 2000);
@@ -102,7 +111,11 @@ test('words transcribed while the model talks close with the answer and leave th
   normalize({ serverContent: { outputTranscription: { text: 'Hello' } } }, 900);
   normalize({ serverContent: { turnComplete: true } }, 2000);
   assert.deepEqual(types(normalize({ serverContent: { outputTranscription: { text: 'By the way' } } }, 3000)), ['audio.out.start', 'bot.partial']);
-  assert.deepEqual(types(normalize({ serverContent: { inputTranscription: { text: 'by the way' } } }, 3200)), ['user.partial'], 'no speech start, so the answer is not cut');
+  assert.deepEqual(
+    types(normalize({ serverContent: { inputTranscription: { text: 'by the way' } } }, 3200)),
+    ['user.partial'],
+    'no speech start, so the answer is not cut',
+  );
   assert.deepEqual(normalize({ serverContent: { turnComplete: true } }, 4000).at(-1), { type: 'user.final', turnId: 'user-2', text: 'by the way' });
   assert.deepEqual(normalize({ voiceActivity: { type: 'ACTIVITY_START' } }, 5000), [{ type: 'vad.start', turnId: 'user-3', inferred: false }]);
   assert.deepEqual(types(normalize({ voiceActivity: { type: 'ACTIVITY_END' } }, 5600)), ['vad.stop']);
@@ -147,13 +160,23 @@ test('every audio part of a message is handed to playback', () => {
 test('usage adds up per modality and cost uses the model price', () => {
   const [usageEvent] = normalizer()({
     usageMetadata: {
-      promptTokensDetails: [{ modality: 'AUDIO', tokenCount: 1000 }, { modality: 'TEXT', tokenCount: 200 }],
+      promptTokensDetails: [
+        { modality: 'AUDIO', tokenCount: 1000 },
+        { modality: 'TEXT', tokenCount: 200 },
+      ],
       responseTokensDetails: [{ modality: 'AUDIO', tokenCount: 500 }],
       thoughtsTokenCount: 100,
     },
   });
   const totals = geminiLiveAdapter.accumulateUsage(geminiLiveAdapter.accumulateUsage({}, usageEvent.usage), usageEvent.usage);
-  assert.deepEqual(totals, { inputAudioTokens: 2000, inputTextTokens: 400, cachedAudioTokens: 0, cachedTextTokens: 0, outputAudioTokens: 1000, outputTextTokens: 200 });
+  assert.deepEqual(totals, {
+    inputAudioTokens: 2000,
+    inputTextTokens: 400,
+    cachedAudioTokens: 0,
+    cachedTextTokens: 0,
+    outputAudioTokens: 1000,
+    outputTextTokens: 200,
+  });
   const expected = (2000 * 3 + 400 * 0.75 + 1000 * 12 + 200 * 4.5) / 1_000_000;
   assert.ok(Math.abs(geminiLiveAdapter.estimateCost(totals, MODEL_PRICES[DEFAULTS.model]) - expected) < 1e-12);
   assert.equal(geminiLiveAdapter.estimateCost(totals, MODEL_PRICES['gemini-3.8-live-extended-thinking'] ?? null), null, 'no published price, no guess');
@@ -184,7 +207,11 @@ test('a resumed connection closes the answer and the thinking the old one left o
   normalize({ serverContent: { turnComplete: true, interactionStatus: 'IN_PROGRESS' } }, 100);
   normalize({ serverContent: { outputTranscription: { text: 'The train' } } }, 200);
   assert.deepEqual(types(normalize({ setupComplete: {} }, 300)), ['audio.out.end', 'bot.final', 'work.end', 'state', 'state']);
-  assert.deepEqual(types(normalize({ serverContent: { turnComplete: true, interactionStatus: 'IN_PROGRESS' } }, 400)), ['work.start'], 'thinking on the new connection shows again');
+  assert.deepEqual(
+    types(normalize({ serverContent: { turnComplete: true, interactionStatus: 'IN_PROGRESS' } }, 400)),
+    ['work.start'],
+    'thinking on the new connection shows again',
+  );
 });
 
 test('a voice activity of a kind this adapter does not know changes nothing', () => {
@@ -195,9 +222,21 @@ test('a voice activity of a kind this adapter does not know changes nothing', ()
 
 test('usage with parts left out counts what is there, and an error without words still shows', () => {
   const normalize = normalizer();
-  assert.deepEqual(normalize({ usageMetadata: {} }), [{ type: 'usage', usage: { inputAudioTokens: 0, inputTextTokens: 0, outputAudioTokens: 0, outputTextTokens: 0 } }]);
-  const [{ usage }] = normalize({ usageMetadata: { promptTokensDetails: [{ tokenCount: 7 }, { modality: 'AUDIO' }], responseTokensDetails: [{ modality: 'TEXT', tokenCount: 3 }], thoughtsTokenCount: 5 } });
-  assert.deepEqual(usage, { inputAudioTokens: 0, inputTextTokens: 7, outputAudioTokens: 0, outputTextTokens: 8 }, 'a part with no modality counts as text, and thoughts as output text');
+  assert.deepEqual(normalize({ usageMetadata: {} }), [
+    { type: 'usage', usage: { inputAudioTokens: 0, inputTextTokens: 0, outputAudioTokens: 0, outputTextTokens: 0 } },
+  ]);
+  const [{ usage }] = normalize({
+    usageMetadata: {
+      promptTokensDetails: [{ tokenCount: 7 }, { modality: 'AUDIO' }],
+      responseTokensDetails: [{ modality: 'TEXT', tokenCount: 3 }],
+      thoughtsTokenCount: 5,
+    },
+  });
+  assert.deepEqual(
+    usage,
+    { inputAudioTokens: 0, inputTextTokens: 7, outputAudioTokens: 0, outputTextTokens: 8 },
+    'a part with no modality counts as text, and thoughts as output text',
+  );
   assert.deepEqual(normalize({ error: {} }), [{ type: 'error', message: 'error.unknown' }]);
   assert.deepEqual(normalize({ error: { message: '' } }), [{ type: 'error', message: 'error.unknown' }]);
 });

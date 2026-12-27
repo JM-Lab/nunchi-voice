@@ -7,7 +7,7 @@ export const AUDIBLE_DECIBELS = -60;
 export const SESSION_IDLE = "inApp('[part=\"session-toggle\"]').dataset.active === 'false'";
 export const NOTES = "allInApp('.system-note').map((note) => note.textContent)";
 export const SAVED_RECORDS = "JSON.parse(localStorage.getItem('nunchi-voice.history') ?? '[]')";
-export const EVERYTHING_KEPT = "JSON.stringify({ ...localStorage }) + inApp('[part=\"event-log\"]').textContent + inApp('[part=\"conversation\"]').textContent";
+export const EVERYTHING_KEPT = 'JSON.stringify({ ...localStorage }) + inApp(\'[part="event-log"]\').textContent + inApp(\'[part="conversation"]\').textContent';
 
 export const stateIs = (state) => `inApp('[part="session-state"]').dataset.state === '${state}'`;
 export const click = (part) => `inApp('[part="${part}"]').click()`;
@@ -46,7 +46,7 @@ export function sendTyped(text) {
 
 export async function startWithKey(page, key) {
   await page.evaluate(click('session-toggle'));
-  await page.waitFor("inApp('[part=\"key-dialog\"]').open");
+  await page.waitFor('inApp(\'[part="key-dialog"]\').open');
   await page.evaluate(`inApp('input[id$="-key-input"]').value = ${JSON.stringify(key)}`);
   await page.pressEnter();
 }

@@ -56,14 +56,18 @@ export function mountForTest(browser, mountPlayground, { inShadowRoot = false, .
     sessionButton: () => part('session-toggle').textContent,
     isRunning: () => part('session-toggle').dataset.active === 'true',
     bubbles: (role) => texts(conversation(), `.bubble.${role}`).length,
-    bubbleTexts: (role) => conversation().querySelectorAll(`.bubble.${role}`).map((bubble) => bubble.querySelector('.text').textContent),
+    bubbleTexts: (role) =>
+      conversation()
+        .querySelectorAll(`.bubble.${role}`)
+        .map((bubble) => bubble.querySelector('.text').textContent),
     notes: () => texts(conversation(), '.system-note'),
     tags: () => texts(conversation(), '.tag'),
     idleHint: () => conversation().querySelector('.empty')?.textContent ?? null,
     logTypes: () => texts(part('event-log'), '.log-type'),
     metric: (index) => texts(part('metrics'), 'dd')[index],
     storedRecords: () => JSON.parse(localStorage.getItem('nunchi-voice.history') ?? '[]'),
-    everythingKept: () => `${localStorage.dump()} ${JSON.stringify(fromHost)} ${JSON.stringify(texts(part('event-log'), 'li'))} ${JSON.stringify(texts(conversation(), '.system-note'))}`,
+    everythingKept: () =>
+      `${localStorage.dump()} ${JSON.stringify(fromHost)} ${JSON.stringify(texts(part('event-log'), 'li'))} ${JSON.stringify(texts(conversation(), '.system-note'))}`,
   };
 }
 
@@ -77,4 +81,14 @@ export async function untilReady(page, connect) {
   if (page.sessionState() !== 'ready') throw new Error(`the session is ${page.sessionState()}, not ready`);
 }
 
-export const METRIC = { connect: 0, lastLatency: 1, averageLatency: 2, firstTranscript: 3, botTurns: 4, interruptions: 5, sessionTime: 6, contextRatio: 7, cost: 8 };
+export const METRIC = {
+  connect: 0,
+  lastLatency: 1,
+  averageLatency: 2,
+  firstTranscript: 3,
+  botTurns: 4,
+  interruptions: 5,
+  sessionTime: 6,
+  contextRatio: 7,
+  cost: 8,
+};

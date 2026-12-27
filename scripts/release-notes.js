@@ -10,7 +10,10 @@ export function notesFor(changelog, version) {
   if (start < 0) throw new Error(`CHANGELOG.md has no section for ${version}`);
   if (/unreleased/i.test(lines[start])) throw new Error(`CHANGELOG.md still marks ${version} as unreleased, put the release date in its heading`);
   const end = lines.findIndex((line, index) => index > start && line.startsWith('## '));
-  const body = lines.slice(start + 1, end < 0 ? lines.length : end).join('\n').trim();
+  const body = lines
+    .slice(start + 1, end < 0 ? lines.length : end)
+    .join('\n')
+    .trim();
   if (!body) throw new Error(`CHANGELOG.md has an empty section for ${version}`);
   return `${body.replace(RELATIVE_LINK, (link, path) => `](${REPOSITORY_URL}/blob/v${version}/${path})`)}\n`;
 }

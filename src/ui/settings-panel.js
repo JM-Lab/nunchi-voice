@@ -32,9 +32,11 @@ function fieldInput(field, value, { onSettingChange: onChange, translate, idFor 
     return element('input', { id, type: 'checkbox', disabled, checked: Boolean(value), onChange: (event) => emit(event.target.checked) });
   }
   if (field.type === 'select') {
-    return element('select', { id, disabled, onChange: (event) => emit(event.target.value) }, field.options.map((option) => (
-      element('option', { value: option, selected: option === value }, optionLabel(option, translate))
-    )));
+    return element(
+      'select',
+      { id, disabled, onChange: (event) => emit(event.target.value) },
+      field.options.map((option) => element('option', { value: option, selected: option === value }, optionLabel(option, translate))),
+    );
   }
   if (field.type === 'textarea') {
     return element('textarea', { id, disabled, rows: 5, value: value ?? '', onInput: (event) => emit(event.target.value) });
@@ -42,7 +44,13 @@ function fieldInput(field, value, { onSettingChange: onChange, translate, idFor 
   if (field.type === 'range') {
     const output = element('output', { className: 'range-value' }, String(value));
     const input = element('input', {
-      id, type: 'range', disabled, min: field.min, max: field.max, step: field.step, value,
+      id,
+      type: 'range',
+      disabled,
+      min: field.min,
+      max: field.max,
+      step: field.step,
+      value,
       onInput: (event) => {
         output.textContent = event.target.value;
         emit(event.target.value);
@@ -54,7 +62,11 @@ function fieldInput(field, value, { onSettingChange: onChange, translate, idFor 
     const listId = idFor(`options-${field.key}`);
     return element('div', {}, [
       element('input', { id, type: 'text', disabled, list: listId, value: value ?? '', onChange: (event) => emit(event.target.value) }),
-      element('datalist', { id: listId }, field.options.map((option) => element('option', { value: option }))),
+      element(
+        'datalist',
+        { id: listId },
+        field.options.map((option) => element('option', { value: option })),
+      ),
     ]);
   }
   const numeric = field.type === 'number';
@@ -124,14 +136,18 @@ function keyAction(props, platformLabel) {
   if (keyState.kind === 'injected') return element('span', { className: 'hint' }, translate('key.injected'));
   if (!keyState.canEdit) return element('span', { className: 'hint' }, translate('key.notProvided', { platform: platformLabel }));
   const stored = keyState.kind === 'stored';
-  return element('button', {
-    type: 'button',
-    id: idFor('key-button'),
-    className: stored ? 'ghost key-button' : 'key-button needs-key',
-    disabled: Boolean(keyLocked),
-    'aria-label': translate(stored ? 'key.manage' : 'key.add', { platform: platformLabel }),
-    onClick: onKeyOpen,
-  }, labelWithIcon('key', stored ? translate('key.lastFour', { lastFour: keyState.lastFour }) : translate('control.addKey')));
+  return element(
+    'button',
+    {
+      type: 'button',
+      id: idFor('key-button'),
+      className: stored ? 'ghost key-button' : 'key-button needs-key',
+      disabled: Boolean(keyLocked),
+      'aria-label': translate(stored ? 'key.manage' : 'key.add', { platform: platformLabel }),
+      onClick: onKeyOpen,
+    },
+    labelWithIcon('key', stored ? translate('key.lastFour', { lastFour: keyState.lastFour }) : translate('control.addKey')),
+  );
 }
 
 function keyStatus(props) {
@@ -142,7 +158,9 @@ function keyStatus(props) {
   const notices = [
     connectionMode === 'mock' ? translate('settings.keyMockNotice') : null,
     keyState.canEdit ? translate('settings.keyNotice', { platform: platformLabel }) : null,
-  ].filter(Boolean).join(' ');
+  ]
+    .filter(Boolean)
+    .join(' ');
   const label = element('span', { className: 'label' }, [
     title,
     element('span', { className: hasKey ? 'badge ok' : 'badge warn' }, translate(hasKey ? 'settings.keySet' : 'settings.keyMissing')),
@@ -164,36 +182,44 @@ function presetNameForm(props) {
   });
   const saveLabel = translate('preset.saveNamed');
   const saveButton = element('button', { type: 'submit', className: 'icon-button', title: saveLabel }, labelWithIcon('check', saveLabel, { textHidden: true }));
-  return element('form', {
-    className: 'key-row preset-name',
-    onSubmit: (event) => {
-      event.preventDefault();
-      onPresetName(input.value);
+  return element(
+    'form',
+    {
+      className: 'key-row preset-name',
+      onSubmit: (event) => {
+        event.preventDefault();
+        onPresetName(input.value);
+      },
+      onKeydown: (event) => {
+        if (event.key !== 'Escape') return;
+        event.stopPropagation();
+        onPresetNameCancel();
+      },
     },
-    onKeydown: (event) => {
-      if (event.key !== 'Escape') return;
-      event.stopPropagation();
-      onPresetNameCancel();
-    },
-  }, [
-    input,
-    saveButton,
-    iconButton('close', translate('preset.cancel'), { onClick: onPresetNameCancel }),
-  ]);
+    [input, saveButton, iconButton('close', translate('preset.cancel'), { onClick: onPresetNameCancel })],
+  );
 }
 
 function presetPicker(props) {
   const { translate, presets, presetId, sessionActive, idFor, onPresetChoose, onPresetSave, onPresetDelete, namingPreset } = props;
   if (!presets.length && !onPresetSave) return null;
-  const presetSelect = presets.length ? element('select', {
-    id: idFor('preset'),
-    disabled: sessionActive,
-    onChange: (event) => event.target.value && onPresetChoose(event.target.value),
-  }, [
-    element('option', { value: '', selected: !presetId }, translate('preset.choose')),
-    ...presets.map((preset) => element('option', { value: preset.id, selected: preset.id === presetId }, preset.name)),
-  ]) : null;
-  const saveButton = onPresetSave ? iconButton('save', translate('preset.save'), { onClick: onPresetSave, 'aria-expanded': String(Boolean(namingPreset)) }) : null;
+  const presetSelect = presets.length
+    ? element(
+        'select',
+        {
+          id: idFor('preset'),
+          disabled: sessionActive,
+          onChange: (event) => event.target.value && onPresetChoose(event.target.value),
+        },
+        [
+          element('option', { value: '', selected: !presetId }, translate('preset.choose')),
+          ...presets.map((preset) => element('option', { value: preset.id, selected: preset.id === presetId }, preset.name)),
+        ],
+      )
+    : null;
+  const saveButton = onPresetSave
+    ? iconButton('save', translate('preset.save'), { onClick: onPresetSave, 'aria-expanded': String(Boolean(namingPreset)) })
+    : null;
   const deleteButton = onPresetDelete ? iconButton('trash', translate('preset.delete'), { onClick: onPresetDelete, disabled: sessionActive }) : null;
   const title = translate('preset.title');
   const label = presetSelect ? element('label', { for: idFor('preset') }, title) : element('span', { className: 'label' }, title);
@@ -206,16 +232,27 @@ function presetPicker(props) {
 
 function modelPicker(props) {
   const { translate, platforms, platform, settings, sessionActive, adapterLabel, idFor } = props;
-  const platformSelect = element('select', { id: idFor('platform'), disabled: sessionActive, onChange: (event) => props.onPlatformChange(event.target.value) },
-    platforms.map((candidate) => element('option', { value: candidate.id, selected: candidate.id === platform.id }, translate(candidate.labelKey))));
+  const platformSelect = element(
+    'select',
+    { id: idFor('platform'), disabled: sessionActive, onChange: (event) => props.onPlatformChange(event.target.value) },
+    platforms.map((candidate) => element('option', { value: candidate.id, selected: candidate.id === platform.id }, translate(candidate.labelKey))),
+  );
   const modelsByAdapter = new Map();
   for (const model of platform.models) {
     if (!modelsByAdapter.has(model.adapterId)) modelsByAdapter.set(model.adapterId, []);
     modelsByAdapter.get(model.adapterId).push(model);
   }
-  const modelSelect = element('select', { id: idFor('model'), disabled: sessionActive, onChange: (event) => props.onModelChange(event.target.value) },
-    [...modelsByAdapter.entries()].map(([adapterId, models]) => element('optgroup', { label: adapterLabel(adapterId) },
-      models.map((model) => element('option', { value: model.id, selected: model.id === settings.model }, model.id)))));
+  const modelSelect = element(
+    'select',
+    { id: idFor('model'), disabled: sessionActive, onChange: (event) => props.onModelChange(event.target.value) },
+    [...modelsByAdapter.entries()].map(([adapterId, models]) =>
+      element(
+        'optgroup',
+        { label: adapterLabel(adapterId) },
+        models.map((model) => element('option', { value: model.id, selected: model.id === settings.model }, model.id)),
+      ),
+    ),
+  );
   return element('section', { className: 'group picker' }, [
     element('div', { className: 'field' }, [element('label', { for: idFor('platform') }, translate('settings.platform')), platformSelect]),
     element('div', { className: 'field' }, [element('label', { for: idFor('model') }, translate('settings.model')), modelSelect]),
@@ -272,17 +309,20 @@ export function renderSettingsPanel(container, panelProps) {
   };
   const micContext = { ...context, sessionActive: false, onSettingChange: props.onMicChange };
   const micTitle = translate('settings.personalTitle');
-  replaceKeepingScroll(container, [
-    element('div', { className: 'block' }, [
-      element('h2', {}, translate('settings.modelTitle')),
-      presetPicker(props),
-      modelPicker(props),
-      ...fieldBlocks(props, context),
-    ]),
-    element('div', { className: 'block' }, [
-      labelRow(element('h2', {}, micTitle), helpTip('mic', micTitle, translate('settings.personalNotice'), props)),
-      ...visibleFields(micFields, micSettings).map((field) => fieldRow(field, micSettings[field.key], micContext)),
-    ]),
-    applyRow(props),
-  ].filter(Boolean));
+  replaceKeepingScroll(
+    container,
+    [
+      element('div', { className: 'block' }, [
+        element('h2', {}, translate('settings.modelTitle')),
+        presetPicker(props),
+        modelPicker(props),
+        ...fieldBlocks(props, context),
+      ]),
+      element('div', { className: 'block' }, [
+        labelRow(element('h2', {}, micTitle), helpTip('mic', micTitle, translate('settings.personalNotice'), props)),
+        ...visibleFields(micFields, micSettings).map((field) => fieldRow(field, micSettings[field.key], micContext)),
+      ]),
+      applyRow(props),
+    ].filter(Boolean),
+  );
 }

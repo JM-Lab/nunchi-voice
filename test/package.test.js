@@ -30,7 +30,14 @@ test('every name an entry point exports is declared in its types, and nothing mo
     const source = read(`src/${name}.js`);
     const exported = new Set([
       ...[...source.matchAll(/^export (?:async )?(?:function|const) ([A-Za-z_]+)/gm)].map((match) => match[1]),
-      ...[...source.matchAll(/^export \{([^}]+)\}/gm)].flatMap((match) => match[1].split(',').map((part) => part.trim().split(/\s+as\s+/).pop())),
+      ...[...source.matchAll(/^export \{([^}]+)\}/gm)].flatMap((match) =>
+        match[1].split(',').map((part) =>
+          part
+            .trim()
+            .split(/\s+as\s+/)
+            .pop(),
+        ),
+      ),
     ]);
     const declared = new Set([...read(`src/${name}.d.ts`).matchAll(/^export (?:function|const) ([A-Za-z_]+)/gm)].map((match) => match[1]));
     assert.deepEqual([...declared].sort(), [...exported].sort(), name);
@@ -51,7 +58,11 @@ test('the changelog has a section for the package version', () => {
 test('every option mountPlayground reads is declared in the types', () => {
   const declarations = read('src/nunchi-voice.d.ts');
   const declaredOptions = declarations.match(/interface PlaygroundOptions \{([^}]+(?:\}[^}]+)*?)\n\}/)[1];
-  const readOptions = new Set(read('src/playground/options.js').match(/options\.([a-zA-Z]+)/g).map((match) => match.slice('options.'.length)));
+  const readOptions = new Set(
+    read('src/playground/options.js')
+      .match(/options\.([a-zA-Z]+)/g)
+      .map((match) => match.slice('options.'.length)),
+  );
   assert.ok(readOptions.size > 10, 'the options are read in one place');
   for (const option of readOptions) {
     assert.match(declaredOptions, new RegExp(`\\n  ${option}\\?:`), option);
@@ -59,7 +70,9 @@ test('every option mountPlayground reads is declared in the types', () => {
 });
 
 test('the declared methods match what mountPlayground returns', () => {
-  const returned = read('src/nunchi-voice.js').split('export function mountPlayground')[1].match(/return \{([\s\S]+?)\n  \};/)[1];
+  const returned = read('src/nunchi-voice.js')
+    .split('export function mountPlayground')[1]
+    .match(/return \{([\s\S]+?)\n  \};/)[1];
   const returnedMethods = [...returned.matchAll(/^    ([a-zA-Z]+):/gm)].map((match) => match[1]).sort();
   const declared = read('src/nunchi-voice.d.ts').match(/interface Playground \{([\s\S]+?)\n\}/)[1];
   const declaredMethods = [...declared.matchAll(/^  ([a-zA-Z]+)\(/gm)].map((match) => match[1]).sort();

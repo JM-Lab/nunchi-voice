@@ -61,7 +61,12 @@ function writeSettings({ enabled, approval, toolModes }) {
 
 export function writeSetup({ servers, givenServers = new Map(), local, callTimeoutMs }) {
   return {
-    servers: [...servers].map(([url, settings]) => ({ url, alias: settings.alias, ...(givenServers.has(url) ? { isGiven: true } : {}), ...writeSettings(settings) })),
+    servers: [...servers].map(([url, settings]) => ({
+      url,
+      alias: settings.alias,
+      ...(givenServers.has(url) ? { isGiven: true } : {}),
+      ...writeSettings(settings),
+    })),
     local: Object.fromEntries([...local].map(([id, settings]) => [id, writeSettings(settings)])),
     callTimeoutMs,
   };

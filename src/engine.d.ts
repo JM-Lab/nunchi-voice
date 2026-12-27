@@ -137,14 +137,27 @@ export const PRICE_TABLE_DATE: string;
 export function findAdapter(adapterId: string): Adapter;
 export function defaultSettings(fields: Field[]): Settings;
 export function sanitizeSettings(fields: Field[], values: unknown): Settings;
-export function createSession(options: { adapter: Adapter; settings: Settings; transport: Transport; tools?: SessionTool[]; prices?: Record<string, number> | null }): Session;
+export function createSession(options: {
+  adapter: Adapter;
+  settings: Settings;
+  transport: Transport;
+  tools?: SessionTool[];
+  prices?: Record<string, number> | null;
+}): Session;
 export function createLiveTransport(adapter: Adapter, options: LiveTransportOptions): Transport;
 export function liveAudioDelivery(adapter: Adapter): 'stream' | 'pcm';
 export function createDemoTransport(adapterId: string, options?: { language?: string; voice?: Map<string, Float32Array> | null }): Transport;
 export function loadDemoVoice(language?: string, options?: { assetBaseUrl?: string }): Promise<Map<string, Float32Array>>;
 export function createMetrics(): Metrics;
 export function createSampleTools(options?: { now?(): Date; random?(): number }): SampleTool[];
-export function createSessionRecorder(options: { startedAt: string; connectionMode: 'live' | 'mock'; platformId: string; adapterId: string; settings: Settings; tools?: SessionTool[] }): {
+export function createSessionRecorder(options: {
+  startedAt: string;
+  connectionMode: 'live' | 'mock';
+  platformId: string;
+  adapterId: string;
+  settings: Settings;
+  tools?: SessionTool[];
+}): {
   recordEvent(event: SessionEvent, summary: MetricsSummary): void;
   recordRaw(entry: RawEntry): void;
   isEmpty(): boolean;

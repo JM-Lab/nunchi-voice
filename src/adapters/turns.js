@@ -63,5 +63,8 @@ export function closeBotTurn(turns) {
   const bot = turns.bot;
   if (!bot) return [];
   turns.bot = null;
-  return [{ type: 'audio.out.end', turnId: bot.id }, { type: 'bot.final', turnId: bot.id, text: bot.text }];
+  return [
+    { type: 'audio.out.end', turnId: bot.id },
+    { type: 'bot.final', turnId: bot.id, text: bot.text },
+  ];
 }

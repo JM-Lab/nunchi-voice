@@ -18,9 +18,27 @@ const CREDENTIAL_KINDS = ['token', 'exchangeSdp', 'apiKey'];
 const FIELD_TYPES = ['select', 'combo', 'textarea', 'number', 'range', 'boolean', 'text'];
 const SESSION_STATES = ['connecting', 'connected', 'ready', 'reconnecting', 'closing', 'failed', 'closed'];
 const EVENT_TYPES = [
-  'state', 'vad.start', 'vad.stop', 'user.partial', 'user.final', 'bot.partial', 'bot.final', 'audio.out.start', 'audio.out.end',
-  'usage', 'interrupted', 'error', 'disconnected', 'work.start', 'work.end', 'standby.start', 'standby.end', 'notice',
-  'tool.call', 'tool.cancel', 'tool.result',
+  'state',
+  'vad.start',
+  'vad.stop',
+  'user.partial',
+  'user.final',
+  'bot.partial',
+  'bot.final',
+  'audio.out.start',
+  'audio.out.end',
+  'usage',
+  'interrupted',
+  'error',
+  'disconnected',
+  'work.start',
+  'work.end',
+  'standby.start',
+  'standby.end',
+  'notice',
+  'tool.call',
+  'tool.cancel',
+  'tool.result',
 ];
 const TEST_KEY = 'contract-test-key-0123456789';
 const WHOLE_DIALOGUE_MS = 60_000;
@@ -35,7 +53,12 @@ function playDemo(adapter, language, tools = []) {
   const content = mockContentFor(language);
   const settings = defaultSettings(adapter.fields);
   const session = createSession({
-    adapter, settings, clock, tools, prices: MODEL_PRICES[settings.model] ?? null, transport: createMockTransportFor(adapter, content, clock),
+    adapter,
+    settings,
+    clock,
+    tools,
+    prices: MODEL_PRICES[settings.model] ?? null,
+    transport: createMockTransportFor(adapter, content, clock),
   });
   const metrics = createMetrics();
   const played = { clock, content, session, metrics, events: [], raws: [], costs: [] };
@@ -69,14 +92,21 @@ test('every platform lists the models of its engines, and no model belongs to tw
   eachAdapter((adapter) => {
     const platform = PLATFORMS.find((candidate) => candidate.id === adapter.platformId);
     const modelField = adapter.fields.find((field) => field.key === 'model');
-    assert.deepEqual(platform.models.filter((model) => model.adapterId === adapter.id).map((model) => model.id), modelField.options);
+    assert.deepEqual(
+      platform.models.filter((model) => model.adapterId === adapter.id).map((model) => model.id),
+      modelField.options,
+    );
   });
 });
 
 test('every engine declares how it connects and what it can do', () => {
   eachAdapter((adapter) => {
     assert.ok(adapter.credentialKinds.length > 0, adapter.id);
-    assert.deepEqual(adapter.credentialKinds.filter((kind) => !CREDENTIAL_KINDS.includes(kind)), [], adapter.id);
+    assert.deepEqual(
+      adapter.credentialKinds.filter((kind) => !CREDENTIAL_KINDS.includes(kind)),
+      [],
+      adapter.id,
+    );
     assert.equal(typeof adapter.capabilities.textInput, 'boolean', adapter.id);
     assert.equal(typeof adapter.capabilities.liveSettings, 'boolean', adapter.id);
     assert.ok(['stream', 'pcm'].includes(liveAudioDelivery(adapter)), adapter.id);
@@ -188,12 +218,27 @@ test('the demo of every engine plays the whole script in every language through 
       const name = `${adapter.id} ${language}`;
       const played = playDemo(adapter, language);
       played.clock.advance(WHOLE_DIALOGUE_MS);
-      assert.deepEqual(played.events.map((event) => event.type).filter((type) => !EVENT_TYPES.includes(type)), [], `${name} event types`);
-      assert.deepEqual(played.states().filter((state) => !SESSION_STATES.includes(state)), [], `${name} states`);
+      assert.deepEqual(
+        played.events.map((event) => event.type).filter((type) => !EVENT_TYPES.includes(type)),
+        [],
+        `${name} event types`,
+      );
+      assert.deepEqual(
+        played.states().filter((state) => !SESSION_STATES.includes(state)),
+        [],
+        `${name} states`,
+      );
       assert.deepEqual(played.states().slice(0, 3), ['connecting', 'connected', 'ready'], name);
-      assert.ok(played.events.every((event) => Number.isFinite(event.at) && event.at >= 0), `${name} every event has a time`);
+      assert.ok(
+        played.events.every((event) => Number.isFinite(event.at) && event.at >= 0),
+        `${name} every event has a time`,
+      );
       assert.deepEqual(stopsWithoutStart(played.events), [], `${name} speech stops only where it started`);
-      assert.deepEqual(played.textsOf('user.final'), played.content.dialogue.map((turn) => turn.user), `${name} caller lines`);
+      assert.deepEqual(
+        played.textsOf('user.final'),
+        played.content.dialogue.map((turn) => turn.user),
+        `${name} caller lines`,
+      );
       const answers = played.textsOf('bot.final');
       assert.equal(answers.length, played.content.dialogue.length, `${name} one answer per turn`);
       const whole = played.content.dialogue.filter((turn) => !turn.bargeIn).map((turn) => turn.bot);
@@ -203,8 +248,14 @@ test('the demo of every engine plays the whole script in every language through 
       assert.ok(summary.connectMs > 0, `${name} connect time`);
       assert.equal(summary.interruptions, 1, `${name} one interruption`);
       assert.equal(summary.botTurns, played.content.dialogue.length, `${name} bot turns`);
-      assert.ok(Object.values(summary.latencyByTurn).every((latency) => latency > 0), `${name} reply delays`);
-      assert.ok(played.events.some((event) => event.type === 'usage'), `${name} usage`);
+      assert.ok(
+        Object.values(summary.latencyByTurn).every((latency) => latency > 0),
+        `${name} reply delays`,
+      );
+      assert.ok(
+        played.events.some((event) => event.type === 'usage'),
+        `${name} usage`,
+      );
       assert.equal(JSON.stringify(played.raws).includes(TEST_KEY), false);
     });
   }
@@ -219,7 +270,10 @@ test('typed text in the demo gets an answer on every engine that takes text', ()
     if (!sent) return;
     played.clock.advance(20_000);
     assert.equal(played.textsOf('bot.final').at(-1), played.content.typedReply, adapter.id);
-    assert.ok(played.events.some((event) => event.type === 'user.final' && event.typed && event.text === 'hello'), adapter.id);
+    assert.ok(
+      played.events.some((event) => event.type === 'user.final' && event.typed && event.text === 'hello'),
+      adapter.id,
+    );
   });
 });
 
@@ -280,7 +334,11 @@ test('the demo of every engine calls the sample tool, waits for its answer and s
       assert.deepEqual([call.name, call.args, answered], [toolScene.tool, toolScene.args, true], name);
       assert.equal(played.textsOf('bot.final').includes(toolScene.bot), false, `${name} says nothing before the answer`);
       played.clock.advance(WHOLE_DIALOGUE_MS + 20_000);
-      assert.deepEqual(played.events.map((event) => event.type).filter((type) => !EVENT_TYPES.includes(type)), [], `${name} event types`);
+      assert.deepEqual(
+        played.events.map((event) => event.type).filter((type) => !EVENT_TYPES.includes(type)),
+        [],
+        `${name} event types`,
+      );
       assert.deepEqual(played.textsOf('user.final'), [toolScene.user, ...dialogue.map((turn) => turn.user)], `${name} caller lines`);
       assert.equal(played.textsOf('bot.final')[0], toolScene.bot, `${name} first answer`);
       assert.equal(played.textsOf('bot.final').length, dialogue.length + 1, `${name} one answer per turn`);
@@ -288,7 +346,11 @@ test('the demo of every engine calls the sample tool, waits for its answer and s
       assert.equal(played.events.filter((event) => event.type === 'tool.call').length, 1, `${name} one call`);
       assert.equal(played.metrics.summary().interruptions, 1, `${name} one interruption`);
       const seconds = played.events.filter((event) => event.type === 'usage').map((event) => event.usage.seconds ?? 0);
-      assert.deepEqual(seconds, [...seconds].sort((first, second) => first - second), `${name} usage only grows`);
+      assert.deepEqual(
+        seconds,
+        [...seconds].sort((first, second) => first - second),
+        `${name} usage only grows`,
+      );
     });
   }
 });

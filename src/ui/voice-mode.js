@@ -24,7 +24,11 @@ export function createVoiceMode(dialog, { translate, idFor, onLeave, onEnd, onTo
   const leaveButton = iconButton('panels', translate('voice.leave'), { onClick: onLeave });
   const captionToggle = iconButton('captions', translate('voice.captions'), { className: 'ghost icon-button voice-round', onClick: onToggleCaptions });
   const micToggle = element('button', { type: 'button', className: 'ghost icon-button voice-round', onClick: onToggleMic });
-  const endButton = element('button', { type: 'button', className: 'voice-round voice-end', title: translate('voice.end'), onClick: onEnd }, labelWithIcon('close', translate('voice.end'), { textHidden: true }));
+  const endButton = element(
+    'button',
+    { type: 'button', className: 'voice-round voice-end', title: translate('voice.end'), onClick: onEnd },
+    labelWithIcon('close', translate('voice.end'), { textHidden: true }),
+  );
   const voiceCanvas = createVoiceCanvas(canvas, swatches);
   const view = { sessionState: 'idle', connectionMode: 'live', micMuted: false, micAvailable: false, captions: false, modelLine: '' };
   const captionLine = { turnId: null, text: '' };

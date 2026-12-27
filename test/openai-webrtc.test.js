@@ -12,7 +12,13 @@ const OFFER_SDP = 'v=0 offer';
 const ANSWER_SDP = 'v=0 answer';
 
 function createFakeTrack() {
-  return { enabled: true, stopped: false, stop() { this.stopped = true; } };
+  return {
+    enabled: true,
+    stopped: false,
+    stop() {
+      this.stopped = true;
+    },
+  };
 }
 
 function createFakeChannel() {
@@ -22,9 +28,15 @@ function createFakeChannel() {
     readyState: 'connecting',
     sent: [],
     closed: false,
-    addEventListener: (name, listener) => { listeners[name] = listener; },
-    send(data) { this.sent.push(JSON.parse(data)); },
-    close() { this.closed = true; },
+    addEventListener: (name, listener) => {
+      listeners[name] = listener;
+    },
+    send(data) {
+      this.sent.push(JSON.parse(data));
+    },
+    close() {
+      this.closed = true;
+    },
     fire(name, event = {}) {
       if (name === 'open') this.readyState = 'open';
       listeners[name]?.(event);
@@ -43,8 +55,12 @@ function createFakePeer({ iceGatheringState = 'complete' } = {}) {
     connectionState: 'new',
     iceGatheringState,
     addTrack: (track) => peer.tracks.push(track),
-    addEventListener: (name, listener) => { listeners[name] = listener; },
-    removeEventListener: (name) => { delete listeners[name]; },
+    addEventListener: (name, listener) => {
+      listeners[name] = listener;
+    },
+    removeEventListener: (name) => {
+      delete listeners[name];
+    },
     listens: (name) => name in listeners,
     createDataChannel: (label) => {
       peer.channel = createFakeChannel();
@@ -52,9 +68,15 @@ function createFakePeer({ iceGatheringState = 'complete' } = {}) {
       return peer.channel;
     },
     createOffer: async () => ({ type: 'offer', sdp: OFFER_SDP }),
-    setLocalDescription: async (description) => { peer.localDescription = description; },
-    setRemoteDescription: async (description) => { peer.remoteDescription = description; },
-    close: () => { peer.closed = true; },
+    setLocalDescription: async (description) => {
+      peer.localDescription = description;
+    },
+    setRemoteDescription: async (description) => {
+      peer.remoteDescription = description;
+    },
+    close: () => {
+      peer.closed = true;
+    },
     fire: (name, event) => listeners[name]?.(event),
   };
   return peer;
@@ -125,9 +147,10 @@ test('no key or client secret ever reaches the raw log', async () => {
   assert.ok(!logged.includes('sk-proj-abcdefghijklmnop'));
   assert.ok(!logged.includes('ek_1234567890abcdef'));
   assert.ok(logged.includes('ek_123...cdef'));
-  assert.deepEqual(fixture.raws.map((entry) => `${entry.direction} ${entry.message.type} ${entry.message.status ?? ''}`.trim()), [
-    'client http.request', 'server http.response 200', 'client http.request', 'server http.response 201',
-  ]);
+  assert.deepEqual(
+    fixture.raws.map((entry) => `${entry.direction} ${entry.message.type} ${entry.message.status ?? ''}`.trim()),
+    ['client http.request', 'server http.response 200', 'client http.request', 'server http.response 201'],
+  );
 });
 
 test('gpt-live uses the key once to create the session and takes the answer from transport.sdp', async () => {
@@ -160,14 +183,22 @@ test('gpt-live hands the offer to the host server and never calls openai or sees
   const offers = [];
   const fixture = setup({
     adapter: openaiLiveAdapter,
-    credential: { exchangeSdp: async (offerSdp) => { offers.push(offerSdp); return ANSWER_SDP; } },
+    credential: {
+      exchangeSdp: async (offerSdp) => {
+        offers.push(offerSdp);
+        return ANSWER_SDP;
+      },
+    },
     responses: [],
   });
   await fixture.transport.open(openaiLiveAdapter.openRequest(defaultSettings(openaiLiveAdapter.fields)), fixture.handlers);
   assert.deepEqual(offers, [OFFER_SDP]);
   assert.deepEqual(fixture.requests, [], 'the browser makes no request to openai itself');
   assert.deepEqual(fixture.peer.remoteDescription, { type: 'answer', sdp: ANSWER_SDP });
-  assert.deepEqual(fixture.raws.map((entry) => `${entry.direction} ${entry.message.type}`), ['client host.sdp_offer', 'server host.sdp_answer']);
+  assert.deepEqual(
+    fixture.raws.map((entry) => `${entry.direction} ${entry.message.type}`),
+    ['client host.sdp_offer', 'server host.sdp_answer'],
+  );
   assert.deepEqual(fixture.errors, []);
 });
 
@@ -184,7 +215,15 @@ test('an error response becomes one readable error and the body is still logged'
 });
 
 test('a failing host exchange and an empty answer are reported', async () => {
-  const failing = setup({ adapter: openaiLiveAdapter, credential: { exchangeSdp: async () => { throw new Error('server down'); } }, responses: [] });
+  const failing = setup({
+    adapter: openaiLiveAdapter,
+    credential: {
+      exchangeSdp: async () => {
+        throw new Error('server down');
+      },
+    },
+    responses: [],
+  });
   await failing.transport.open(openaiLiveAdapter.openRequest(defaultSettings(openaiLiveAdapter.fields)), failing.handlers);
   assert.deepEqual(failing.errors, ['error.hostSdpExchange']);
   const empty = setup({ adapter: openaiLiveAdapter, credential: { exchangeSdp: async () => '' }, responses: [] });
@@ -204,7 +243,9 @@ test('a microphone refusal is reported as an error', async () => {
   const transport = createOpenAiWebRtcTransport({
     signaling: openaiRealtimeAdapter.webrtc,
     getCredential: async () => ({ apiKey: 'sk-x' }),
-    openMicrophone: async () => { throw new Error('Permission denied'); },
+    openMicrophone: async () => {
+      throw new Error('Permission denied');
+    },
     createPeerConnection: createFakePeer,
     fetchImpl: async () => assert.fail('no request without a microphone'),
   });
@@ -258,15 +299,24 @@ test('the microphone is opened with the personal processing settings', async () 
   const settings = { echoCancellation: true, noiseSuppression: false, autoGainControl: true };
   assert.deepEqual(microphoneConstraints(settings), { audio: settings });
   let asked = null;
-  await openMicrophone(settings, { getUserMedia: async (constraints) => { asked = constraints; return 'stream'; } });
+  await openMicrophone(settings, {
+    getUserMedia: async (constraints) => {
+      asked = constraints;
+      return 'stream';
+    },
+  });
   assert.deepEqual(asked, { audio: settings });
   await assert.rejects(openMicrophone(settings, undefined), /error.microphoneUnavailable/);
-  const refusing = (name) => ({ getUserMedia: async () => { throw Object.assign(new Error('browser words'), { name }); } });
+  const refusing = (name) => ({
+    getUserMedia: async () => {
+      throw Object.assign(new Error('browser words'), { name });
+    },
+  });
   await assert.rejects(openMicrophone(settings, refusing('NotAllowedError')), /error.microphoneDenied/);
   await assert.rejects(openMicrophone(settings, refusing('SecurityError')), /error.microphoneDenied/);
   await assert.rejects(openMicrophone(settings, refusing('NotFoundError')), /error.microphoneMissing/);
   await assert.rejects(openMicrophone(settings, refusing('NotReadableError')), /error.microphoneBusy/);
-  await assert.rejects(openMicrophone(settings, refusing('OverconstrainedError')), /browser words/, 'a failure with no sentence of ours keeps the browser\'s');
+  await assert.rejects(openMicrophone(settings, refusing('OverconstrainedError')), /browser words/, "a failure with no sentence of ours keeps the browser's");
 });
 
 test('a realtime token from the host skips minting, connects with the token and sends the session as an update', async () => {
@@ -345,10 +395,18 @@ test('an error from the provider never repeats the key', async () => {
 
 test('a failing message handler is not hidden as an unparsable message', async () => {
   const fixture = realtimeFixture();
-  await fixture.transport.open(realtimeRequest(), { ...fixture.handlers, onMessage: () => { throw new Error('handler bug'); } });
+  await fixture.transport.open(realtimeRequest(), {
+    ...fixture.handlers,
+    onMessage: () => {
+      throw new Error('handler bug');
+    },
+  });
   assert.throws(() => fixture.peer.channel.fire('message', { data: '{"type":"session.created"}' }), /handler bug/);
   fixture.peer.channel.fire('message', { data: 'not json' });
-  assert.deepEqual(fixture.raws.filter((entry) => entry.message.type === 'unparsable.message').map((entry) => entry.message.data), ['not json']);
+  assert.deepEqual(
+    fixture.raws.filter((entry) => entry.message.type === 'unparsable.message').map((entry) => entry.message.data),
+    ['not json'],
+  );
 });
 
 const liveRequest = () => openaiLiveAdapter.openRequest(defaultSettings(openaiLiveAdapter.fields));
@@ -391,7 +449,11 @@ test('gpt-live gives up when the candidates never finish', async () => {
 
 test('realtime sends the offer at once, as its guide does, even while candidates are gathered', async () => {
   const peer = createFakePeer({ iceGatheringState: 'gathering' });
-  const fixture = setup({ adapter: openaiRealtimeAdapter, responses: [fakeResponse(200, { value: 'ek_1234567890abcdef' }), fakeResponse(201, ANSWER_SDP)], peer });
+  const fixture = setup({
+    adapter: openaiRealtimeAdapter,
+    responses: [fakeResponse(200, { value: 'ek_1234567890abcdef' }), fakeResponse(201, ANSWER_SDP)],
+    peer,
+  });
   await fixture.transport.open(realtimeRequest(), fixture.handlers);
   assert.equal(fixture.requests[1].body, OFFER_SDP);
   assert.deepEqual(fixture.errors, []);
@@ -414,7 +476,10 @@ test('closing while the offer is being prepared or exchanged connects nothing', 
     getCredential: async () => ({ apiKey: 'sk-proj-abcdefghijklmnop' }),
     openMicrophone: async () => ({ getTracks: () => [] }),
     createPeerConnection: () => late.peer,
-    fetchImpl: () => new Promise((resolve) => { answer = resolve; }),
+    fetchImpl: () =>
+      new Promise((resolve) => {
+        answer = resolve;
+      }),
   });
   const exchanging = pending.open(liveRequest(), late.handlers);
   await settled();
@@ -435,7 +500,9 @@ test('closing drops the request in flight and never sends the one after it', asy
     createPeerConnection: () => createFakePeer(),
     fetchImpl: (url, options) => {
       requests.push({ url, droppedAtOnce: options.signal.aborted, signal: options.signal });
-      return new Promise((resolve) => { deliver = resolve; });
+      return new Promise((resolve) => {
+        deliver = resolve;
+      });
     },
   });
   const errors = [];
@@ -447,7 +514,11 @@ test('closing drops the request in flight and never sends the one after it', asy
   transport.close();
   await settled();
   assert.equal(requests[0].signal.aborted, true, 'the browser is told to drop the request');
-  assert.deepEqual(requests.slice(1).map((request) => request.droppedAtOnce), [true], 'the offer is refused before it leaves the browser');
+  assert.deepEqual(
+    requests.slice(1).map((request) => request.droppedAtOnce),
+    [true],
+    'the offer is refused before it leaves the browser',
+  );
   deliver(fakeResponse(201, ANSWER_SDP));
   await opening;
   assert.deepEqual(errors, [], 'closing is not an error');
@@ -474,7 +545,10 @@ test('closing while the microphone is still opening stops its tracks', async () 
   const transport = createOpenAiWebRtcTransport({
     signaling: openaiRealtimeAdapter.webrtc,
     getCredential: async () => ({ apiKey: 'sk-x' }),
-    openMicrophone: () => new Promise((resolve) => { grant = resolve; }),
+    openMicrophone: () =>
+      new Promise((resolve) => {
+        grant = resolve;
+      }),
     createPeerConnection: () => assert.fail('no connection after close'),
     fetchImpl: async () => assert.fail('no request after close'),
   });
@@ -490,7 +564,10 @@ test('closing before the credential arrives opens no microphone', async () => {
   let give = null;
   const transport = createOpenAiWebRtcTransport({
     signaling: openaiRealtimeAdapter.webrtc,
-    getCredential: () => new Promise((resolve) => { give = resolve; }),
+    getCredential: () =>
+      new Promise((resolve) => {
+        give = resolve;
+      }),
     openMicrophone: async () => assert.fail('no microphone after close'),
   });
   const opening = transport.open(realtimeRequest(), { onRaw: () => {}, onMessage: () => {}, onError: () => assert.fail('closing is not an error') });

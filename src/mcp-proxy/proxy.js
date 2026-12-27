@@ -130,7 +130,11 @@ export function createMcpProxy({
   }
 
   function takenAliases(exceptId = null) {
-    return new Set(serverSources().filter((source) => source.id !== exceptId).map((source) => source.settings.alias));
+    return new Set(
+      serverSources()
+        .filter((source) => source.id !== exceptId)
+        .map((source) => source.settings.alias),
+    );
   }
 
   function addServerSource(address, { settings = null, alias = '' } = {}) {
@@ -290,8 +294,12 @@ export function createMcpProxy({
     const phaseOf = (source) => source.upstream.state().phase;
     const isSettled = () => enabledSources().every((source) => phaseOf(source) !== 'connecting');
     const summary = () => ({
-      ready: enabledSources().filter((source) => phaseOf(source) === 'ready').map((source) => source.id),
-      missing: enabledSources().filter((source) => !['ready', 'idle'].includes(phaseOf(source))).map((source) => source.id),
+      ready: enabledSources()
+        .filter((source) => phaseOf(source) === 'ready')
+        .map((source) => source.id),
+      missing: enabledSources()
+        .filter((source) => !['ready', 'idle'].includes(phaseOf(source)))
+        .map((source) => source.id),
     });
     if (isSettled()) return Promise.resolve(summary());
     return new Promise((resolve) => {
@@ -306,12 +314,14 @@ export function createMcpProxy({
   }
 
   function listTools() {
-    return entries.filter((entry) => isOffered(entry) && entry.isAvailable).map((entry) => ({
-      ...jsonCopy(entry.tool, {}),
-      name: entry.sentName,
-      description: describeRenamed(entry),
-      sourceId: entry.sourceId,
-    }));
+    return entries
+      .filter((entry) => isOffered(entry) && entry.isAvailable)
+      .map((entry) => ({
+        ...jsonCopy(entry.tool, {}),
+        name: entry.sentName,
+        description: describeRenamed(entry),
+        sourceId: entry.sourceId,
+      }));
   }
 
   function listSources() {
@@ -346,7 +356,11 @@ export function createMcpProxy({
   }
 
   function getSetup() {
-    const servers = new Map(serverSources().filter((source) => source.isSaved).map((source) => [source.address, source.settings]));
+    const servers = new Map(
+      serverSources()
+        .filter((source) => source.isSaved)
+        .map((source) => [source.address, source.settings]),
+    );
     return writeSetup({ servers, givenServers, local: localSettings, callTimeoutMs: chosenCallTimeoutMs });
   }
 

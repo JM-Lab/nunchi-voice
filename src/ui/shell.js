@@ -55,10 +55,7 @@ export function createShell(target, { idFor, stylesheetUrl }) {
       ]),
       part('conversation', 'div', { className: 'conversation-body' }),
     ]),
-    element('aside', { className: 'panel debug', dataset: { tab: 'debug' } }, [
-      part('metrics', 'div'),
-      part('eventLog', 'div', { className: 'event-log' }),
-    ]),
+    element('aside', { className: 'panel debug', dataset: { tab: 'debug' } }, [part('metrics', 'div'), part('eventLog', 'div', { className: 'event-log' })]),
   ]);
   panelsSection.dataset.activeTab = 'conversation';
   parts.scope = element('div', { className: 'vap' }, [

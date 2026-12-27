@@ -14,7 +14,10 @@ test('every engine names a live transport that exists and says how its audio arr
 
 test('every live transport has the same shape and lets the server cut an interrupted answer', () => {
   for (const adapter of ADAPTERS) {
-    const transport = createLiveTransport(adapter, { getCredential: async () => ({ apiKey: 'test-key' }), openMicrophone: async () => ({ getTracks: () => [] }) });
+    const transport = createLiveTransport(adapter, {
+      getCredential: async () => ({ apiKey: 'test-key' }),
+      openMicrophone: async () => ({ getTracks: () => [] }),
+    });
     for (const method of TRANSPORT_METHODS) assert.equal(typeof transport[method], 'function', `${adapter.id}.${method}`);
     assert.equal(transport.capabilities.serverTruncates, true, adapter.id);
   }
@@ -68,7 +71,15 @@ test('an http failure reads as its status and the provider words, with the secre
   assert.deepEqual(await readBody({ text: async () => '{"ok":true}' }), { ok: true });
   assert.equal(await readBody({ text: async () => 'plain words' }), 'plain words');
   const logged = [];
-  const failing = { fetchImpl: async () => { throw 'offline'; }, url: 'https://example.test/x', init: {}, path: '/x', onRaw: (direction, message) => logged.push({ direction, message }) };
+  const failing = {
+    fetchImpl: async () => {
+      throw 'offline';
+    },
+    url: 'https://example.test/x',
+    init: {},
+    path: '/x',
+    onRaw: (direction, message) => logged.push({ direction, message }),
+  };
   await assert.rejects(sendRequest(failing), /error\.unreachable/);
   assert.deepEqual(logged, [{ direction: 'server', message: { type: 'http.failure', path: '/x', message: 'offline' } }]);
   assert.equal(await sendRequest({ ...failing, fetchImpl: async () => 'the response' }), 'the response');

@@ -1,6 +1,4 @@
-import {
-  MOCK_TURN_GAP_MS, cutWordCount, groupPieces, latencyForTurn, speakingMs, spokenWords, startingAt, wordPieces,
-} from './timeline.js';
+import { MOCK_TURN_GAP_MS, cutWordCount, groupPieces, latencyForTurn, speakingMs, spokenWords, startingAt, wordPieces } from './timeline.js';
 
 const STARTED_AT_MS = 520;
 const FIRST_TURN_AT_MS = 1500;
@@ -32,7 +30,12 @@ function outputEntries(text, voice, startMs, spokenCount) {
     const pieceStartMs = startMs + word.offsetMs;
     return {
       delayMs: pieceStartMs,
-      message: { type: 'session.output_transcript.delta', delta: word.piece, start_ms: Math.round(pieceStartMs), end_ms: Math.round(pieceStartMs + word.durationMs) },
+      message: {
+        type: 'session.output_transcript.delta',
+        delta: word.piece,
+        start_ms: Math.round(pieceStartMs),
+        end_ms: Math.round(pieceStartMs + word.durationMs),
+      },
       mediaTrackAudio: word.audio,
     };
   });
@@ -58,9 +61,19 @@ function callEntries(toolScene, startMs) {
   const delegatedAtMs = startMs + DELEGATED_AFTER_MS;
   const callAtMs = delegatedAtMs + TOOL_CALL_AFTER_MS;
   const response = { id: 'resp_mock_1', output: [] };
-  const item = { id: 'fc_mock_1', type: 'function_call', status: 'completed', call_id: 'call_mock_1', name: toolScene.tool, arguments: JSON.stringify(toolScene.args) };
+  const item = {
+    id: 'fc_mock_1',
+    type: 'function_call',
+    status: 'completed',
+    call_id: 'call_mock_1',
+    name: toolScene.tool,
+    arguments: JSON.stringify(toolScene.args),
+  };
   const entries = [
-    { delayMs: delegatedAtMs, message: { type: 'session.delegation.created', delegation: { id: DELEGATION_ID, target: 'responses', response_id: response.id } } },
+    {
+      delayMs: delegatedAtMs,
+      message: { type: 'session.delegation.created', delegation: { id: DELEGATION_ID, target: 'responses', response_id: response.id } },
+    },
     backendEntry(delegatedAtMs + 20, { type: 'response.created', response: { ...response, status: 'in_progress' } }),
     backendEntry(callAtMs, { type: 'response.output_item.done', output_index: 0, item }),
     backendEntry(callAtMs + 20, { type: 'response.completed', response: { ...response, status: 'completed' } }),

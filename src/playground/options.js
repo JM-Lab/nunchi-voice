@@ -3,7 +3,17 @@ import { isPlainObject } from '../lib/plain-object.js';
 import { usableStorage } from '../lib/usable-storage.js';
 
 const WINDOW_WORD_PREFIX = 'mcpWindow.';
-const FEATURE_DEFAULTS = { keyInput: true, demo: true, history: true, about: true, defaultPresets: true, tools: true, sampleTools: true, mcpServers: true, mcpRegistry: true };
+const FEATURE_DEFAULTS = {
+  keyInput: true,
+  demo: true,
+  history: true,
+  about: true,
+  defaultPresets: true,
+  tools: true,
+  sampleTools: true,
+  mcpServers: true,
+  mcpRegistry: true,
+};
 
 export function readFeatures(candidate) {
   const source = isPlainObject(candidate) ? candidate : {};
@@ -51,9 +61,11 @@ export function inspectorOptions({ features, mcpRegistryUrl, mcpOAuth }) {
 
 export function inspectorWords(strings, languages) {
   const hostWords = languages.flatMap((language) => (Object.hasOwn(strings, language) ? Object.entries(strings[language]) : []));
-  return Object.fromEntries(hostWords
-    .filter(([key, text]) => key.startsWith(WINDOW_WORD_PREFIX) && typeof text === 'string')
-    .map(([key, text]) => [key.slice(WINDOW_WORD_PREFIX.length), text]));
+  return Object.fromEntries(
+    hostWords
+      .filter(([key, text]) => key.startsWith(WINDOW_WORD_PREFIX) && typeof text === 'string')
+      .map(([key, text]) => [key.slice(WINDOW_WORD_PREFIX.length), text]),
+  );
 }
 
 export function callHost(callback, value) {

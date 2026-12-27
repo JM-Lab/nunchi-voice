@@ -1,7 +1,16 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  createToolReplies, functionCallEvent, functionCallOutput, holdForSpeech, isBusy, noteResponseEnd, noteResponseStart, noteToolAnswer, noteToolCall, takeContinuation,
+  createToolReplies,
+  functionCallEvent,
+  functionCallOutput,
+  holdForSpeech,
+  isBusy,
+  noteResponseEnd,
+  noteResponseStart,
+  noteToolAnswer,
+  noteToolCall,
+  takeContinuation,
 } from '../src/adapters/tool-replies.js';
 
 const CONTINUE = [{ type: 'response.create' }];

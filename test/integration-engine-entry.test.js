@@ -2,7 +2,15 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createSessionAudio, openMicrophone } from '../src/audio.js';
 import {
-  createDemoTransport, createLiveTransport, createMetrics, createSession, defaultSettings, findAdapter, liveAudioDelivery, loadDemoVoice, MODEL_PRICES,
+  createDemoTransport,
+  createLiveTransport,
+  createMetrics,
+  createSession,
+  defaultSettings,
+  findAdapter,
+  liveAudioDelivery,
+  loadDemoVoice,
+  MODEL_PRICES,
 } from '../src/engine.js';
 import { mockContentFor } from '../src/i18n/mock-content.js';
 import { installFakeBrowser, settle, until } from './helpers/fake-browser.js';
@@ -58,7 +66,11 @@ test('the engine and audio entries alone hold a spoken gemini turn, with no scre
   await settle(5);
   assert.deepEqual(states(seen), ['connecting', 'connected', 'ready']);
   const [liveContext, playerContext] = browser.audioContexts.slice(contextsBefore);
-  assert.deepEqual(liveContext.workletModules.map((url) => url.split('/').at(-1)), ['pcm-capture-worklet.js'], 'the worklet loads from next to the engine file');
+  assert.deepEqual(
+    liveContext.workletModules.map((url) => url.split('/').at(-1)),
+    ['pcm-capture-worklet.js'],
+    'the worklet loads from next to the engine file',
+  );
   browser.microphoneTaps.at(-1).hear(new Float32Array(48000).fill(0.2));
   assert.equal(Object.keys(socket.sent.at(-1).realtimeInput)[0], 'audio');
 
@@ -66,7 +78,9 @@ test('the engine and audio entries alone hold a spoken gemini turn, with no scre
   socket.deliver({ serverContent: { modelTurn: { parts: [{ inlineData: { mimeType: 'audio/pcm;rate=24000', data: SILENT_PCM } }] } } });
   socket.deliver({ serverContent: { outputTranscription: { text: 'Hi there.' } } });
   socket.deliver({ serverContent: { turnComplete: true } });
-  socket.deliver({ usageMetadata: { promptTokensDetails: [{ modality: 'AUDIO', tokenCount: 100 }], responseTokensDetails: [{ modality: 'AUDIO', tokenCount: 200 }] } });
+  socket.deliver({
+    usageMetadata: { promptTokensDetails: [{ modality: 'AUDIO', tokenCount: 100 }], responseTokensDetails: [{ modality: 'AUDIO', tokenCount: 200 }] },
+  });
   assert.deepEqual(finals(seen, 'user.final'), ['Hello']);
   assert.deepEqual(finals(seen, 'bot.final'), ['Hi there.']);
   assert.equal(playerContext.sources.length, 1, 'the answer is queued on the player');
@@ -92,7 +106,11 @@ test('the same wiring plays an openai answer from the remote stream', async () =
   assert.deepEqual(states(seen), ['connecting', 'connected', 'ready']);
   const [liveContext] = browser.audioContexts.slice(contextsBefore);
   assert.equal(browser.audioContexts.length, contextsBefore + 1, 'a stream engine needs no pcm player');
-  assert.deepEqual(liveContext.streamSources.map((source) => source.stream.id), ['remote-audio'], 'the remote stream is on the meter and plays');
+  assert.deepEqual(
+    liveContext.streamSources.map((source) => source.stream.id),
+    ['remote-audio'],
+    'the remote stream is on the meter and plays',
+  );
   assert.equal(session.sendText('Hello'), true);
   assert.deepEqual(peer.channel.sentTypes(), ['conversation.item.create', 'response.create']);
   session.close();

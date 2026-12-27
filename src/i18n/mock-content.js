@@ -1,8 +1,15 @@
 const MOCK_CONTENT = {
   en: {
     dialogue: [
-      { user: 'Hi, can you recommend a quiet cafe near the station?', bot: 'Sure. There is a small cafe two blocks north of the station with soft music and plenty of seats.' },
-      { user: 'Is it open late?', bot: 'It usually stays open until ten at night, and weekends run a bit later, so you should check the sign before', bargeIn: true },
+      {
+        user: 'Hi, can you recommend a quiet cafe near the station?',
+        bot: 'Sure. There is a small cafe two blocks north of the station with soft music and plenty of seats.',
+      },
+      {
+        user: 'Is it open late?',
+        bot: 'It usually stays open until ten at night, and weekends run a bit later, so you should check the sign before',
+        bargeIn: true,
+      },
       { user: 'Sorry, what about parking?', bot: 'There is no parking lot, but a public lot is about three minutes away on foot.' },
       { user: 'Great, thank you.', bot: 'You are welcome. Enjoy your coffee.' },
     ],

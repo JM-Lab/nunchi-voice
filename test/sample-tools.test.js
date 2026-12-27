@@ -7,7 +7,9 @@ import { createSampleTools } from '../src/lib/sample-tools.js';
 const NOON_UTC = new Date('2026-12-26T12:00:00Z');
 
 function runTool(name, args, options) {
-  return createSampleTools(options).find((tool) => tool.name === name).run(args);
+  return createSampleTools(options)
+    .find((tool) => tool.name === name)
+    .run(args);
 }
 
 test('the clock answers for the zone it is asked about', () => {

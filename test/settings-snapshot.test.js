@@ -10,12 +10,15 @@ const context = { catalog, adapters: ADAPTERS, findAdapter, fallbackPlatformId: 
 const shown = (snapshot, lookup = findAdapter) => effectiveSettings(lookup(snapshot.adapterId), snapshot.engines[snapshot.adapterId], snapshot.common);
 
 test('a snapshot picks the platform, the model and its engine, and splits common from engine settings', () => {
-  const snapshot = readSnapshot({
-    platformId: 'openai',
-    model: 'gpt-live-1',
-    settings: { voice: 'marin', instructions: 'Hi', turnDetection: 'none', wakeVadThreshold: 7 },
-    microphone: { echoCancellation: false },
-  }, context);
+  const snapshot = readSnapshot(
+    {
+      platformId: 'openai',
+      model: 'gpt-live-1',
+      settings: { voice: 'marin', instructions: 'Hi', turnDetection: 'none', wakeVadThreshold: 7 },
+      microphone: { echoCancellation: false },
+    },
+    context,
+  );
   assert.equal(snapshot.platformId, 'openai');
   assert.equal(snapshot.adapterId, 'openai-live');
   assert.equal(snapshot.engines['openai-live'].model, 'gpt-live-1');
@@ -28,12 +31,15 @@ test('a snapshot picks the platform, the model and its engine, and splits common
 });
 
 test('common values follow every engine, and each engine keeps its own values and model', () => {
-  const snapshot = readSnapshot({
-    platformId: 'google',
-    model: 'gemini-3.8-live',
-    common: { instructions: 'Be brief.', language: 'ko', silenceDurationMs: 900 },
-    engines: { 'openai-realtime': { voice: 'cedar', model: 'gpt-realtime-2.1-mini' }, 'gemini-live': { voice: 'Puck' } },
-  }, context);
+  const snapshot = readSnapshot(
+    {
+      platformId: 'google',
+      model: 'gemini-3.8-live',
+      common: { instructions: 'Be brief.', language: 'ko', silenceDurationMs: 900 },
+      engines: { 'openai-realtime': { voice: 'cedar', model: 'gpt-realtime-2.1-mini' }, 'gemini-live': { voice: 'Puck' } },
+    },
+    context,
+  );
   const gemini = shown(snapshot);
   assert.equal(gemini.voice, 'Puck');
   assert.equal(gemini.language, 'ko');
@@ -84,7 +90,13 @@ test('presets need a name, take their id from the name by default, and repeat id
     'not a preset',
     null,
   ]);
-  assert.deepEqual(presets.map((preset) => [preset.id, preset.name]), [[' Calm ', 'Calm'], ['fast', 'Fast']]);
+  assert.deepEqual(
+    presets.map((preset) => [preset.id, preset.name]),
+    [
+      [' Calm ', 'Calm'],
+      ['fast', 'Fast'],
+    ],
+  );
   assert.equal(presets[0].snapshot.platformId, 'google');
   assert.deepEqual(readPresets('nope'), []);
 });

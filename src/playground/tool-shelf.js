@@ -15,7 +15,23 @@ function readPageTools(candidates) {
     .map((tool) => ({ ...tool, approval: tool.approval ?? (tool.annotations?.destructiveHint === true ? 'ask' : undefined) }));
 }
 
-export function createToolShelf({ translate, toolSetup, pageTools, mcpServers, acceptsServers = true, hasSampleTools = true, screen, clientInfo, loadInspector = loadBundledInspector, clock = systemClock, isTalking = () => false, hasLiveModel = isTalking, onSay = () => {}, onChange, onCall }) {
+export function createToolShelf({
+  translate,
+  toolSetup,
+  pageTools,
+  mcpServers,
+  acceptsServers = true,
+  hasSampleTools = true,
+  screen,
+  clientInfo,
+  loadInspector = loadBundledInspector,
+  clock = systemClock,
+  isTalking = () => false,
+  hasLiveModel = isTalking,
+  onSay = () => {},
+  onChange,
+  onCall,
+}) {
   const undecided = new Map();
   const madeCalls = new Map();
   const approvals = new Map();
@@ -87,7 +103,13 @@ export function createToolShelf({ translate, toolSetup, pageTools, mcpServers, a
     if (call.waitingFor !== 'approval') undecided.delete(callId);
     const source = sourceOf(sourceId);
     madeCalls.set(callId, call);
-    onCall({ ...call, ...approvals.get(callId), isQuestionOpen: spoken.isOpen(callId), sourceLabel: source?.label ?? '', isServerTool: source?.kind === 'mcp' });
+    onCall({
+      ...call,
+      ...approvals.get(callId),
+      isQuestionOpen: spoken.isOpen(callId),
+      sourceLabel: source?.label ?? '',
+      isServerTool: source?.kind === 'mcp',
+    });
   }
 
   function openCall(callId) {

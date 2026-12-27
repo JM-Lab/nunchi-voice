@@ -1,7 +1,17 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  addBotText, addUserText, closeBotTurn, createTurns, finalizeUserTurn, markUserTurnAnswered, openBotTurn, openUserTurn, resumeUserTurn, stopUserTurn, userIsSpeaking,
+  addBotText,
+  addUserText,
+  closeBotTurn,
+  createTurns,
+  finalizeUserTurn,
+  markUserTurnAnswered,
+  openBotTurn,
+  openUserTurn,
+  resumeUserTurn,
+  stopUserTurn,
+  userIsSpeaking,
   userTurnIsOpen,
 } from '../src/adapters/turns.js';
 
@@ -105,7 +115,10 @@ test('an answer stops the caller, opens once and closes with everything it said'
   assert.deepEqual(addBotText(turns, 'Hi', 700), [{ type: 'bot.partial', turnId: 'bot-1', delta: 'Hi' }]);
   addBotText(turns, ' there', 800);
   assert.equal(turns.bot.lastOutputAt, 800);
-  assert.deepEqual(closeBotTurn(turns), [{ type: 'audio.out.end', turnId: 'bot-1' }, { type: 'bot.final', turnId: 'bot-1', text: 'Hi there' }]);
+  assert.deepEqual(closeBotTurn(turns), [
+    { type: 'audio.out.end', turnId: 'bot-1' },
+    { type: 'bot.final', turnId: 'bot-1', text: 'Hi there' },
+  ]);
   assert.equal(turns.bot, null);
   assert.deepEqual(openBotTurn(turns), [{ type: 'audio.out.start', turnId: 'bot-2' }], 'the caller already stopped');
   assert.equal(userTurnIsOpen(turns), true, 'the caller turn waits for its final text');

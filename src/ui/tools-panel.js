@@ -33,7 +33,18 @@ function avatarOf(source) {
     tile.replaceChildren(initialsOf(source.label));
   };
   if (!source.icon) showInitials();
-  else tile.append(element('img', { src: source.icon, alt: '', width: AVATAR_SIZE, height: AVATAR_SIZE, decoding: 'async', referrerPolicy: 'no-referrer', onError: showInitials }));
+  else
+    tile.append(
+      element('img', {
+        src: source.icon,
+        alt: '',
+        width: AVATAR_SIZE,
+        height: AVATAR_SIZE,
+        decoding: 'async',
+        referrerPolicy: 'no-referrer',
+        onError: showInitials,
+      }),
+    );
   return tile;
 }
 
@@ -53,9 +64,11 @@ export function toolsSection({ translate, idFor, tools, sessionActive, isGroupOp
   const tipFor = (name, label, text) => createInfoTip({ id: idFor(`${name}-help`), label: translate('control.explain', { name: label }), text });
 
   function choice(inputId, chosen, options, onChoose) {
-    return element('select', { id: inputId, disabled: sessionActive, onChange: (event) => onChoose(event.target.value) }, options.map(([value, text]) => (
-      element('option', { value, selected: value === chosen }, text)
-    )));
+    return element(
+      'select',
+      { id: inputId, disabled: sessionActive, onChange: (event) => onChoose(event.target.value) },
+      options.map(([value, text]) => element('option', { value, selected: value === chosen }, text)),
+    );
   }
 
   function toolRow({ sourceId, sentName, chosenMode, defaultMode, tool }, inputName) {
@@ -87,16 +100,24 @@ export function toolsSection({ translate, idFor, tools, sessionActive, isGroupOp
     const approvalName = `${inputName}-approval`;
     const approvals = APPROVALS.map((approval) => [approval, translate(`tools.approval.${approval}`)]);
     return [
-      labelledField(aliasName, translate('tools.alias'), translate('help.toolAlias'), element('input', {
-        id: idFor(aliasName),
-        type: 'text',
-        value: server.alias,
-        disabled: sessionActive,
-        onChange: (event) => onSourceChange(server.id, { alias: event.target.value }),
-      })),
-      labelledField(approvalName, translate('tools.approval'), translate('help.toolApproval'), (
-        choice(idFor(approvalName), server.approval, approvals, (approval) => onSourceChange(server.id, { approval }))
-      )),
+      labelledField(
+        aliasName,
+        translate('tools.alias'),
+        translate('help.toolAlias'),
+        element('input', {
+          id: idFor(aliasName),
+          type: 'text',
+          value: server.alias,
+          disabled: sessionActive,
+          onChange: (event) => onSourceChange(server.id, { alias: event.target.value }),
+        }),
+      ),
+      labelledField(
+        approvalName,
+        translate('tools.approval'),
+        translate('help.toolApproval'),
+        choice(idFor(approvalName), server.approval, approvals, (approval) => onSourceChange(server.id, { approval })),
+      ),
     ];
   }
 
@@ -122,14 +143,25 @@ export function toolsSection({ translate, idFor, tools, sessionActive, isGroupOp
     ]);
     const row = element('div', { className: 'field field-inline source-head' }, [
       element('div', { className: 'label-row' }, [avatarOf(source), labelNode, ...extras]),
-      element('input', { id: inputId, type: 'checkbox', checked: source.enabled, disabled: sessionActive, onChange: (event) => onSourceChange(source.id, { enabled: event.target.checked }) }),
+      element('input', {
+        id: inputId,
+        type: 'checkbox',
+        checked: source.enabled,
+        disabled: sessionActive,
+        onChange: (event) => onSourceChange(source.id, { enabled: event.target.checked }),
+      }),
     ]);
-    return element('div', { className: 'source-card', dataset: { phase: source.phase ?? '', on: String(source.enabled) } }, [row, sourceDetails(source, inputName)]);
+    return element('div', { className: 'source-card', dataset: { phase: source.phase ?? '', on: String(source.enabled) } }, [
+      row,
+      sourceDetails(source, inputName),
+    ]);
   }
 
   function serverRow(server, index) {
     const label = translate('tools.openServer', { name: server.label });
-    return sourceRow(server, `tools-server-${index}`, [iconButton('panels', label, { className: 'ghost icon-button source-open', onClick: () => onServersOpen(server.id) })]);
+    return sourceRow(server, `tools-server-${index}`, [
+      iconButton('panels', label, { className: 'ghost icon-button source-open', onClick: () => onServersOpen(server.id) }),
+    ]);
   }
 
   function localRow(source) {
@@ -141,7 +173,13 @@ export function toolsSection({ translate, idFor, tools, sessionActive, isGroupOp
   const groupTip = tipFor('tools', title, translate('help.tools'));
   const section = element('details', { className: 'group', open: isGroupOpen(GROUP, true), dataset: { group: GROUP } }, [
     element('summary', {}, [element('h3', {}, title), groupTip.button]),
-    hasServerScreen ? element('button', { id: idFor('mcp-open'), type: 'button', className: 'mcp-open', onClick: () => onServersOpen() }, labelWithIcon('plug', translate('mcp.title'))) : null,
+    hasServerScreen
+      ? element(
+          'button',
+          { id: idFor('mcp-open'), type: 'button', className: 'mcp-open', onClick: () => onServersOpen() },
+          labelWithIcon('plug', translate('mcp.title')),
+        )
+      : null,
     ...servers.map(serverRow),
     ...local.map(localRow),
     isDemo && servers.length ? element('p', { className: 'hint' }, translate('tools.demoNote')) : null,

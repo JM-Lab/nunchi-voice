@@ -20,7 +20,8 @@ const STAGE_HELPERS = `
   window.screenRoot = (name) => document.querySelector('iframe[name=' + name + ']').contentDocument?.getElementById('nunchi-voice')?.shadowRoot;
   window.inScreen = (name, selector) => screenRoot(name)?.querySelector(selector);
   true`;
-const SCREENS_READY = "['desktop', 'phone'].every((name) => inScreen(name, '[part=\"session-toggle\"]')?.textContent && getComputedStyle(inScreen(name, '.vap')).display === 'flex')";
+const SCREENS_READY =
+  "['desktop', 'phone'].every((name) => inScreen(name, '[part=\"session-toggle\"]')?.textContent && getComputedStyle(inScreen(name, '.vap')).display === 'flex')";
 const PREPARE_SCREENS = `(() => {
   for (const name of ['desktop', 'phone']) inScreen(name, '[part="connection-switch"]').querySelectorAll('button')[1].click();
   const preset = inScreen('desktop', 'select[id$="-preset"]');
@@ -63,15 +64,20 @@ async function record(page, directory) {
 }
 
 function startFromBothSpeaking(frames) {
-  const opening = Math.max(0, frames.findIndex((frame) => frame.bothSpeaking));
+  const opening = Math.max(
+    0,
+    frames.findIndex((frame) => frame.bothSpeaking),
+  );
   return [...frames.slice(opening), ...frames.slice(0, opening)];
 }
 
 async function inTurns(items, work) {
   const queue = items.entries();
-  await Promise.all(Array.from({ length: ENCODERS }, async () => {
-    for (const [index, item] of queue) await work(item, index);
-  }));
+  await Promise.all(
+    Array.from({ length: ENCODERS }, async () => {
+      for (const [index, item] of queue) await work(item, index);
+    }),
+  );
 }
 
 async function encode(frames, directory, output) {
@@ -82,7 +88,9 @@ async function encode(frames, directory, output) {
   const samples = frames.filter((frame, index) => index % sampleStep === 0).map((frame) => frame.file);
   await runFile('magick', [...samples, '-sample', '50%', '-append', '+dither', '-colors', COLORS_BESIDE_TRANSPARENT, '-unique-colors', palette]);
   await inTurns(frames, (frame, index) => runFile('magick', [frame.file, '+dither', '-remap', palette, whole(index)]));
-  await inTurns(frames.slice(1), (frame, index) => runFile('magick', [whole(index), whole(index + 1), '-layers', 'OptimizeFrame', '-layers', 'OptimizeTransparency', '-delete', '0', changed(index + 1)]));
+  await inTurns(frames.slice(1), (frame, index) =>
+    runFile('magick', [whole(index), whole(index + 1), '-layers', 'OptimizeFrame', '-layers', 'OptimizeTransparency', '-delete', '0', changed(index + 1)]),
+  );
   const pieces = frames.flatMap((frame, index) => ['-delay', String(Math.round(frame.duration / 10)), index === 0 ? whole(index) : changed(index)]);
   await runFile('magick', ['-loop', '0', '-dispose', 'none', ...pieces, output]);
 }

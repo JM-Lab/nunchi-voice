@@ -6,7 +6,11 @@ const USER_SPEECH = ['vad.start', 'user.partial', 'user.final'];
 function inKeyOrder(value) {
   if (Array.isArray(value)) return value.map(inKeyOrder);
   if (value === null || typeof value !== 'object') return value;
-  return Object.fromEntries(Object.keys(value).sort().map((key) => [key, inKeyOrder(value[key])]));
+  return Object.fromEntries(
+    Object.keys(value)
+      .sort()
+      .map((key) => [key, inKeyOrder(value[key])]),
+  );
 }
 
 function requestOf({ sourceId, toolName, args }) {
@@ -34,7 +38,19 @@ export function createSpokenApproval({ clock, timeoutMs = DEFAULT_TIMEOUT_MS, on
   }
 
   function ask(call, { isButtonOnly = false } = {}) {
-    const question = { request: requestOf(call), callId: call.callId, isButtonOnly, modelSpoke: false, replies: new Map(), wasVoiceHeard: false, isWordless: false, decision: null, onAnswered: null, timerId: null, wordsTimerId: null };
+    const question = {
+      request: requestOf(call),
+      callId: call.callId,
+      isButtonOnly,
+      modelSpoke: false,
+      replies: new Map(),
+      wasVoiceHeard: false,
+      isWordless: false,
+      decision: null,
+      onAnswered: null,
+      timerId: null,
+      wordsTimerId: null,
+    };
     closeLater(question);
     questions.set(question.request, question);
   }
@@ -72,10 +88,11 @@ export function createSpokenApproval({ clock, timeoutMs = DEFAULT_TIMEOUT_MS, on
     const question = questions.get(requestOf(call));
     if (!question?.replies.size) return false;
     question.onAnswered = () => onAnswer(answerTo(call));
-    if (question.wasVoiceHeard) question.wordsTimerId = clock.setTimeout(() => {
-      question.isWordless = true;
-      question.onAnswered();
-    }, LATE_WORDS_MS);
+    if (question.wasVoiceHeard)
+      question.wordsTimerId = clock.setTimeout(() => {
+        question.isWordless = true;
+        question.onAnswered();
+      }, LATE_WORDS_MS);
     return true;
   }
 

@@ -9,12 +9,8 @@ const HANGUL_PATTERN = /[\u3131-\u318e\uac00-\ud7a3]/;
 const HANGUL_ALLOWED_PREFIXES = ['src/i18n/', 'test/fixtures/'];
 const JS_EXTENSIONS = ['.js', '.mjs'];
 const LOOP_INDEX_NAMES = new Set(['i', 'j']);
-const REGEX_PRECEDING_WORDS = new Set([
-  'return', 'typeof', 'case', 'do', 'else', 'in', 'of', 'new', 'delete', 'void', 'throw', 'yield', 'await',
-]);
+const REGEX_PRECEDING_WORDS = new Set(['return', 'typeof', 'case', 'do', 'else', 'in', 'of', 'new', 'delete', 'void', 'throw', 'yield', 'await']);
 const REGEX_PRECEDING_CHARS = new Set([...'(,=:[!&|?{};+-*%<>~^']);
-const INDENT_OPENERS = new Set(['{', '[', '(']);
-const INDENT_STEP = 2;
 
 function blankKeepingNewlines(segment) {
   return segment.replace(/[^\n]/g, ' ');
@@ -114,7 +110,7 @@ export function splitSource(text) {
       const kind = text[cursor + 2] === '*' ? 'jsdoc' : 'block';
       comments.push({ line, kind, text: text.slice(cursor, stop) });
       emitBlank(stop);
-    } else if (current === '\'' || current === '"') {
+    } else if (current === "'" || current === '"') {
       codeChars.push(current);
       cursor += 1;
       const end = readQuoted(text, cursor - 1, current);
@@ -153,7 +149,12 @@ function lineNumberAt(text, offset) {
 function parameterNames(parameterList) {
   return parameterList
     .split(',')
-    .map((parameter) => parameter.replace(/=.*$/s, '').replace(/^\s*\.\.\./, '').trim())
+    .map((parameter) =>
+      parameter
+        .replace(/=.*$/s, '')
+        .replace(/^\s*\.\.\./, '')
+        .trim(),
+    )
     .filter((parameter) => /^[A-Za-z_$][\w$]*$/.test(parameter));
 }
 
@@ -185,11 +186,17 @@ function findUnusedImports(code) {
     const braced = clause.match(/\{([^}]*)\}/);
     if (braced) {
       for (const entry of braced[1].split(',')) {
-        const localName = entry.trim().split(/\s+as\s+/).at(-1);
+        const localName = entry
+          .trim()
+          .split(/\s+as\s+/)
+          .at(-1);
         if (localName) names.push(localName);
       }
     }
-    const defaultName = clause.replace(/\{[^}]*\}/, '').replace(/,/g, ' ').trim();
+    const defaultName = clause
+      .replace(/\{[^}]*\}/, '')
+      .replace(/,/g, ' ')
+      .trim();
     if (/^[A-Za-z_$][\w$]*$/.test(defaultName)) names.push(defaultName);
     const rest = code.slice(0, match.index) + code.slice(match.index + match[0].length);
     for (const name of names) {
@@ -216,27 +223,6 @@ function findCommentProblems(comments) {
       found.push({ line: previous.line, message: 'multi-line comment run (keep at most one line, or rename instead)' });
     }
   }
-  return found;
-}
-
-function findLayoutProblems(rawLines, codeLines) {
-  const found = [];
-  let previousIndent = 0;
-  let previousEndsWithOpener = false;
-  rawLines.forEach((rawLine, index) => {
-    const lineNumber = index + 1;
-    if (/[ \t]+$/.test(rawLine)) found.push({ line: lineNumber, message: 'trailing whitespace' });
-    if (/^\t/.test(rawLine)) found.push({ line: lineNumber, message: 'tab indentation (use 2 spaces)' });
-    const codeLine = codeLines[index] ?? '';
-    const trimmedCode = codeLine.trim();
-    if (!trimmedCode) return;
-    const indent = codeLine.length - codeLine.trimStart().length;
-    if (previousEndsWithOpener && indent > previousIndent + INDENT_STEP) {
-      found.push({ line: lineNumber, message: `indented ${indent - previousIndent} spaces (use ${INDENT_STEP})` });
-    }
-    previousIndent = indent;
-    previousEndsWithOpener = INDENT_OPENERS.has(trimmedCode.at(-1));
-  });
   return found;
 }
 
@@ -282,13 +268,7 @@ export function findProblems({ path, text }) {
         if (HANGUL_PATTERN.test(rawLine)) found.push({ line: index + 1, message: 'Korean text in code (move it to src/i18n/)' });
       });
     }
-    found.push(
-      ...findCommentProblems(comments),
-      ...findSyntaxProblems(code),
-      ...findSingleLetterNames(code),
-      ...findUnusedImports(code),
-      ...findLayoutProblems(rawLines, code.split('\n')),
-    );
+    found.push(...findCommentProblems(comments), ...findSyntaxProblems(code), ...findSingleLetterNames(code), ...findUnusedImports(code));
   }
 
   return found.sort((first, second) => first.line - second.line);
@@ -309,9 +289,7 @@ function readTextOrNull(absolutePath) {
 }
 
 function runCli(argumentPaths) {
-  const paths = argumentPaths.length
-    ? argumentPaths.map((argumentPath) => relative(ROOT, resolve(argumentPath)))
-    : listRepositoryFiles();
+  const paths = argumentPaths.length ? argumentPaths.map((argumentPath) => relative(ROOT, resolve(argumentPath))) : listRepositoryFiles();
   let problemCount = 0;
   for (const path of paths) {
     if (path.startsWith('..') || path.startsWith('node_modules/') || path.startsWith('dist/')) continue;

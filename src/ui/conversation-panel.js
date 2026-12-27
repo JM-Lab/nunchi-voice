@@ -18,17 +18,30 @@ export function createConversationPanel(container, { translate, onSendText, onVo
   const emptyNote = element('p', { className: 'empty' });
   const textInput = element('input', { type: 'text', placeholder: translate('conversation.textPlaceholder') });
   const sendLabel = translate('conversation.send');
-  const sendButton = element('button', { type: 'submit', className: 'primary icon-button', title: sendLabel }, labelWithIcon('send', sendLabel, { textHidden: true }));
+  const sendButton = element(
+    'button',
+    { type: 'submit', className: 'primary icon-button', title: sendLabel },
+    labelWithIcon('send', sendLabel, { textHidden: true }),
+  );
   const unsupportedNote = element('p', { className: 'hint', hidden: true }, translate('conversation.textUnsupported'));
-  const form = element('form', {
-    className: 'composer',
-    onSubmit: (event) => {
-      event.preventDefault();
-      if (onSendText(textInput.value)) textInput.value = '';
+  const form = element(
+    'form',
+    {
+      className: 'composer',
+      onSubmit: (event) => {
+        event.preventDefault();
+        if (onSendText(textInput.value)) textInput.value = '';
+      },
     },
-  }, [textInput, sendButton]);
-  const voiceButton = onVoiceMode ? iconButton('rings', translate('voice.open'), { className: 'icon-button voice-open', part: 'voice-open', onClick: onVoiceMode }) : null;
-  container.replaceChildren(list, element('div', { className: 'composer-area' }, [unsupportedNote, element('div', { className: 'composer-row' }, [voiceButton, form].filter(Boolean))]));
+    [textInput, sendButton],
+  );
+  const voiceButton = onVoiceMode
+    ? iconButton('rings', translate('voice.open'), { className: 'icon-button voice-open', part: 'voice-open', onClick: onVoiceMode })
+    : null;
+  container.replaceChildren(
+    list,
+    element('div', { className: 'composer-area' }, [unsupportedNote, element('div', { className: 'composer-row' }, [voiceButton, form].filter(Boolean))]),
+  );
   const workingNote = element('p', { className: 'system-note working', role: 'status' }, translate('conversation.working'));
   const standbyNote = element('p', { className: 'system-note neutral standby', role: 'status' }, translate('conversation.standby'));
   list.append(emptyNote);
@@ -165,7 +178,11 @@ export function createConversationPanel(container, { translate, onSendText, onVo
   function setIdleHint(text, { link = null, action = null } = {}) {
     const linkNode = link ? element('a', { href: link.href, target: '_blank', rel: 'noopener noreferrer' }, link.text) : null;
     const actionNode = action
-      ? element('span', { className: 'empty-action' }, element('button', { type: 'button', className: 'primary', part: action.part, onClick: action.onClick }, labelWithIcon(action.iconName, action.text)))
+      ? element(
+          'span',
+          { className: 'empty-action' },
+          element('button', { type: 'button', className: 'primary', part: action.part, onClick: action.onClick }, labelWithIcon(action.iconName, action.text)),
+        )
       : null;
     emptyNote.replaceChildren(...[text, linkNode ? ' ' : null, linkNode, actionNode].filter(Boolean));
   }

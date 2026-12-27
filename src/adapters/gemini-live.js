@@ -2,7 +2,16 @@ import { GEMINI_LIVE_DATA, LANGUAGE_CODES } from '../data/engines.js';
 import { addTokenUsage, tokenCost } from '../lib/prices.js';
 import { createGeminiMockScript } from './mock/gemini-script.js';
 import {
-  addBotText, addUserText, closeBotTurn, createTurns, finalizeUserTurn, openBotTurn, openUserTurn, stopUserTurn, userIsSpeaking, userTurnIsOpen,
+  addBotText,
+  addUserText,
+  closeBotTurn,
+  createTurns,
+  finalizeUserTurn,
+  openBotTurn,
+  openUserTurn,
+  stopUserTurn,
+  userIsSpeaking,
+  userTurnIsOpen,
 } from './turns.js';
 
 const SENSITIVITY_OPTIONS = ['default', 'high', 'low'];
@@ -16,9 +25,28 @@ const FIELDS = [
   { key: 'startSensitivity', group: 'turn', type: 'select', options: SENSITIVITY_OPTIONS, default: 'default', liveUpdate: false },
   { key: 'endSensitivity', group: 'turn', type: 'select', options: SENSITIVITY_OPTIONS, default: 'default', liveUpdate: false },
   { key: 'prefixPaddingMs', group: 'turn', type: 'number', min: 0, max: 2000, step: 10, default: null, optional: true, liveUpdate: false },
-  { key: 'silenceDurationMs', group: 'turn', type: 'number', min: 100, max: 3000, step: 50, default: null, optional: true, helpKey: 'help.geminiSilence', liveUpdate: false },
+  {
+    key: 'silenceDurationMs',
+    group: 'turn',
+    type: 'number',
+    min: 100,
+    max: 3000,
+    step: 50,
+    default: null,
+    optional: true,
+    helpKey: 'help.geminiSilence',
+    liveUpdate: false,
+  },
   { key: 'activityHandling', group: 'turn', type: 'select', options: ['interrupts', 'no_interruption'], default: 'interrupts', liveUpdate: false },
-  { key: 'thinkingLevel', group: 'output', type: 'select', options: ['default', 'low', 'medium', 'high'], default: 'default', liveUpdate: false, showWhen: { key: 'model', values: GEMINI_LIVE_DATA.thinkingModels } },
+  {
+    key: 'thinkingLevel',
+    group: 'output',
+    type: 'select',
+    options: ['default', 'low', 'medium', 'high'],
+    default: 'default',
+    liveUpdate: false,
+    showWhen: { key: 'model', values: GEMINI_LIVE_DATA.thinkingModels },
+  },
   { key: 'inputTranscription', group: 'transcription', type: 'boolean', default: true, liveUpdate: false },
   { key: 'outputTranscription', group: 'transcription', type: 'boolean', default: true, liveUpdate: false },
   { key: 'contextCompression', group: 'session', type: 'boolean', default: true, liveUpdate: false },
@@ -198,15 +226,17 @@ function tokensByModality(details) {
 function usageEvents(usageMetadata) {
   const input = tokensByModality(usageMetadata.promptTokensDetails);
   const output = tokensByModality(usageMetadata.responseTokensDetails);
-  return [{
-    type: 'usage',
-    usage: {
-      inputAudioTokens: input.audio,
-      inputTextTokens: input.text,
-      outputAudioTokens: output.audio,
-      outputTextTokens: output.text + (usageMetadata.thoughtsTokenCount ?? 0),
+  return [
+    {
+      type: 'usage',
+      usage: {
+        inputAudioTokens: input.audio,
+        inputTextTokens: input.text,
+        outputAudioTokens: output.audio,
+        outputTextTokens: output.text + (usageMetadata.thoughtsTokenCount ?? 0),
+      },
     },
-  }];
+  ];
 }
 
 function closeInterruptedWork(state) {

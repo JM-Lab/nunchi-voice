@@ -23,11 +23,12 @@ export function tokenCost(totals, prices) {
   const textInputRate = rateOr(price, 'textInputPerMillion', 0);
   const cachedAudio = Math.min(count('cachedAudioTokens'), count('inputAudioTokens'));
   const cachedText = Math.min(count('cachedTextTokens'), count('inputTextTokens'));
-  const dollars = (count('inputAudioTokens') - cachedAudio) * price.audioInputPerMillion
-    + cachedAudio * rateOr(price, 'cachedAudioInputPerMillion', price.audioInputPerMillion)
-    + (count('inputTextTokens') - cachedText) * textInputRate
-    + cachedText * rateOr(price, 'cachedTextInputPerMillion', textInputRate)
-    + count('outputAudioTokens') * price.audioOutputPerMillion
-    + count('outputTextTokens') * rateOr(price, 'textOutputPerMillion', 0);
+  const dollars =
+    (count('inputAudioTokens') - cachedAudio) * price.audioInputPerMillion +
+    cachedAudio * rateOr(price, 'cachedAudioInputPerMillion', price.audioInputPerMillion) +
+    (count('inputTextTokens') - cachedText) * textInputRate +
+    cachedText * rateOr(price, 'cachedTextInputPerMillion', textInputRate) +
+    count('outputAudioTokens') * price.audioOutputPerMillion +
+    count('outputTextTokens') * rateOr(price, 'textOutputPerMillion', 0);
   return dollars / 1_000_000;
 }

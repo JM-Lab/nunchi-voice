@@ -7,7 +7,11 @@ function keyNotice(platform, platformLabel, translate) {
     ' ',
     translate(platform.freeTier ? 'settings.keyNoteFreeTier' : 'settings.keyNotePaid', { platform: platformLabel }),
     ' ',
-    element('a', { href: platform.keyPageUrl, target: '_blank', rel: 'noopener noreferrer' }, translate(platform.freeTier ? 'settings.getFreeKey' : 'settings.getKey')),
+    element(
+      'a',
+      { href: platform.keyPageUrl, target: '_blank', rel: 'noopener noreferrer' },
+      translate(platform.freeTier ? 'settings.getFreeKey' : 'settings.getKey'),
+    ),
   ];
 }
 
@@ -36,7 +40,11 @@ export function createKeyDialog(dialog, { translate, idFor, onSave, onClear, onC
   });
   const warning = element('p', { className: 'hint warn', role: 'status', 'aria-live': 'polite' });
   const remember = element('input', { id: rememberId, type: 'checkbox' });
-  const clearButton = element('button', { type: 'button', className: 'ghost key-clear', onClick: () => onClear() }, labelWithIcon('trash', translate('settings.clearKey')));
+  const clearButton = element(
+    'button',
+    { type: 'button', className: 'ghost key-clear', onClick: () => onClear() },
+    labelWithIcon('trash', translate('settings.clearKey')),
+  );
   const cancelButton = element('button', { type: 'button', className: 'ghost', onClick: () => onCancel() }, translate('control.cancel'));
   const saveButton = element('button', { type: 'button', className: 'primary', onClick: save }, labelWithIcon('check', translate('key.save')));
   let current = null;

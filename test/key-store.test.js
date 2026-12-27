@@ -39,7 +39,12 @@ test('clearing or writing an empty key removes it from both stores', () => {
 
 test('a store that refuses the key keeps the key that was there and reports the failure', () => {
   const sessionStore = createMemoryStore();
-  const localStore = { ...createMemoryStore(), setItem: () => { throw new Error('QuotaExceededError'); } };
+  const localStore = {
+    ...createMemoryStore(),
+    setItem: () => {
+      throw new Error('QuotaExceededError');
+    },
+  };
   const keyStore = createKeyStore({ sessionStore, localStore });
   assert.equal(keyStore.write('google', 'AIza-old', false), true);
   assert.equal(keyStore.write('google', 'AIza-new', true), false);

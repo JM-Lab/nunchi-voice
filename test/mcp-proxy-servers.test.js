@@ -29,7 +29,10 @@ test('a server becomes a source when somebody connects it, and its tools carry i
   inspector.change('local', { state: 'connected' });
   inspector.change(OTHER_URL, { state: 'connected' });
   assert.deepEqual(sentNames(proxy), ['localhost_3001__echo', 'localhost_3001__save', 'api_example_com__echo']);
-  assert.deepEqual(proxy.entries().map((entry) => entry.mode), ['auto', 'ask', 'auto']);
+  assert.deepEqual(
+    proxy.entries().map((entry) => entry.mode),
+    ['auto', 'ask', 'auto'],
+  );
   const [source] = proxy.sources();
   assert.deepEqual([source.id, source.label, source.phase, source.toolCount, source.offeredCount], [LOCAL_ID, 'Local', 'ready', 2, 2]);
 });
@@ -57,9 +60,19 @@ test('a call goes out on the connection of the server screen, under the real nam
 });
 
 test('the screen mounts quietly: no sharing, icons, history, page address or connection of its own, unless it is asked for', async () => {
-  const { inspector, element, view } = await mountProxy({ screen: { theme: 'dark', stylesheetUrl: 'https://cdn.example.test/mcp-inspector.css', lang: 'ko', history: true }, options: { clientInfo: { name: 'host', version: '1' } } });
+  const { inspector, element, view } = await mountProxy({
+    screen: { theme: 'dark', stylesheetUrl: 'https://cdn.example.test/mcp-inspector.css', lang: 'ko', history: true },
+    options: { clientInfo: { name: 'host', version: '1' } },
+  });
   assert.deepEqual(inspector.mounted.options, {
-    share: false, icons: false, history: true, appFrame: false, syncUrl: false, openFirst: false, clientInfo: { name: 'host', version: '1' }, lang: 'ko',
+    share: false,
+    icons: false,
+    history: true,
+    appFrame: false,
+    syncUrl: false,
+    openFirst: false,
+    clientInfo: { name: 'host', version: '1' },
+    lang: 'ko',
   });
   assert.equal(element.stylesheets[0].href, 'https://cdn.example.test/mcp-inspector.css');
   assert.equal(element.attributes.get('data-mcpi-theme'), 'dark');
@@ -122,10 +135,17 @@ test('the setup keeps the choices without the key in an address or a header, and
   proxy.setCallTimeout(30_000);
   const setup = proxy.getSetup();
   assert.doesNotMatch(JSON.stringify([setup, proxy.sources(), proxy.entries()]), /very-secret/);
-  assert.deepEqual(setup.servers.map(({ alias, approval, tools }) => ({ alias, approval, tools })), [{ alias: 'mine', approval: 'ask', tools: { save: 'off' } }]);
+  assert.deepEqual(
+    setup.servers.map(({ alias, approval, tools }) => ({ alias, approval, tools })),
+    [{ alias: 'mine', approval: 'ask', tools: { save: 'off' } }],
+  );
 
   const later = await mountProxy({ servers: [withKey], options: { setup } });
-  assert.deepEqual(later.proxy.sources().map(({ phase, alias }) => [phase, alias]), [['idle', 'mine']], 'a saved server is listed before it connects');
+  assert.deepEqual(
+    later.proxy.sources().map(({ phase, alias }) => [phase, alias]),
+    [['idle', 'mine']],
+    'a saved server is listed before it connects',
+  );
   await later.proxy.connectSaved();
   assert.deepEqual(later.inspector.mounted.connected, ['local']);
   assert.deepEqual(sentNames(later.proxy), ['mine__echo']);
@@ -147,9 +167,15 @@ test('a server taken off the screen leaves the setup, and closing the screen doe
   inspector.change('local', { state: 'connected' });
   inspector.change(OTHER_URL, { state: 'connected' });
   inspector.remove(OTHER_URL);
-  assert.deepEqual(proxy.getSetup().servers.map((server) => server.url), [LOCAL_URL]);
+  assert.deepEqual(
+    proxy.getSetup().servers.map((server) => server.url),
+    [LOCAL_URL],
+  );
   view.destroy();
-  assert.deepEqual(proxy.sources().map(({ id, phase }) => [id, phase]), [[LOCAL_ID, 'idle']]);
+  assert.deepEqual(
+    proxy.sources().map(({ id, phase }) => [id, phase]),
+    [[LOCAL_ID, 'idle']],
+  );
   assert.deepEqual(proxy.tools(), []);
   await proxy.mountServers(createFakeElement());
   assert.equal(proxy.sources()[0].phase, 'ready');
@@ -266,7 +292,10 @@ const GIVEN = { url: LOCAL_URL, name: 'Orders', headers: { Authorization: 'Beare
 test('servers the page gives are in use from the start, connect when asked, and go to the server screen with their headers', async () => {
   const inspector = createFakeInspector([]);
   const proxy = createMcpProxy({ loadInspector: inspector.loadInspector, servers: [GIVEN, { url: 'file:///nope' }, null, { url: LOCAL_URL, name: 'Twice' }] });
-  assert.deepEqual(proxy.sources().map(({ id, label, enabled, phase }) => [id, label, enabled, phase]), [[LOCAL_ID, 'Orders', true, 'idle']]);
+  assert.deepEqual(
+    proxy.sources().map(({ id, label, enabled, phase }) => [id, label, enabled, phase]),
+    [[LOCAL_ID, 'Orders', true, 'idle']],
+  );
   await proxy.mountServers(createFakeElement());
   const [listed, ...others] = inspector.mounted.options.servers;
   assert.deepEqual([listed.url, listed.name, listed.headers, listed.timeouts, others.length], [LOCAL_URL, 'Orders', GIVEN.headers, GIVEN.timeouts, 0]);
@@ -286,16 +315,26 @@ test('choices for a given server are kept while the page gives it, and forgotten
   assert.deepEqual([again.alias, again.enabled], ['orders', false]);
   assert.deepEqual(createMcpProxy({ setup: kept }).sources(), []);
   proxy.applySetup({});
-  assert.deepEqual(proxy.sources().map(({ alias, enabled }) => [alias, enabled]), [['Orders', true]], 'an empty setup leaves the server and resets the choices');
+  assert.deepEqual(
+    proxy.sources().map(({ alias, enabled }) => [alias, enabled]),
+    [['Orders', true]],
+    'an empty setup leaves the server and resets the choices',
+  );
 });
 
 test('a proxy that takes no other servers leaves out saved ones and any that turns up connected', async () => {
   const { inspector, proxy } = await mountProxy({ options: { servers: [GIVEN], acceptsServers: false, setup: { servers: [{ url: OTHER_URL }] } } });
   inspector.change('local', { state: 'connected' });
   inspector.change(OTHER_URL, { state: 'connected' });
-  assert.deepEqual(proxy.sources().map((source) => source.id), [LOCAL_ID]);
+  assert.deepEqual(
+    proxy.sources().map((source) => source.id),
+    [LOCAL_ID],
+  );
   proxy.applySetup({ servers: [{ url: OTHER_URL }] });
-  assert.deepEqual(proxy.sources().map((source) => source.id), [LOCAL_ID]);
+  assert.deepEqual(
+    proxy.sources().map((source) => source.id),
+    [LOCAL_ID],
+  );
 });
 
 test('a server that stops in the middle of a call is told apart from one that answers with an error', async () => {
@@ -316,6 +355,9 @@ test('a server that stops in the middle of a call is told apart from one that an
 test('a tool whose name cannot be sent as it is tells the model its real name', () => {
   const named = (name, description) => ({ name, description, run: () => '' });
   const proxy = createMcpProxy({ tools: [named('café_menu', 'Lists the menu.'), named('café_close'), named('plain', 'Plain.')] });
-  assert.deepEqual(proxy.tools().map((tool) => tool.description), ['café_menu: Lists the menu.', 'café_close', 'Plain.']);
+  assert.deepEqual(
+    proxy.tools().map((tool) => tool.description),
+    ['café_menu: Lists the menu.', 'café_close', 'Plain.'],
+  );
   assert.ok(proxy.tools().every((tool) => /^[A-Za-z0-9_-]+$/.test(tool.name)));
 });

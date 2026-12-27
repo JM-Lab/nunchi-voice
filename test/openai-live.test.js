@@ -79,7 +79,12 @@ test('the voice list offers the korean voices and every name once', () => {
 
 test('the key creates the session with the offer and the answer comes from transport.sdp', async () => {
   const posts = [];
-  const http = { post: async (call) => { posts.push(call); return { session: { id: 'live_1' }, transport: { type: 'webrtc', sdp: 'v=0 answer' } }; } };
+  const http = {
+    post: async (call) => {
+      posts.push(call);
+      return { session: { id: 'live_1' }, transport: { type: 'webrtc', sdp: 'v=0 answer' } };
+    },
+  };
   const request = openaiLiveAdapter.openRequest(DEFAULTS);
   const answer = await openaiLiveAdapter.webrtc.exchangeSdp({ http, credential: { apiKey: 'sk-test' }, request, offerSdp: 'v=0 offer' });
   assert.equal(answer, 'v=0 answer');
@@ -87,16 +92,21 @@ test('the key creates the session with the offer and the answer comes from trans
   assert.deepEqual(JSON.parse(posts[0].body).transport, { type: 'webrtc', sdp: 'v=0 offer' });
   assert.equal(openaiLiveAdapter.webrtc.waitForIceGathering, true);
   const noAnswer = { post: async () => ({ session: { id: 'live_1' } }) };
-  await assert.rejects(openaiLiveAdapter.webrtc.exchangeSdp({ http: noAnswer, credential: { apiKey: 'sk-test' }, request, offerSdp: 'v=0 offer' }), /error.noSdpAnswer/);
+  await assert.rejects(
+    openaiLiveAdapter.webrtc.exchangeSdp({ http: noAnswer, credential: { apiKey: 'sk-test' }, request, offerSdp: 'v=0 offer' }),
+    /error.noSdpAnswer/,
+  );
 });
 
 test('typed text goes in as silent context that asks for a spoken reply', () => {
   assert.equal(openaiLiveAdapter.capabilities.textInput, true);
-  assert.deepEqual(openaiLiveAdapter.textMessages('I said "hi"'), [{
-    type: 'session.thinking.append',
-    delegation_id: null,
-    content: 'The caller typed "I said \\"hi\\"". Reply aloud now.',
-  }]);
+  assert.deepEqual(openaiLiveAdapter.textMessages('I said "hi"'), [
+    {
+      type: 'session.thinking.append',
+      delegation_id: null,
+      content: 'The caller typed "I said \\"hi\\"". Reply aloud now.',
+    },
+  ]);
 });
 
 test('ending says session.close first', () => {
@@ -108,7 +118,10 @@ test('a reply after the caller stops closes their speech at the last delta and s
   assert.deepEqual(types(input('hi ', 0, 200), 100), ['vad.start', 'user.partial']);
   assert.deepEqual(types(input('there', 200, 400), 300), ['user.partial']);
   const events = normalize(output('hello', 900, 1100), 900);
-  assert.deepEqual(events.map((event) => event.type), ['vad.stop', 'audio.out.start', 'bot.partial']);
+  assert.deepEqual(
+    events.map((event) => event.type),
+    ['vad.stop', 'audio.out.start', 'bot.partial'],
+  );
   assert.deepEqual(events[0], { type: 'vad.stop', turnId: 'user-1', inferred: true, at: 300 });
 });
 
@@ -129,7 +142,10 @@ test('a caller who is never answered still gets their turn closed', () => {
   assert.deepEqual(tickTypes(1900), ['vad.stop', 'user.final']);
   types(input('anyone there', 2000, 2500), 2500);
   const closed = normalize({ type: 'session.closed', reason: 'close_requested' }, 2800);
-  assert.deepEqual(closed.map((event) => event.type), ['vad.stop', 'user.final', 'state']);
+  assert.deepEqual(
+    closed.map((event) => event.type),
+    ['vad.stop', 'user.final', 'state'],
+  );
   assert.equal(closed[1].text, 'anyone there');
 });
 
@@ -140,7 +156,10 @@ test('a caller who keeps talking over a short acknowledgment stays in one bubble
   assert.deepEqual(types(input(' to change my booking', 1500, 2400), 2400), ['user.partial'], 'no new turn and no interruption');
   assert.deepEqual(tickTypes(3300), ['audio.out.end', 'bot.final']);
   const answer = normalize(output('Which booking?', 3400, 3900), 3500);
-  assert.deepEqual(answer.map((event) => event.type), ['vad.stop', 'audio.out.start', 'bot.partial']);
+  assert.deepEqual(
+    answer.map((event) => event.type),
+    ['vad.stop', 'audio.out.start', 'bot.partial'],
+  );
   assert.equal(answer[0].at, 2400, 'the reply delay counts from the end of the longer sentence');
   assert.equal(answer[1].turnId, 'bot-2');
 });
@@ -178,7 +197,10 @@ test('late words that open a turn of their own never report speech starting or s
   receive(input(' and a third', 1400, 1900), 3300);
   tickUntil(6000, 3500);
   receive(output('More by itself', 11800, 12400), 12000);
-  assert.deepEqual(heard.filter((type) => type.startsWith('vad.')), ['vad.start', 'vad.stop']);
+  assert.deepEqual(
+    heard.filter((type) => type.startsWith('vad.')),
+    ['vad.start', 'vad.stop'],
+  );
   assert.deepEqual(replyDelays(), {});
 });
 
@@ -192,7 +214,10 @@ test('an exchange in the order the real server sends it, with the last words wri
   receive(output(' clear', 7600, 7800), 10483);
   receive(output(' on my end.', 8600, 8800), 11413);
   tickUntil(13500, 11500);
-  assert.deepEqual(heard.filter((type) => !type.endsWith('.partial')), ['vad.start', 'vad.stop', 'audio.out.start', 'user.final', 'audio.out.end', 'bot.final']);
+  assert.deepEqual(
+    heard.filter((type) => !type.endsWith('.partial')),
+    ['vad.start', 'vad.stop', 'audio.out.start', 'user.final', 'audio.out.end', 'bot.final'],
+  );
   assert.deepEqual(replyDelays(), {}, 'the server never says when the caller stopped, so there is nothing honest to time');
 });
 
@@ -220,7 +245,11 @@ test('standby is reported from the start, on each pause and on waking', () => {
   assert.deepEqual(types({ type: 'session.resumed' }, 500), ['standby.end']);
   assert.deepEqual(types({ type: 'session.resumed' }, 600), []);
   assert.deepEqual(types({ type: 'session.paused' }, 9000), ['standby.start']);
-  assert.deepEqual(types(input('hello', 9500, 9900), 9900), ['standby.end', 'vad.start', 'user.partial'], 'speech wakes it even if the wake event was not delivered');
+  assert.deepEqual(
+    types(input('hello', 9500, 9900), 9900),
+    ['standby.end', 'vad.start', 'user.partial'],
+    'speech wakes it even if the wake event was not delivered',
+  );
   const plain = startedAdapter();
   assert.deepEqual(plain.types({ type: 'session.started', session: { id: 'live_2' } }, 0), ['state', 'state']);
 });
@@ -243,10 +272,16 @@ test('the final event closes open turns, reports the last usage and says why the
   const { normalize, types } = startedAdapter();
   types(output('half an ans', 100, 500), 500);
   const asked = normalize({ type: 'session.closed', reason: 'close_requested', usage: { seconds: 42 } }, 900);
-  assert.deepEqual(asked.map((event) => event.type), ['audio.out.end', 'bot.final', 'usage', 'state']);
+  assert.deepEqual(
+    asked.map((event) => event.type),
+    ['audio.out.end', 'bot.final', 'usage', 'state'],
+  );
   assert.equal(asked[2].usage.seconds, 42);
   assert.deepEqual(asked.at(-1), { type: 'state', state: 'closed' });
-  const reasons = (reason) => startedAdapter().normalize({ type: 'session.closed', reason }, 0).find((event) => event.type === 'disconnected')?.reason;
+  const reasons = (reason) =>
+    startedAdapter()
+      .normalize({ type: 'session.closed', reason }, 0)
+      .find((event) => event.type === 'disconnected')?.reason;
   assert.equal(reasons('expired'), 'expired');
   assert.equal(reasons('content'), 'content');
   assert.equal(reasons('connection_lost'), 'other');
@@ -255,7 +290,9 @@ test('the final event closes open turns, reports the last usage and says why the
 
 test('errors carry the server message and unknown events are ignored', () => {
   const { normalize } = startedAdapter();
-  assert.deepEqual(normalize({ type: 'error', error: { code: 'unknown_parameter', message: 'Unknown parameter.' } }, 0), [{ type: 'error', message: 'Unknown parameter.' }]);
+  assert.deepEqual(normalize({ type: 'error', error: { code: 'unknown_parameter', message: 'Unknown parameter.' } }, 0), [
+    { type: 'error', message: 'Unknown parameter.' },
+  ]);
   assert.deepEqual(normalize({ type: 'error' }, 0), [{ type: 'error', message: 'error.unknown' }]);
   assert.deepEqual(normalize({ type: 'error', error: { message: '' } }, 0), [{ type: 'error', message: 'error.unknown' }]);
   assert.deepEqual(normalize({ type: 'session.updated' }, 0), [{ type: 'state', state: 'ready' }]);
@@ -273,7 +310,11 @@ test('usage keeps the latest seconds and cost bills at least fifteen seconds', (
 
 test('paused seconds are billed at the standby rate', () => {
   const state = openaiLiveAdapter.createState();
-  const [event] = openaiLiveAdapter.normalize({ type: 'session.usage.updated', usage: { seconds: 90, active_seconds: 60, paused_seconds: 30 }, context_window: { usage_ratio: 0.2 } }, state, 0);
+  const [event] = openaiLiveAdapter.normalize(
+    { type: 'session.usage.updated', usage: { seconds: 90, active_seconds: 60, paused_seconds: 30 }, context_window: { usage_ratio: 0.2 } },
+    state,
+    0,
+  );
   assert.deepEqual(event.usage, { seconds: 90, pausedSeconds: 30, contextRatio: 0.2 });
   const totals = openaiLiveAdapter.accumulateUsage({}, event.usage);
   assert.equal(openaiLiveAdapter.estimateCost(totals, PRICES), (60 * 0.05 + 30 * 0.02) / 60);

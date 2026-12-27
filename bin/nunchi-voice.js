@@ -6,7 +6,8 @@ import { DIST, LOCAL_HOST, createStaticServer } from './static-server.js';
 
 const DEFAULT_PORT = 8788;
 const LAST_PORT = 65535;
-const USAGE = 'Usage: nunchi-voice [--port <number>] [--no-open]\n\nServes Nunchi Voice on http://localhost, to this computer only, and opens it in your browser.';
+const USAGE =
+  'Usage: nunchi-voice [--port <number>] [--no-open]\n\nServes Nunchi Voice on http://localhost, to this computer only, and opens it in your browser.';
 const OPENERS = { darwin: ['open'], win32: ['cmd', '/c', 'start', ''] };
 
 function stopWith(message) {
@@ -30,7 +31,9 @@ function readPort(text) {
 
 function openInBrowser(url) {
   const [command, ...commandArguments] = OPENERS[process.platform] ?? ['xdg-open'];
-  spawn(command, [...commandArguments, url], { stdio: 'ignore', detached: true }).on('error', () => {}).unref();
+  spawn(command, [...commandArguments, url], { stdio: 'ignore', detached: true })
+    .on('error', () => {})
+    .unref();
 }
 
 const options = readOptions();

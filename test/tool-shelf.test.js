@@ -18,10 +18,12 @@ function newShelf({ servers = [{ key: 'local', name: 'Local', url: LOCAL_URL, to
     toolSetup,
     clientInfo: { name: 'test', version: '1' },
     screen: { element, options: { lang: 'ko', storagePrefix: 'test.mcp' }, theme: 'light' },
-    loadInspector: loadInspector ?? (async () => {
-      loads.push(true);
-      return inspector.loadInspector();
-    }),
+    loadInspector:
+      loadInspector ??
+      (async () => {
+        loads.push(true);
+        return inspector.loadInspector();
+      }),
     ...talk,
     onChange: () => {},
     onCall: (call) => calls.push(call),
@@ -46,10 +48,12 @@ test('the server screen is loaded the first time it is needed, once, with the th
 test('a server screen that did not load can be tried again', async () => {
   const { loadInspector } = createFakeInspector([]);
   let isOffline = true;
-  const { shelf } = newShelf({ loadInspector: async () => {
-    if (isOffline) throw new Error('offline');
-    return loadInspector();
-  } });
+  const { shelf } = newShelf({
+    loadInspector: async () => {
+      if (isOffline) throw new Error('offline');
+      return loadInspector();
+    },
+  });
   await assert.rejects(shelf.servers.open(), /offline/);
   assert.equal(shelf.servers.isMounted(), false);
   isOffline = false;
@@ -62,7 +66,10 @@ test('saved servers wait for a start, then connect, and the ones that did not ar
   assert.equal(shelf.servers.isWaiting(), true);
   assert.deepEqual(await shelf.servers.connectSaved(), []);
   assert.equal(shelf.servers.isWaiting(), false);
-  assert.deepEqual(shelf.offered({ connectionMode: 'live' }).map((tool) => tool.name), ['local__echo']);
+  assert.deepEqual(
+    shelf.offered({ connectionMode: 'live' }).map((tool) => tool.name),
+    ['local__echo'],
+  );
   assert.deepEqual(shelf.offered({ connectionMode: 'mock' }), [], 'the demo script knows the sample tools only');
 
   const stuck = newShelf({ toolSetup: savedSetup });
@@ -95,7 +102,10 @@ test('a tool can be turned off or made to ask, and the short name of its server 
   shelf.setToolMode(LOCAL_ID, 'echo', 'off');
   assert.deepEqual(shelf.offered({ connectionMode: 'live' }), []);
   shelf.setToolMode(LOCAL_ID, 'echo', 'ask');
-  assert.deepEqual(shelf.offered({ connectionMode: 'live' }).map((tool) => tool.name), ['my_shop__echo']);
+  assert.deepEqual(
+    shelf.offered({ connectionMode: 'live' }).map((tool) => tool.name),
+    ['my_shop__echo'],
+  );
   const answered = new Promise((resolve) => {
     shelf.handle({ type: 'tool.call', callId: 'c1', name: 'my_shop__echo', args: {} }, (callId, outcome) => resolve(outcome));
   });
@@ -105,7 +115,10 @@ test('a tool can be turned off or made to ask, and the short name of its server 
   assert.equal(calls.at(-1).state, 'declined');
   shelf.setToolMode(LOCAL_ID, 'echo', null);
   assert.equal(shelf.entries().find((entry) => entry.sourceId === LOCAL_ID).mode, 'auto');
-  assert.deepEqual(shelf.getSetup().servers.map(({ alias, tools }) => ({ alias, tools })), [{ alias: 'my_shop', tools: {} }]);
+  assert.deepEqual(
+    shelf.getSetup().servers.map(({ alias, tools }) => ({ alias, tools })),
+    [{ alias: 'my_shop', tools: {} }],
+  );
 });
 
 const CANCEL = { name: 'cancel', inputSchema: { type: 'object', properties: {} }, annotations: {} };
@@ -113,7 +126,13 @@ const DELETE = { name: 'delete', inputSchema: { type: 'object', properties: {} }
 
 async function newTalk({ isTalking = () => true, hasLiveModel } = {}) {
   const said = [];
-  const talk = newShelf({ servers: [{ key: 'local', name: 'Local', url: LOCAL_URL, tools: [CANCEL, DELETE] }], toolSetup: savedSetup, isTalking, hasLiveModel, onSay: (text) => said.push(text) });
+  const talk = newShelf({
+    servers: [{ key: 'local', name: 'Local', url: LOCAL_URL, tools: [CANCEL, DELETE] }],
+    toolSetup: savedSetup,
+    isTalking,
+    hasLiveModel,
+    onSay: (text) => said.push(text),
+  });
   await talk.shelf.servers.connectSaved();
   const answers = new Map();
   const call = async (callId, name) => {

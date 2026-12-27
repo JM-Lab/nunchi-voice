@@ -52,9 +52,10 @@ export function createPcmPlayer() {
     setMuted: (muted) => {
       outputGain.gain.value = muted ? 0 : VOLUME;
     },
-    describe: (translate) => translate('audio.status', {
-      received: receivedSeconds.toFixed(1),
-      buffered: Math.round(Math.max(0, (queuedUntil - context.currentTime) * 1000)),
-    }),
+    describe: (translate) =>
+      translate('audio.status', {
+        received: receivedSeconds.toFixed(1),
+        buffered: Math.round(Math.max(0, (queuedUntil - context.currentTime) * 1000)),
+      }),
   };
 }

@@ -10,7 +10,10 @@ function setup() {
   const clock = createManualClock();
   const closed = [];
   const spoken = createSpokenApproval({ clock, onClose: (callId) => closed.push(callId) });
-  const user = (turnId, text) => [{ type: 'vad.start', turnId }, { type: 'user.partial', turnId, delta: text }];
+  const user = (turnId, text) => [
+    { type: 'vad.start', turnId },
+    { type: 'user.partial', turnId, delta: text },
+  ];
   const hear = (...events) => events.flat().forEach(spoken.hear);
   return { clock, closed, spoken, user, hear };
 }
@@ -31,7 +34,11 @@ test('words of the request that arrive late are not taken for the answer', () =>
   const { spoken, hear, user } = setup();
   hear({ type: 'vad.start', turnId: 'u1' });
   spoken.ask(CALL);
-  hear({ type: 'user.partial', turnId: 'u1', delta: 'Cancel' }, { type: 'audio.out.start', turnId: 'b1' }, { type: 'user.final', turnId: 'u1', text: 'Cancel order 42.' });
+  hear(
+    { type: 'user.partial', turnId: 'u1', delta: 'Cancel' },
+    { type: 'audio.out.start', turnId: 'b1' },
+    { type: 'user.final', turnId: 'u1', text: 'Cancel order 42.' },
+  );
   assert.equal(spoken.answerTo(AGAIN), null);
   const early = setup();
   early.spoken.ask(CALL);
@@ -43,10 +50,16 @@ test('a call that comes before the words of the answer waits for them, and one w
   const { spoken, hear } = setup();
   const answers = [];
   spoken.ask(CALL);
-  assert.equal(spoken.whenAnswered(AGAIN, (answer) => answers.push(answer)), false);
+  assert.equal(
+    spoken.whenAnswered(AGAIN, (answer) => answers.push(answer)),
+    false,
+  );
   hear({ type: 'audio.out.start', turnId: 'b1' }, { type: 'vad.start', turnId: 'u1' });
   assert.equal(spoken.answerTo(AGAIN), null);
-  assert.equal(spoken.whenAnswered(AGAIN, (answer) => answers.push(answer)), true);
+  assert.equal(
+    spoken.whenAnswered(AGAIN, (answer) => answers.push(answer)),
+    true,
+  );
   hear({ type: 'user.partial', turnId: 'u1', delta: 'Yes' });
   assert.deepEqual(answers, [{ decision: 'once', words: 'Yes' }]);
 });

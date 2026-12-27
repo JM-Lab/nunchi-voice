@@ -32,7 +32,8 @@ function callTool(tools, { name, arguments: args = {} }) {
 }
 
 function answerTo({ method, params }, tools) {
-  if (method === 'initialize') return { result: { protocolVersion: PROTOCOL_VERSION, capabilities: { tools: {} }, serverInfo: { name: 'orders', version: '1.0.0' } } };
+  if (method === 'initialize')
+    return { result: { protocolVersion: PROTOCOL_VERSION, capabilities: { tools: {} }, serverInfo: { name: 'orders', version: '1.0.0' } } };
   if (method === 'tools/list') return { result: { tools: tools.map(({ run, ...tool }) => tool) } };
   if (method === 'tools/call') return { result: callTool(tools, params) };
   return { error: { code: METHOD_NOT_FOUND, message: 'Method not found' } };

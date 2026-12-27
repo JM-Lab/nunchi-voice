@@ -19,7 +19,10 @@ test('a new setup stands on the first platform, its first model and every defaul
   assert.equal(setup.settings().model, 'gemini-4-live');
   assert.deepEqual(setup.microphone(), { echoCancellation: true, noiseSuppression: true, autoGainControl: true });
   assert.deepEqual(setup.unusedCommonKeys(), []);
-  assert.deepEqual(setup.adapters.map((adapter) => adapter.id), ADAPTER_IDS);
+  assert.deepEqual(
+    setup.adapters.map((adapter) => adapter.id),
+    ADAPTER_IDS,
+  );
   assert.equal(setup.findAdapter('no-such-engine'), setup.adapters[0]);
 });
 
@@ -102,7 +105,12 @@ test('applying a snapshot that names no engine keeps the engine and the models i
 
 test('the first snapshot starts from defaults, and values that break a rule are put right', () => {
   const setup = newSetup();
-  setup.start({ platformId: 'openai', model: 'gpt-realtime-2.1', settings: { outputSpeed: 99, voice: 'cedar' }, microphone: { echoCancellation: false, somethingElse: 1 } });
+  setup.start({
+    platformId: 'openai',
+    model: 'gpt-realtime-2.1',
+    settings: { outputSpeed: 99, voice: 'cedar' },
+    microphone: { echoCancellation: false, somethingElse: 1 },
+  });
   assert.equal(setup.settings().voice, 'cedar');
   assert.equal(setup.settings().outputSpeed, 1.5);
   assert.deepEqual(setup.microphone(), { echoCancellation: false, noiseSuppression: true, autoGainControl: true });

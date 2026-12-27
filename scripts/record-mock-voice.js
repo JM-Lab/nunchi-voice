@@ -21,7 +21,8 @@ const MAX_ATTEMPTS = 6;
 const TURN_TIMEOUT_MS = 30000;
 const LATE_TRANSCRIPT_MS = 2000;
 const MIN_HEARD_SHARE = 0.4;
-const READER_INSTRUCTIONS = 'You are a voice actor recording lines. Every user message holds one line between quotes. Always read that line aloud right away, exactly as written, word for word, in a warm, natural, conversational voice. Never reply to it, never add, drop or change a word, and say nothing else.';
+const READER_INSTRUCTIONS =
+  'You are a voice actor recording lines. Every user message holds one line between quotes. Always read that line aloud right away, exactly as written, word for word, in a warm, natural, conversational voice. Never reply to it, never add, drop or change a word, and say nothing else.';
 
 const READER_SETUP = buildGeminiSetup({
   ...defaultSettings(geminiLiveAdapter.fields),

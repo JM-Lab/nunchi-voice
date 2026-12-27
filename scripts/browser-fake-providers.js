@@ -12,8 +12,17 @@ function installFakeProviders(acceptedKey, clientSecret, geminiToken) {
   const ANSWER_MS = 1500;
   const QUIET_CHECKS = 2;
   const QUIET_CHECK_MS = 250;
-  const REHEARSAL = { heard: 'Is anyone there?', answer: 'Yes, loud and clear.', typedAnswer: 'pong', toolAnswer: 'It is twenty-one degrees and the die shows a four.', earlyAnswer: 'I went on before every tool call was answered.' };
-  const TOOLS_CALLED = [{ name: 'get_sample_weather', args: { city: 'Seoul' } }, { name: 'roll_dice', args: { count: 1 } }];
+  const REHEARSAL = {
+    heard: 'Is anyone there?',
+    answer: 'Yes, loud and clear.',
+    typedAnswer: 'pong',
+    toolAnswer: 'It is twenty-one degrees and the die shows a four.',
+    earlyAnswer: 'I went on before every tool call was answered.',
+  };
+  const TOOLS_CALLED = [
+    { name: 'get_sample_weather', args: { city: 'Seoul' } },
+    { name: 'roll_dice', args: { count: 1 } },
+  ];
   const REALTIME_USAGE = { input_token_details: { audio_tokens: 40, text_tokens: 20 }, output_token_details: { audio_tokens: 60, text_tokens: 12 } };
   const GEMINI_USAGE = { promptTokensDetails: [{ modality: 'AUDIO', tokenCount: 40 }], responseTokensDetails: [{ modality: 'AUDIO', tokenCount: 60 }] };
   const realFetch = window.fetch.bind(window);
@@ -54,9 +63,15 @@ function installFakeProviders(acceptedKey, clientSecret, geminiToken) {
     return [...stats.values()].find((entry) => entry.type === 'inbound-rtp' && entry.kind === 'audio')?.packetsReceived ?? 0;
   }
 
-  const functionCallItems = () => TOOLS_CALLED.map(({ name, args }, index) => ({
-    id: `fc_alone_${index}`, type: 'function_call', status: 'completed', call_id: `call_alone_${index}`, name, arguments: JSON.stringify(args),
-  }));
+  const functionCallItems = () =>
+    TOOLS_CALLED.map(({ name, args }, index) => ({
+      id: `fc_alone_${index}`,
+      type: 'function_call',
+      status: 'completed',
+      call_id: `call_alone_${index}`,
+      name,
+      arguments: JSON.stringify(args),
+    }));
 
   const realtimeLines = {
     isTypedText: (message) => message.type === 'conversation.item.create' && message.item.type === 'message',
@@ -106,10 +121,11 @@ function installFakeProviders(acceptedKey, clientSecret, geminiToken) {
     },
     audioHeard: packetsHeard,
     hear: (words) => provider.send({ type: 'session.input_transcript.delta', delta: words, start_ms: 7400, end_ms: 7600 }),
-    answer: (words) => toneAnswer(
-      [{ type: 'session.output_transcript.delta', delta: words, start_ms: 7400, end_ms: 7600 }],
-      [{ type: 'session.usage.updated', usage: { active_seconds: 20, seconds: 20, paused_seconds: 0 }, context_window: { usage_ratio: 0.1 } }],
-    ),
+    answer: (words) =>
+      toneAnswer(
+        [{ type: 'session.output_transcript.delta', delta: words, start_ms: 7400, end_ms: 7600 }],
+        [{ type: 'session.usage.updated', usage: { active_seconds: 20, seconds: 20, paused_seconds: 0 }, context_window: { usage_ratio: 0.1 } }],
+      ),
   };
 
   const geminiLines = {
@@ -250,8 +266,10 @@ function installFakeProviders(acceptedKey, clientSecret, geminiToken) {
   }
 
   function respond(path, key, body) {
-    if (path === '/v1beta/auth_tokens') return key === acceptedKey ? jsonResponse(200, { name: geminiToken }) : refusal(400, 'API key not valid. Please pass a valid API key.');
-    if (path === '/v1/realtime/client_secrets') return key === acceptedKey ? jsonResponse(200, { value: clientSecret }) : refusal(401, 'Incorrect API key provided.');
+    if (path === '/v1beta/auth_tokens')
+      return key === acceptedKey ? jsonResponse(200, { name: geminiToken }) : refusal(400, 'API key not valid. Please pass a valid API key.');
+    if (path === '/v1/realtime/client_secrets')
+      return key === acceptedKey ? jsonResponse(200, { value: clientSecret }) : refusal(401, 'Incorrect API key provided.');
     if (path === '/v1/realtime/calls') return key === clientSecret ? openRealtimeCall(body) : refusal(401, 'Invalid client secret.');
     if (path === '/v1/live/sessions') return key === acceptedKey ? openLiveSession(body) : refusal(401, 'Incorrect API key provided.');
     return refusal(404, `no fake route for ${path}`);
@@ -334,9 +352,10 @@ function installFakeProviders(acceptedKey, clientSecret, geminiToken) {
     provider.toneGain.gain.value = on ? 0.5 : 0;
   };
   provider.socket = () => provider.sockets.at(-1);
-  provider.geminiVoice = (milliseconds) => provider.socket().deliver({
-    serverContent: { modelTurn: { parts: [{ inlineData: { mimeType: `audio/pcm;rate=${TONE_RATE}`, data: tonePcmBase64(milliseconds) } }] } },
-  });
+  provider.geminiVoice = (milliseconds) =>
+    provider.socket().deliver({
+      serverContent: { modelTurn: { parts: [{ inlineData: { mimeType: `audio/pcm;rate=${TONE_RATE}`, data: tonePcmBase64(milliseconds) } }] } },
+    });
   provider.receivedTypes = () => provider.received.map((message) => message.type);
 }
 

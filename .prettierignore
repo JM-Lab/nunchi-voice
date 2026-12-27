@@ -1,0 +1,5 @@
+*.md
+docs/
+internal/
+.claude/
+package-lock.json

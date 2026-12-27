@@ -9,18 +9,21 @@ const USER_COLOR = 'rgb(47, 111, 237)';
 function createRecordingContext() {
   const calls = [];
   const gradient = { addColorStop: () => {} };
-  const recorder = new Proxy({}, {
-    get: (target, name) => {
-      if (name in target) return target[name];
-      if (name === 'createRadialGradient') return () => gradient;
-      return (...args) => calls.push({ name, args });
+  const recorder = new Proxy(
+    {},
+    {
+      get: (target, name) => {
+        if (name in target) return target[name];
+        if (name === 'createRadialGradient') return () => gradient;
+        return (...args) => calls.push({ name, args });
+      },
+      set: (target, name, value) => {
+        if (name === 'strokeStyle') calls.push({ name, args: [value] });
+        target[name] = value;
+        return true;
+      },
     },
-    set: (target, name, value) => {
-      if (name === 'strokeStyle') calls.push({ name, args: [value] });
-      target[name] = value;
-      return true;
-    },
-  });
+  );
   return { recorder, calls };
 }
 
@@ -82,7 +85,10 @@ test('loud model audio marks the model active and sends out a ripple, and a quie
   voice.draw(1100);
   assert.equal(voice.lastActiveAt('model'), 1100);
   assert.equal(voice.lastActiveAt('user'), -Infinity);
-  assert.ok(calls.some((call) => call.name === 'arc'), 'a ripple is drawn');
+  assert.ok(
+    calls.some((call) => call.name === 'arc'),
+    'a ripple is drawn',
+  );
 });
 
 test('a ripple has faded out by the time it reaches the edge of the canvas', () => {
@@ -101,7 +107,15 @@ test('a detached channel stops reading its analyser', () => {
   const { voice } = setup();
   let reads = 0;
   const source = analyserSource(0.5);
-  const counted = { analyser: { ...source.analyser, getFloatTimeDomainData: (samples) => { reads += 1; source.analyser.getFloatTimeDomainData(samples); } } };
+  const counted = {
+    analyser: {
+      ...source.analyser,
+      getFloatTimeDomainData: (samples) => {
+        reads += 1;
+        source.analyser.getFloatTimeDomainData(samples);
+      },
+    },
+  };
   voice.modelChannel.attach(counted);
   voice.draw(1000);
   voice.modelChannel.detach();
@@ -116,7 +130,10 @@ test('the flame look draws the flame outlines and a mouth that opens with the mo
   quiet.voice.draw(1000);
   const restingMouth = mouthHeights(quiet.calls);
   assert.equal(restingMouth.length, 5, 'the mouth has five bars');
-  assert.ok(quiet.calls.some((call) => call.name === 'bezierCurveTo'), 'the flame outline is drawn');
+  assert.ok(
+    quiet.calls.some((call) => call.name === 'bezierCurveTo'),
+    'the flame outline is drawn',
+  );
 
   const speaking = setup();
   speaking.voice.modelChannel.attach(spectrumSource(0.5, 200));
@@ -124,7 +141,10 @@ test('the flame look draws the flame outlines and a mouth that opens with the mo
   const lastFrame = speaking.calls.slice(speaking.calls.findLastIndex((call) => call.name === 'clearRect'));
   const openMouth = mouthHeights(lastFrame);
   assert.equal(openMouth.length, 5);
-  assert.ok(openMouth.every((height, index) => height > restingMouth[index]), 'every bar grows while the model speaks');
+  assert.ok(
+    openMouth.every((height, index) => height > restingMouth[index]),
+    'every bar grows while the model speaks',
+  );
 });
 
 test('the rings look draws layered rings and no flame, and an unknown look falls back to the flame', () => {

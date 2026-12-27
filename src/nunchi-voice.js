@@ -64,11 +64,23 @@ function mountOnce(root, config, onLanguageChange, carried) {
   const target = root.attachShadow ? (root.shadowRoot ?? root.attachShadow({ mode: 'open' })) : root;
   const parts = createShell(target, { idFor, stylesheetUrl: target === root ? null : new URL('style.css', config.assetBaseUrl).href });
   const catalog = createCatalog({ overrides: config.catalog, builtInPlatforms: PLATFORMS, adapterIds: ADAPTERS.map((adapter) => adapter.id) });
-  const setup = createSetup({ builtInAdapters: ADAPTERS, catalog, fieldOverrides: config.fields, microphoneFields: MICROPHONE_FIELDS, storedMicrophone: preferences.readObject('mic') });
+  const setup = createSetup({
+    builtInAdapters: ADAPTERS,
+    catalog,
+    fieldOverrides: config.fields,
+    microphoneFields: MICROPHONE_FIELDS,
+    storedMicrophone: preferences.readObject('mic'),
+  });
   const credentials = createCredentials({ sources: config.credentials, keyInput: features.keyInput, keyStore });
-  const presets = createPresetShelf({ translate, hasPlatform: catalog.hasPlatform, builtInShown: features.defaultPresets, hostPresets: config.presets, carriedId: carried?.presetId });
+  const presets = createPresetShelf({
+    translate,
+    hasPlatform: catalog.hasPlatform,
+    builtInShown: features.defaultPresets,
+    hostPresets: config.presets,
+    carriedId: carried?.presetId,
+  });
   const view = {
-    connectionMode: features.demo ? preferences.read('connection', CONNECTION_MODES) ?? 'live' : 'live',
+    connectionMode: features.demo ? (preferences.read('connection', CONNECTION_MODES) ?? 'live') : 'live',
     captions: preferences.readFlag('captions'),
     applyMessage: null,
     openGroups: new Map(carried?.openGroups ?? []),
@@ -96,33 +108,35 @@ function mountOnce(root, config, onLanguageChange, carried) {
     onToolTrace: (container, trace) => tools.showTrace(container, trace, { language: screenLanguage }),
   });
   const mcpDialog = createMcpDialog(parts.mcpDialog, { translate, idFor, returnFocus: focusOn('mcp-open') });
-  const tools = features.tools ? createToolShelf({
-    translate,
-    toolSetup: config.toolSetup,
-    pageTools: config.tools,
-    mcpServers: config.mcpServers,
-    acceptsServers: features.mcpServers,
-    hasSampleTools: features.sampleTools,
-    clientInfo: CLIENT_INFO,
-    screen: {
-      element: mcpDialog.screen,
-      options: {
-        ...inspectorOptions(config),
-        lang: screenLanguage,
-        ui: { ours: translate('mcp.given'), ...inspectorWords(config.strings, [screenLanguage, language]) },
-        storagePrefix: `${config.storagePrefix}.mcp`,
-        stylesheetUrl: new URL('mcp-inspector.css', config.assetBaseUrl).href,
-      },
-    },
-    isTalking: () => onLiveApi() && runner.canMuteMicrophone() && !runner.micMuted(),
-    hasLiveModel: onLiveApi,
-    onSay: (text) => runner.sendText(text),
-    onChange: noteToolsChanged,
-    onCall: (call) => {
-      conversation.showToolCall(call);
-      voiceMode.showToolCall(call);
-    },
-  }) : null;
+  const tools = features.tools
+    ? createToolShelf({
+        translate,
+        toolSetup: config.toolSetup,
+        pageTools: config.tools,
+        mcpServers: config.mcpServers,
+        acceptsServers: features.mcpServers,
+        hasSampleTools: features.sampleTools,
+        clientInfo: CLIENT_INFO,
+        screen: {
+          element: mcpDialog.screen,
+          options: {
+            ...inspectorOptions(config),
+            lang: screenLanguage,
+            ui: { ours: translate('mcp.given'), ...inspectorWords(config.strings, [screenLanguage, language]) },
+            storagePrefix: `${config.storagePrefix}.mcp`,
+            stylesheetUrl: new URL('mcp-inspector.css', config.assetBaseUrl).href,
+          },
+        },
+        isTalking: () => onLiveApi() && runner.canMuteMicrophone() && !runner.micMuted(),
+        hasLiveModel: onLiveApi,
+        onSay: (text) => runner.sendText(text),
+        onChange: noteToolsChanged,
+        onCall: (call) => {
+          conversation.showToolCall(call);
+          voiceMode.showToolCall(call);
+        },
+      })
+    : null;
   const eventLog = createEventLogPanel(parts.eventLog, { translate });
   const voiceMode = createVoiceMode(parts.voiceMode, {
     translate,
@@ -439,7 +453,8 @@ function mountOnce(root, config, onLanguageChange, carried) {
       freeTier: platform.freeTier,
     });
     const link = linksToFreeKey(hintKey) ? { href: platform.keyPageUrl, text: translate('settings.getFreeKey') } : null;
-    const action = offersDemo(hintKey) && features.demo ? { iconName: DEMO_ICON, text: translate('conversation.tryDemo'), part: 'try-demo', onClick: startDemo } : null;
+    const action =
+      offersDemo(hintKey) && features.demo ? { iconName: DEMO_ICON, text: translate('conversation.tryDemo'), part: 'try-demo', onClick: startDemo } : null;
     conversation.setIdleHint(translate(hintKey, { platform: translate(platform.labelKey), engine: translate(adapter.labelKey) }), { link, action });
   }
 
@@ -584,7 +599,14 @@ function mountOnce(root, config, onLanguageChange, carried) {
     tools?.forgetCalls();
     if (view.missingServers.length) conversation.showNotice(translate('mcp.missing', { names: view.missingServers.join(', ') }));
     view.missingServers = [];
-    runner.start({ connectionMode: view.connectionMode, platformId: platform.id, adapter, settings: setup.settings(), tools: offeredTools(), micSettings: setup.microphone() });
+    runner.start({
+      connectionMode: view.connectionMode,
+      platformId: platform.id,
+      adapter,
+      settings: setup.settings(),
+      tools: offeredTools(),
+      micSettings: setup.microphone(),
+    });
     renderConnectionMode();
     renderAudioToggles();
     renderSettings();
@@ -593,11 +615,15 @@ function mountOnce(root, config, onLanguageChange, carried) {
   }
 
   function listen() {
-    parts.scope.addEventListener('keydown', (event) => {
-      if (event.key !== 'Escape' || keyFlow.isOpen() || voiceMode.isOpen() || mcpDialog.isOpen()) return;
-      history.setOpen(false);
-      frame.setAboutOpen(false);
-    }, listening);
+    parts.scope.addEventListener(
+      'keydown',
+      (event) => {
+        if (event.key !== 'Escape' || keyFlow.isOpen() || voiceMode.isOpen() || mcpDialog.isOpen()) return;
+        history.setOpen(false);
+        frame.setAboutOpen(false);
+      },
+      listening,
+    );
     const closeTip = () => closeInfoTip(parts.settings);
     parts.settings.addEventListener('scroll', closeTip, listening);
     globalThis.addEventListener?.('scroll', closeTip, { ...listening, capture: true });
@@ -631,21 +657,34 @@ function mountOnce(root, config, onLanguageChange, carried) {
   refreshTextInput();
   listen();
   finishSignIn();
-  return { destroy, getSettings: setup.snapshot, applySettings, setPresets, getToolSetup: () => tools?.getSetup() ?? null, applyToolSetup: (toolSetup) => tools?.applySetup(toolSetup), carry };
+  return {
+    destroy,
+    getSettings: setup.snapshot,
+    applySettings,
+    setPresets,
+    getToolSetup: () => tools?.getSetup() ?? null,
+    applyToolSetup: (toolSetup) => tools?.applySetup(toolSetup),
+    carry,
+  };
 }
 
 export function mountPlayground(root, options = {}) {
   const config = readOptions(options, DEFAULT_ASSET_BASE_URL);
   let mounted = null;
   const mount = (carriedState) => {
-    mounted = mountOnce(root, config, (nextLanguage) => {
-      config.initial = mounted.getSettings();
-      config.toolSetup = mounted.getToolSetup();
-      const carried = mounted.carry();
-      mounted.destroy();
-      config.language = nextLanguage;
-      mount(carried);
-    }, carriedState);
+    mounted = mountOnce(
+      root,
+      config,
+      (nextLanguage) => {
+        config.initial = mounted.getSettings();
+        config.toolSetup = mounted.getToolSetup();
+        const carried = mounted.carry();
+        mounted.destroy();
+        config.language = nextLanguage;
+        mount(carried);
+      },
+      carriedState,
+    );
   };
   mount(null);
   return {

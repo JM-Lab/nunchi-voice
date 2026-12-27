@@ -4,7 +4,14 @@ import { SUPPORTED_LANGUAGES, createTranslator } from '../src/i18n/index.js';
 import { idleHintKey, linksToFreeKey, offersDemo } from '../src/lib/idle-hint.js';
 
 const READY_TO_START = {
-  sessionActive: false, sessionState: 'idle', connectionMode: 'live', textInput: true, needsServer: false, hasCredential: true, keyInput: true, freeTier: true,
+  sessionActive: false,
+  sessionState: 'idle',
+  connectionMode: 'live',
+  textInput: true,
+  needsServer: false,
+  hasCredential: true,
+  keyInput: true,
+  freeTier: true,
 };
 const hintFor = (changes) => idleHintKey({ ...READY_TO_START, ...changes });
 
@@ -47,9 +54,17 @@ test('the demo is offered when a key or a server is missing, and only the free t
 
 test('every hint has a sentence in every language', () => {
   const situations = [
-    {}, { textInput: false }, { connectionMode: 'mock' }, { hasCredential: false }, { hasCredential: false, freeTier: false }, { hasCredential: false, keyInput: false },
-    { needsServer: true }, { sessionActive: true, sessionState: 'connecting' }, { sessionActive: true, sessionState: 'ready' },
-    { sessionActive: true, sessionState: 'ready', textInput: false }, { sessionActive: true, sessionState: 'ready', connectionMode: 'mock' },
+    {},
+    { textInput: false },
+    { connectionMode: 'mock' },
+    { hasCredential: false },
+    { hasCredential: false, freeTier: false },
+    { hasCredential: false, keyInput: false },
+    { needsServer: true },
+    { sessionActive: true, sessionState: 'connecting' },
+    { sessionActive: true, sessionState: 'ready' },
+    { sessionActive: true, sessionState: 'ready', textInput: false },
+    { sessionActive: true, sessionState: 'ready', connectionMode: 'mock' },
     { sessionActive: true, sessionState: 'closing' },
   ];
   for (const language of SUPPORTED_LANGUAGES) {

@@ -18,7 +18,9 @@ export function visibleFields(fields, settings) {
 }
 
 export function visibilitySignature(fields, settings) {
-  return visibleFields(fields, settings).map((field) => field.key).join(',');
+  return visibleFields(fields, settings)
+    .map((field) => field.key)
+    .join(',');
 }
 
 function isBlank(rawValue) {
@@ -42,10 +44,7 @@ function fieldValue(field, rawValue) {
 
 export function sanitizeSettings(fields, values) {
   const source = isPlainObject(values) ? values : {};
-  return Object.fromEntries(fields.map((field) => [
-    field.key,
-    Object.hasOwn(source, field.key) ? fieldValue(field, source[field.key]) : field.default,
-  ]));
+  return Object.fromEntries(fields.map((field) => [field.key, Object.hasOwn(source, field.key) ? fieldValue(field, source[field.key]) : field.default]));
 }
 
 function isOptionList(options) {

@@ -36,7 +36,12 @@ test('an object comes back as an object whatever was stored', () => {
 });
 
 test('a storage that refuses to write is reported, not thrown', () => {
-  const full = { getItem: () => null, setItem: () => { throw new Error('QuotaExceededError'); } };
+  const full = {
+    getItem: () => null,
+    setItem: () => {
+      throw new Error('QuotaExceededError');
+    },
+  };
   const preferences = createPreferences({ store: full, prefix: 'prefs-test' });
   assert.equal(preferences.write('theme', 'dark'), false);
   assert.equal(preferences.writeFlag('captions', true), false);

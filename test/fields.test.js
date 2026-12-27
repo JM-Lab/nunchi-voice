@@ -1,7 +1,15 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { openaiRealtimeAdapter } from '../src/adapters/openai-realtime.js';
-import { coerceFieldValue, defaultSettings, keysNeedingRestart, resolveFields, sanitizeSettings, visibleFields, withLockedDefaults } from '../src/lib/fields.js';
+import {
+  coerceFieldValue,
+  defaultSettings,
+  keysNeedingRestart,
+  resolveFields,
+  sanitizeSettings,
+  visibleFields,
+  withLockedDefaults,
+} from '../src/lib/fields.js';
 
 const FIELDS = openaiRealtimeAdapter.fields;
 const fieldNamed = (key) => FIELDS.find((field) => field.key === key);
@@ -99,6 +107,9 @@ test('a host list closes a free text field, and nonsense ranges, steps and defau
 });
 
 test('locked fields go back to their default whatever was stored', () => {
-  const fields = [{ key: 'echoCancellation', type: 'boolean', default: true, locked: true }, { key: 'noiseSuppression', type: 'boolean', default: true }];
+  const fields = [
+    { key: 'echoCancellation', type: 'boolean', default: true, locked: true },
+    { key: 'noiseSuppression', type: 'boolean', default: true },
+  ];
   assert.deepEqual(withLockedDefaults(fields, { echoCancellation: false, noiseSuppression: false }), { echoCancellation: true, noiseSuppression: false });
 });

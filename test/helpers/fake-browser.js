@@ -199,7 +199,13 @@ export function installFakeBrowser() {
   }
 
   function openFakeMicrophone() {
-    const track = { enabled: true, stopped: false, stop: () => { track.stopped = true; } };
+    const track = {
+      enabled: true,
+      stopped: false,
+      stop: () => {
+        track.stopped = true;
+      },
+    };
     microphones.push(track);
     return { getTracks: () => [track] };
   }
@@ -235,7 +241,11 @@ export function installFakeBrowser() {
           return openFakeMicrophone();
         },
       },
-      clipboard: { writeText: async (text) => { clipboard.push(text); } },
+      clipboard: {
+        writeText: async (text) => {
+          clipboard.push(text);
+        },
+      },
     },
     configurable: true,
   });

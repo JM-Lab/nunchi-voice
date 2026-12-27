@@ -1,6 +1,21 @@
 import { ACCEPTED_KEY, FAKE_PROVIDERS_SCRIPT, ISSUED_SECRETS, REFUSED_KEY } from './browser-fake-providers.js';
 import { openPage } from './chrome.js';
-import { AUDIBLE_DECIBELS, EVERYTHING_KEPT, NOTES, SAVED_RECORDS, SESSION_IDLE, chooseModel, click, count, lastText, loudest, sendTyped, setField, startWithKey, stateIs } from './playground-page.js';
+import {
+  AUDIBLE_DECIBELS,
+  EVERYTHING_KEPT,
+  NOTES,
+  SAVED_RECORDS,
+  SESSION_IDLE,
+  chooseModel,
+  click,
+  count,
+  lastText,
+  loudest,
+  sendTyped,
+  setField,
+  startWithKey,
+  stateIs,
+} from './playground-page.js';
 
 const DESKTOP = { width: 1440, height: 900 };
 const LAPTOP = { width: 1024, height: 768 };
@@ -24,9 +39,12 @@ async function realtimeOverWebRtc(page, expect) {
   const paths = await page.evaluate('fakeProvider.requests.map((request) => request.path)');
   expect(paths.join(' ') === '/v1/realtime/client_secrets /v1/realtime/calls', `unexpected requests: ${paths.join(' ')}`);
   expect(await page.evaluate("fakeProvider.requests[1].contentType === 'application/sdp'"), 'the offer was not sent as sdp');
-  expect(await page.evaluate("fakeProvider.realtimeOffer.includes('m=audio') && fakeProvider.realtimeOffer.includes('m=application')"), 'the offer has no audio line or no data channel');
+  expect(
+    await page.evaluate("fakeProvider.realtimeOffer.includes('m=audio') && fakeProvider.realtimeOffer.includes('m=application')"),
+    'the offer has no audio line or no data channel',
+  );
   await page.waitFor('fakeProvider.microphoneArrived', { timeoutMs: 10000 }).catch(() => expect(false, 'the microphone track never reached the provider'));
-  expect(await loudest(page, 'mic-wave') > AUDIBLE_DECIBELS, 'the microphone meter never moved');
+  expect((await loudest(page, 'mic-wave')) > AUDIBLE_DECIBELS, 'the microphone meter never moved');
 
   await page.evaluate(`(() => {
     fakeProvider.send({ type: 'input_audio_buffer.speech_started', item_id: 'item_1' });
@@ -39,10 +57,10 @@ async function realtimeOverWebRtc(page, expect) {
     fakeProvider.speak(true);
   })()`);
   await page.waitFor(`${count('.bubble.bot:not(.partial)')} >= 1`);
-  expect(await page.evaluate(lastText('.bubble.user .text')) === 'What time is it?', 'the spoken words did not reach the conversation');
-  expect(await page.evaluate(lastText('.bubble.bot .text')) === 'Three o clock.', 'the answer did not reach the conversation');
-  expect(await loudest(page, 'model-wave') > AUDIBLE_DECIBELS, 'the remote audio track never moved the model meter');
-  expect(await page.evaluate(count(REPLY_DELAY_TAG)) === 1, 'the reply delay is not shown beside the answer');
+  expect((await page.evaluate(lastText('.bubble.user .text'))) === 'What time is it?', 'the spoken words did not reach the conversation');
+  expect((await page.evaluate(lastText('.bubble.bot .text'))) === 'Three o clock.', 'the answer did not reach the conversation');
+  expect((await loudest(page, 'model-wave')) > AUDIBLE_DECIBELS, 'the remote audio track never moved the model meter');
+  expect((await page.evaluate(count(REPLY_DELAY_TAG))) === 1, 'the reply delay is not shown beside the answer');
   await page.evaluate(`(() => {
     fakeProvider.speak(false);
     fakeProvider.send({ type: 'output_audio_buffer.stopped', response_id: 'resp_1' });
@@ -50,11 +68,17 @@ async function realtimeOverWebRtc(page, expect) {
 
   await page.evaluate(sendTyped('Tell me a joke'));
   await page.waitFor("fakeProvider.receivedTypes().includes('response.create')");
-  expect(await page.evaluate("fakeProvider.received.find((message) => message.type === 'conversation.item.create').item.content[0].text") === 'Tell me a joke', 'typed text did not arrive as a user message');
+  expect(
+    (await page.evaluate("fakeProvider.received.find((message) => message.type === 'conversation.item.create').item.content[0].text")) === 'Tell me a joke',
+    'typed text did not arrive as a user message',
+  );
   await page.evaluate(setField('field-instructions', COMMON_PROMPT, 'input'));
   await page.evaluate("inApp('.apply-row button').click()");
   await page.waitFor("fakeProvider.receivedTypes().includes('session.update')");
-  expect(await page.evaluate("fakeProvider.received.find((message) => message.type === 'session.update').session.instructions") === COMMON_PROMPT, 'the live update did not carry the new prompt');
+  expect(
+    (await page.evaluate("fakeProvider.received.find((message) => message.type === 'session.update').session.instructions")) === COMMON_PROMPT,
+    'the live update did not carry the new prompt',
+  );
 
   await page.evaluate(click('session-toggle'));
   await page.waitFor(stateIs('closed'));
@@ -71,8 +95,8 @@ async function gptLiveOverWebRtc(page, expect) {
   await startWithKey(page, ACCEPTED_KEY);
   await page.waitFor(stateIs('ready'));
   expect(await page.evaluate("fakeProvider.liveOffer.includes('a=candidate')"), 'the offer was sent before the browser had gathered its network paths');
-  expect(await page.evaluate('fakeProvider.liveSession.instructions') === COMMON_PROMPT, 'the common prompt did not follow the switch of engine');
-  expect(await page.evaluate('fakeProvider.liveSession.speech_eagerness') === 'high', 'the preset did not reach this engine');
+  expect((await page.evaluate('fakeProvider.liveSession.instructions')) === COMMON_PROMPT, 'the common prompt did not follow the switch of engine');
+  expect((await page.evaluate('fakeProvider.liveSession.speech_eagerness')) === 'high', 'the preset did not reach this engine');
   await page.waitFor('fakeProvider.microphoneArrived', { timeoutMs: 10000 }).catch(() => expect(false, 'the microphone track never reached the provider'));
 
   await page.evaluate(`(() => {
@@ -82,9 +106,9 @@ async function gptLiveOverWebRtc(page, expect) {
     fakeProvider.send({ type: 'session.usage.updated', usage: { active_seconds: 30, seconds: 30, paused_seconds: 0 }, context_window: { usage_ratio: 0.25 } });
   })()`);
   await page.waitFor(`${count('.bubble.bot')} >= 1`);
-  expect(await page.evaluate(lastText('.bubble.user .text')) === 'Is the store open?', 'words written down after the answer began did not join the sentence');
-  expect(await page.evaluate(lastText('.bubble.bot .text')) === 'Yes, until nine.', 'the transcript pieces did not build an answer');
-  expect(await page.evaluate(count(REPLY_DELAY_TAG)) === 0, 'a reply delay is shown though the provider never said when the caller stopped');
+  expect((await page.evaluate(lastText('.bubble.user .text'))) === 'Is the store open?', 'words written down after the answer began did not join the sentence');
+  expect((await page.evaluate(lastText('.bubble.bot .text'))) === 'Yes, until nine.', 'the transcript pieces did not build an answer');
+  expect((await page.evaluate(count(REPLY_DELAY_TAG))) === 0, 'a reply delay is shown though the provider never said when the caller stopped');
   await page.evaluate(sendTyped('What is nunchi?'));
   await page.waitFor("fakeProvider.receivedTypes().includes('session.thinking.append')");
 
@@ -98,21 +122,31 @@ async function gptLiveOverWebRtc(page, expect) {
   await page.evaluate("fakeProvider.send({ type: 'session.closed', reason: 'expired', usage: { seconds: 5 } })");
   await page.waitFor(stateIs('closed'));
   expect(await page.evaluate(SESSION_IDLE), 'a session the provider ended left the stop button on');
-  expect((await page.evaluate(NOTES)).some((note) => note.includes('time limit')), 'the reason the provider ended the session is not shown');
+  expect(
+    (await page.evaluate(NOTES)).some((note) => note.includes('time limit')),
+    'the reason the provider ended the session is not shown',
+  );
 
   await page.evaluate(click('session-toggle'));
   await page.waitFor(stateIs('ready'));
   await page.evaluate("window.dispatchEvent(new Event('pagehide'))");
   await page.waitFor(stateIs('closed'));
-  await page.waitFor(`${GOODBYES_HEARD} === 2`, { timeoutMs: 3000 }).catch(() => expect(false, 'leaving the page did not ask the provider to close the session'));
+  await page
+    .waitFor(`${GOODBYES_HEARD} === 2`, { timeoutMs: 3000 })
+    .catch(() => expect(false, 'leaving the page did not ask the provider to close the session'));
   await checkNoSecretsKept(page, expect);
 }
 
 async function geminiOverWebSocket(page, expect) {
   await startWithKey(page, ACCEPTED_KEY);
   await page.waitFor(stateIs('ready'));
-  expect(await page.evaluate("fakeProvider.socket().url.includes('access_token=') && !fakeProvider.socket().url.includes('key=')"), 'the socket address does not carry a token alone');
-  await page.waitFor('fakeProvider.socket().micChunkBytes.length >= 5', { timeoutMs: 10000 }).catch(() => expect(false, 'the microphone worklet sent no sound'));
+  expect(
+    await page.evaluate("fakeProvider.socket().url.includes('access_token=') && !fakeProvider.socket().url.includes('key=')"),
+    'the socket address does not carry a token alone',
+  );
+  await page
+    .waitFor('fakeProvider.socket().micChunkBytes.length >= 5', { timeoutMs: 10000 })
+    .catch(() => expect(false, 'the microphone worklet sent no sound'));
   const chunkSizes = await page.evaluate('fakeProvider.socket().micChunkBytes');
   const aboutTenthOfSecond = (bytes) => bytes % 2 === 0 && bytes >= MIC_CHUNK_BYTES.atLeast && bytes <= MIC_CHUNK_BYTES.atMost;
   expect(chunkSizes.every(aboutTenthOfSecond), `a microphone chunk is not about 100 ms of 16 kHz 16-bit sound: ${[...new Set(chunkSizes)].join(', ')} bytes`);
@@ -125,8 +159,8 @@ async function geminiOverWebSocket(page, expect) {
     socket.deliver({ serverContent: { outputTranscription: { text: 'Hi there.' } } });
   })()`);
   await page.waitFor(`${count('.bubble.bot')} >= 1`);
-  expect(await loudest(page, 'model-wave') > AUDIBLE_DECIBELS, 'the pcm answer never moved the model meter');
-  await page.evaluate("fakeProvider.socket().deliver({ serverContent: { turnComplete: true } })");
+  expect((await loudest(page, 'model-wave')) > AUDIBLE_DECIBELS, 'the pcm answer never moved the model meter');
+  await page.evaluate('fakeProvider.socket().deliver({ serverContent: { turnComplete: true } })');
 
   await page.evaluate(`(() => {
     const socket = fakeProvider.socket();
@@ -135,9 +169,14 @@ async function geminiOverWebSocket(page, expect) {
   })()`);
   await page.waitFor('fakeProvider.sockets.length === 2');
   await page.waitFor(stateIs('ready'));
-  expect(await page.evaluate('fakeProvider.socket().sent[0].setup.sessionResumption.handle') === 'browser-check-handle', 'the new socket did not resume from the last handle');
-  await page.waitFor('fakeProvider.socket().micChunkBytes.length >= 3', { timeoutMs: 10000 }).catch(() => expect(false, 'the microphone did not carry on after the reconnect'));
-  expect(await page.evaluate(count('.bubble')) >= 2, 'the conversation was lost in the reconnect');
+  expect(
+    (await page.evaluate('fakeProvider.socket().sent[0].setup.sessionResumption.handle')) === 'browser-check-handle',
+    'the new socket did not resume from the last handle',
+  );
+  await page
+    .waitFor('fakeProvider.socket().micChunkBytes.length >= 3', { timeoutMs: 10000 })
+    .catch(() => expect(false, 'the microphone did not carry on after the reconnect'));
+  expect((await page.evaluate(count('.bubble'))) >= 2, 'the conversation was lost in the reconnect');
 
   await page.evaluate("fakeProvider.socket().drop(1008, 'Session closed due to inactivity.')");
   await page.waitFor(stateIs('closed'));
@@ -152,21 +191,30 @@ async function failuresAreReadable(page, expect) {
   await startWithKey(page, REFUSED_KEY);
   await page.waitFor(stateIs('failed'));
   expect(await page.evaluate(SESSION_IDLE), 'a refused key left the stop button on');
-  expect((await page.evaluate(NOTES)).some((note) => note.includes('HTTP 401')), 'a refused key is not explained');
+  expect(
+    (await page.evaluate(NOTES)).some((note) => note.includes('HTTP 401')),
+    'a refused key is not explained',
+  );
 
   await page.evaluate('fakeProvider.networkDown = true');
   await page.evaluate(chooseModel('openai', 'gpt-live-1.2'));
   await page.evaluate(click('session-toggle'));
   await page.waitFor(stateIs('failed'));
-  expect((await page.evaluate(NOTES)).some((note) => note.includes('could not reach')), 'a request the browser cannot make is shown in the browser words only');
+  expect(
+    (await page.evaluate(NOTES)).some((note) => note.includes('could not reach')),
+    'a request the browser cannot make is shown in the browser words only',
+  );
   await page.evaluate('fakeProvider.networkDown = false');
 
   const requestsBefore = await page.evaluate('fakeProvider.requests.length');
   await page.evaluate("navigator.mediaDevices.getUserMedia = () => Promise.reject(new DOMException('Permission denied', 'NotAllowedError'))");
   await page.evaluate(click('session-toggle'));
   await page.waitFor(stateIs('failed'));
-  expect((await page.evaluate(NOTES)).some((note) => note.includes('Microphone access was not allowed')), 'a refused microphone is not explained');
-  expect(await page.evaluate('fakeProvider.requests.length') === requestsBefore, 'the key was sent before the microphone was allowed');
+  expect(
+    (await page.evaluate(NOTES)).some((note) => note.includes('Microphone access was not allowed')),
+    'a refused microphone is not explained',
+  );
+  expect((await page.evaluate('fakeProvider.requests.length')) === requestsBefore, 'the key was sent before the microphone was allowed');
   expect(await page.evaluate(SESSION_IDLE), 'a refused microphone left the stop button on');
   await checkNoSecretsKept(page, expect);
 }

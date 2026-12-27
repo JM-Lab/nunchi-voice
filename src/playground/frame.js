@@ -7,7 +7,20 @@ import { labelWithIcon } from '../ui/icons.js';
 
 const TAB_ICONS = { settings: 'sliders', conversation: 'chat', debug: 'activity' };
 
-export function createFrame({ parts, translate, language, languages, strings, preferences, hostTheme, aboutShown, freeKeyUrl, onLanguageChange, onThemeChange, listening }) {
+export function createFrame({
+  parts,
+  translate,
+  language,
+  languages,
+  strings,
+  preferences,
+  hostTheme,
+  aboutShown,
+  freeKeyUrl,
+  onLanguageChange,
+  onThemeChange,
+  listening,
+}) {
   const nextLanguage = languages[(languages.indexOf(language) + 1) % languages.length];
   let theme = preferences.read('theme', THEMES) ?? (THEMES.includes(hostTheme) ? hostTheme : null);
 
@@ -53,12 +66,20 @@ export function createFrame({ parts, translate, language, languages, strings, pr
   }
 
   function renderTabs() {
-    parts.tabs.replaceChildren(...Object.entries(TAB_ICONS).map(([tab, iconName]) => element('button', {
-      type: 'button',
-      role: 'tab',
-      dataset: { tab },
-      onClick: () => selectTab(tab),
-    }, labelWithIcon(iconName, translate(`tab.${tab}`)))));
+    parts.tabs.replaceChildren(
+      ...Object.entries(TAB_ICONS).map(([tab, iconName]) =>
+        element(
+          'button',
+          {
+            type: 'button',
+            role: 'tab',
+            dataset: { tab },
+            onClick: () => selectTab(tab),
+          },
+          labelWithIcon(iconName, translate(`tab.${tab}`)),
+        ),
+      ),
+    );
   }
 
   function render() {

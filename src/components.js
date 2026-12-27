@@ -50,7 +50,7 @@ export function mountConversation(root, options = {}) {
   let metrics = createMetrics();
   const panel = createConversationPanel(conversationBody, {
     translate: mounted.translate,
-    onSendText: (text) => (options.onSendText ? options.onSendText(text) : session?.sendText(text) ?? false),
+    onSendText: (text) => (options.onSendText ? options.onSendText(text) : (session?.sendText(text) ?? false)),
     onVoiceMode: options.onVoiceMode ?? null,
   });
   panel.setIdleHint(options.hint ?? '');

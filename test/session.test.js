@@ -52,9 +52,10 @@ test('the realtime mock plays the whole dialogue with one interruption and a tru
   assert.ok(truncate, 'the client truncates the interrupted answer');
   assert.equal(truncate.direction, 'client');
   assert.ok(truncate.message.audio_end_ms > 0);
-  assert.deepEqual(botTexts(events).filter((text) => text !== null), [
-    MOCK_CONTENT.dialogue[0].bot, MOCK_CONTENT.dialogue[2].bot, MOCK_CONTENT.dialogue[3].bot,
-  ]);
+  assert.deepEqual(
+    botTexts(events).filter((text) => text !== null),
+    [MOCK_CONTENT.dialogue[0].bot, MOCK_CONTENT.dialogue[2].bot, MOCK_CONTENT.dialogue[3].bot],
+  );
   assert.ok(costs.at(-1) > 0);
 });
 
@@ -94,10 +95,16 @@ function sessionOnFakeTransport(adapter) {
   const sent = [];
   const fixture = { clock, sent, handlers: null, closeCount: 0, micMuted: null, events: [], costs: [] };
   const transport = {
-    open: (request, sessionHandlers) => { fixture.handlers = sessionHandlers; },
+    open: (request, sessionHandlers) => {
+      fixture.handlers = sessionHandlers;
+    },
     send: (message) => sent.push(message),
-    close: () => { fixture.closeCount += 1; },
-    setMicrophoneMuted: (muted) => { fixture.micMuted = muted; },
+    close: () => {
+      fixture.closeCount += 1;
+    },
+    setMicrophoneMuted: (muted) => {
+      fixture.micMuted = muted;
+    },
     capabilities: { serverTruncates: true },
   };
   const settings = defaultSettings(adapter.fields);
@@ -122,7 +129,10 @@ test('ending a gpt-live session says goodbye, waits for the final event and keep
   assert.equal(fixture.states().at(-1), 'closed');
   assert.equal(fixture.closeCount, 1);
   assert.equal(fixture.costs.at(-1), (75 * 0.05) / 60, 'the final usage sets the cost');
-  assert.equal(fixture.events.some((event) => event.type === 'disconnected'), false);
+  assert.equal(
+    fixture.events.some((event) => event.type === 'disconnected'),
+    false,
+  );
   fixture.clock.advance(10_000);
   fixture.session.close();
   assert.equal(fixture.states().filter((state) => state === 'closed').length, 1, 'it ends once');
@@ -173,7 +183,10 @@ test('a connection that drops during the goodbye just ends the session', () => {
   fixture.session.close();
   fixture.handlers.onError('Connection closed');
   assert.equal(fixture.states().at(-1), 'closed');
-  assert.equal(fixture.events.some((event) => event.type === 'error'), false);
+  assert.equal(
+    fixture.events.some((event) => event.type === 'error'),
+    false,
+  );
   assert.equal(fixture.clock.pendingCount(), 0);
 });
 
@@ -181,7 +194,14 @@ test('a session the server ends says why and stops, with no error', () => {
   const fixture = sessionOnFakeTransport(openaiLiveAdapter);
   fixture.handlers.onMessage({ type: 'session.started', session: { id: 'live_1' } });
   fixture.handlers.onMessage({ type: 'session.closed', reason: 'expired', usage: { seconds: 1800 } });
-  assert.deepEqual(fixture.events.slice(-3).map((event) => [event.type, event.reason ?? event.state ?? null]), [['usage', null], ['disconnected', 'expired'], ['state', 'closed']]);
+  assert.deepEqual(
+    fixture.events.slice(-3).map((event) => [event.type, event.reason ?? event.state ?? null]),
+    [
+      ['usage', null],
+      ['disconnected', 'expired'],
+      ['state', 'closed'],
+    ],
+  );
   assert.equal(fixture.closeCount, 1);
   fixture.handlers.onError('Connection closed');
   fixture.handlers.onMessage({ type: 'session.output_transcript.delta', delta: 'late' });
@@ -252,9 +272,13 @@ test('a transport error shows as an error and a failed state, and the server han
   let closeCount = 0;
   const sent = [];
   const transport = {
-    open: (request, sessionHandlers) => { handlers = sessionHandlers; },
+    open: (request, sessionHandlers) => {
+      handlers = sessionHandlers;
+    },
     send: (message) => sent.push(message),
-    close: () => { closeCount += 1; },
+    close: () => {
+      closeCount += 1;
+    },
     capabilities: { serverTruncates: true },
   };
   const session = createSession({ adapter: openaiRealtimeAdapter, settings: defaultSettings(openaiRealtimeAdapter.fields), transport, clock });
@@ -266,7 +290,13 @@ test('a transport error shows as an error and a failed state, and the server han
   assert.ok(events.some((event) => event.type === 'interrupted'));
   assert.deepEqual(sent, [], 'no truncate is sent when the server truncates');
   handlers.onError('HTTP 401: bad key');
-  assert.deepEqual(events.slice(-2).map((event) => [event.type, event.message ?? event.state]), [['error', 'HTTP 401: bad key'], ['state', 'failed']]);
+  assert.deepEqual(
+    events.slice(-2).map((event) => [event.type, event.message ?? event.state]),
+    [
+      ['error', 'HTTP 401: bad key'],
+      ['state', 'failed'],
+    ],
+  );
   assert.equal(closeCount, 1, 'a failed session lets go of the microphone and the connection');
 });
 
@@ -275,9 +305,13 @@ test('a resuming connection is a state, and a server closing for inactivity ends
   let handlers = null;
   let closeCount = 0;
   const transport = {
-    open: (request, sessionHandlers) => { handlers = sessionHandlers; },
+    open: (request, sessionHandlers) => {
+      handlers = sessionHandlers;
+    },
     send: () => {},
-    close: () => { closeCount += 1; },
+    close: () => {
+      closeCount += 1;
+    },
     capabilities: { serverTruncates: true },
   };
   const session = createSession({ adapter: geminiLiveAdapter, settings: defaultSettings(geminiLiveAdapter.fields), transport, clock });
@@ -290,8 +324,17 @@ test('a resuming connection is a state, and a server closing for inactivity ends
   handlers.onMessage({ setupComplete: {} });
   assert.equal(events.at(-1).state, 'ready');
   handlers.onDisconnect({ reason: 'idle', code: 1008 });
-  assert.deepEqual(events.slice(-2).map((event) => [event.type, event.reason ?? event.state]), [['disconnected', 'idle'], ['state', 'closed']]);
-  assert.equal(events.some((event) => event.type === 'error'), false);
+  assert.deepEqual(
+    events.slice(-2).map((event) => [event.type, event.reason ?? event.state]),
+    [
+      ['disconnected', 'idle'],
+      ['state', 'closed'],
+    ],
+  );
+  assert.equal(
+    events.some((event) => event.type === 'error'),
+    false,
+  );
   assert.equal(closeCount, 1);
   const count = events.length;
   session.close();
@@ -306,8 +349,14 @@ test('the gemini mock plays the whole dialogue, interrupts once and answers type
   assert.equal(summary.connectMs, 480);
   assert.equal(summary.botTurns, MOCK_CONTENT.dialogue.length);
   assert.equal(summary.interruptions, 1);
-  assert.deepEqual(events.filter((event) => event.type === 'user.final').map((event) => event.text), MOCK_CONTENT.dialogue.map((turn) => turn.user));
-  assert.deepEqual(botTexts(events).filter((text, index) => index !== 1), [MOCK_CONTENT.dialogue[0].bot, MOCK_CONTENT.dialogue[2].bot, MOCK_CONTENT.dialogue[3].bot]);
+  assert.deepEqual(
+    events.filter((event) => event.type === 'user.final').map((event) => event.text),
+    MOCK_CONTENT.dialogue.map((turn) => turn.user),
+  );
+  assert.deepEqual(
+    botTexts(events).filter((text, index) => index !== 1),
+    [MOCK_CONTENT.dialogue[0].bot, MOCK_CONTENT.dialogue[2].bot, MOCK_CONTENT.dialogue[3].bot],
+  );
   assert.ok(audioChunks.length > 0);
   assert.ok(raws.filter((entry) => entry.audio).every((entry) => entry.message.serverContent?.modelTurn));
   assert.ok(costs.at(-1) > 0);
@@ -318,8 +367,19 @@ test('the gemini mock plays the whole dialogue, interrupts once and answers type
 
 test('a secret inside a server event is masked in the raw log, and ordinary values are kept', () => {
   let handlers = null;
-  const transport = { open: (request, given) => { handlers = given; }, send: () => {}, close: () => {} };
-  const session = createSession({ adapter: openaiRealtimeAdapter, settings: defaultSettings(openaiRealtimeAdapter.fields), transport, clock: createManualClock() });
+  const transport = {
+    open: (request, given) => {
+      handlers = given;
+    },
+    send: () => {},
+    close: () => {},
+  };
+  const session = createSession({
+    adapter: openaiRealtimeAdapter,
+    settings: defaultSettings(openaiRealtimeAdapter.fields),
+    transport,
+    clock: createManualClock(),
+  });
   const raws = [];
   session.on('raw', (entry) => raws.push(entry));
   session.start();
@@ -391,5 +451,9 @@ test('a connection that fails while the session is saying goodbye just ends it',
   fixture.session.close();
   fixture.handlers.onError('Connection closed');
   assert.deepEqual(fixture.states().slice(-2), ['closing', 'closed']);
-  assert.equal(fixture.events.some((event) => event.type === 'error'), false, 'a drop during the goodbye is not an error');
+  assert.equal(
+    fixture.events.some((event) => event.type === 'error'),
+    false,
+    'a drop during the goodbye is not an error',
+  );
 });

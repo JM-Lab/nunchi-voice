@@ -29,7 +29,10 @@ test('chunks play back to back after a short lead and the status counts what was
   const [playerContext] = FakeAudioContext.instances;
   player.enqueue(TENTH_OF_A_SECOND);
   player.enqueue(TENTH_OF_A_SECOND);
-  assert.deepEqual(playerContext.sources.map((source) => Number(source.startedAt.toFixed(2))), [0.05, 0.15]);
+  assert.deepEqual(
+    playerContext.sources.map((source) => Number(source.startedAt.toFixed(2))),
+    [0.05, 0.15],
+  );
   assert.equal(player.describe(translate), 'received 0.2s, buffered 250ms');
   playerContext.currentTime = 0.2;
   assert.equal(player.describe(translate), 'received 0.2s, buffered 50ms');
@@ -65,7 +68,10 @@ test('an interruption stops what is queued, skips what already ended, and closin
   player.enqueue(TENTH_OF_A_SECOND);
   context.sources[0].listeners.ended();
   player.flush();
-  assert.deepEqual(context.sources.map((source) => source.stopped), [false, true]);
+  assert.deepEqual(
+    context.sources.map((source) => source.stopped),
+    [false, true],
+  );
   player.enqueue(TENTH_OF_A_SECOND);
   assert.equal(context.sources[2].startedAt, 0.05, 'the queue starts over');
   player.resume();

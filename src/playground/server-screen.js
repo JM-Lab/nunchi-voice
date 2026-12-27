@@ -24,7 +24,9 @@ export function createServerScreen({ proxy, element, options, theme }) {
     await mounted();
     proxy.connectSaved().catch(() => {});
     await proxy.ready({ timeoutMs: CONNECT_TIMEOUT_MS });
-    return servers().filter((server) => server.phase !== 'ready').map((server) => server.label);
+    return servers()
+      .filter((server) => server.phase !== 'ready')
+      .map((server) => server.label);
   }
 
   async function open(sourceId = null, place = undefined) {

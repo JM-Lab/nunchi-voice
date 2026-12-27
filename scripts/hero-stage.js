@@ -5,8 +5,26 @@ const DESKTOP = { width: 1040, height: 660, shownWidth: 852 };
 const PHONE = { width: 390, height: 760, shownWidth: 250 };
 const SCALING_SEAM = 4;
 const STAGE_COLORS = {
-  light: { stage: '#f1f5f3', bar: '#e7eeeb', line: '#d3ddd8', dot: '#bccac3', field: '#ffffff', address: '#4c5a54', shadow: 'rgba(16, 48, 39, .16)', bezel: '#16181d' },
-  dark: { stage: '#0c0f0e', bar: '#1b211f', line: '#2b3431', dot: '#3d4a45', field: '#101413', address: '#a9b8b1', shadow: 'rgba(0, 0, 0, .5)', bezel: '#2a302e' },
+  light: {
+    stage: '#f1f5f3',
+    bar: '#e7eeeb',
+    line: '#d3ddd8',
+    dot: '#bccac3',
+    field: '#ffffff',
+    address: '#4c5a54',
+    shadow: 'rgba(16, 48, 39, .16)',
+    bezel: '#16181d',
+  },
+  dark: {
+    stage: '#0c0f0e',
+    bar: '#1b211f',
+    line: '#2b3431',
+    dot: '#3d4a45',
+    field: '#101413',
+    address: '#a9b8b1',
+    shadow: 'rgba(0, 0, 0, .5)',
+    bezel: '#2a302e',
+  },
 };
 
 function screenStyle(name, { width, height, shownWidth }) {

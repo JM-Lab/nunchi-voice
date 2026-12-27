@@ -170,5 +170,8 @@ test('calls that need an OK are asked about in voice mode, one after the other',
   voice.showToolCall(call('second', null));
   assert.equal(row.hidden, true);
   assert.equal(status(), 'Listening');
-  assert.deepEqual(calls, [['first', 'once'], ['second', 'deny']]);
+  assert.deepEqual(calls, [
+    ['first', 'once'],
+    ['second', 'deny'],
+  ]);
 });

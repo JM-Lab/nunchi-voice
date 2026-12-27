@@ -43,7 +43,9 @@ function createChannel() {
 function readBands(levels) {
   if (!levels.spectrum) return SILENT_BANDS;
   levels.source.analyser.getByteFrequencyData(levels.spectrum);
-  return bandLevels(levels.spectrum, MOUTH_BAND_COUNT, SPEECH_SPECTRUM_FRACTION).map((band) => Math.min(1, Math.max(0, (band - BAND_RANGE.floor) / BAND_RANGE.span)));
+  return bandLevels(levels.spectrum, MOUTH_BAND_COUNT, SPEECH_SPECTRUM_FRACTION).map((band) =>
+    Math.min(1, Math.max(0, (band - BAND_RANGE.floor) / BAND_RANGE.span)),
+  );
 }
 
 function readLevels(levels, now) {

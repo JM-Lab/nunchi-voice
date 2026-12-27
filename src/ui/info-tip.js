@@ -21,18 +21,22 @@ export function createInfoTip({ id, label, text }) {
     placeBubble(button, bubble);
   };
   const hide = () => bubble.hidePopover();
-  const button = element('button', {
-    id: `${id}-button`,
-    type: 'button',
-    className: 'info-button',
-    'aria-label': label,
-    popoverTargetElement: bubble,
-    popoverTargetAction: 'show',
-    onClick: show,
-    onPointerenter: (event) => event.pointerType === 'mouse' && show(),
-    onPointerleave: (event) => event.pointerType === 'mouse' && hide(),
-    onBlur: hide,
-  }, icon('info'));
+  const button = element(
+    'button',
+    {
+      id: `${id}-button`,
+      type: 'button',
+      className: 'info-button',
+      'aria-label': label,
+      popoverTargetElement: bubble,
+      popoverTargetAction: 'show',
+      onClick: show,
+      onPointerenter: (event) => event.pointerType === 'mouse' && show(),
+      onPointerleave: (event) => event.pointerType === 'mouse' && hide(),
+      onBlur: hide,
+    },
+    icon('info'),
+  );
   return { button, bubble };
 }
 
