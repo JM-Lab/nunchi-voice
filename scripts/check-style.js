@@ -7,6 +7,7 @@ const ROOT = join(fileURLToPath(new URL('.', import.meta.url)), '..');
 const DASH_PATTERN = /[\u2013\u2014]/;
 const HANGUL_PATTERN = /[\u3131-\u318e\uac00-\ud7a3]/;
 const HANGUL_ALLOWED_PREFIXES = ['src/i18n/', 'test/fixtures/'];
+const DEFAULT_EXPORT_FILES = new Set(['eslint.config.js']);
 const JS_EXTENSIONS = ['.js', '.mjs'];
 const LOOP_INDEX_NAMES = new Set(['i', 'j']);
 const REGEX_PRECEDING_WORDS = new Set(['return', 'typeof', 'case', 'do', 'else', 'in', 'of', 'new', 'delete', 'void', 'throw', 'yield', 'await']);
@@ -178,36 +179,6 @@ function findSingleLetterNames(code) {
   return found;
 }
 
-function findUnusedImports(code) {
-  const found = [];
-  for (const match of code.matchAll(/\bimport\s+([^'"`;]+?)\s+from\s*['"]/g)) {
-    const clause = match[1];
-    const names = [];
-    const braced = clause.match(/\{([^}]*)\}/);
-    if (braced) {
-      for (const entry of braced[1].split(',')) {
-        const localName = entry
-          .trim()
-          .split(/\s+as\s+/)
-          .at(-1);
-        if (localName) names.push(localName);
-      }
-    }
-    const defaultName = clause
-      .replace(/\{[^}]*\}/, '')
-      .replace(/,/g, ' ')
-      .trim();
-    if (/^[A-Za-z_$][\w$]*$/.test(defaultName)) names.push(defaultName);
-    const rest = code.slice(0, match.index) + code.slice(match.index + match[0].length);
-    for (const name of names) {
-      if (!new RegExp(`(?<![\\w$])${name.replace(/\$/g, '\\$')}(?![\\w$])`).test(rest)) {
-        found.push({ line: lineNumberAt(code, match.index), message: `unused import "${name}"` });
-      }
-    }
-  }
-  return found;
-}
-
 function findCommentProblems(comments) {
   const found = [];
   for (const comment of comments) {
@@ -226,13 +197,13 @@ function findCommentProblems(comments) {
   return found;
 }
 
-function findSyntaxProblems(code) {
+function findSyntaxProblems(code, path) {
   const rules = [
     [/\bvar\s+[A-Za-z_$]/g, 'var (use const or let)'],
     [/(?<![=!<>])==(?!=)/g, 'loose equality == (use ===)'],
     [/!=(?!=)/g, 'loose inequality != (use !==)'],
     [/\brequire\s*\(/g, 'require (use ES module import)'],
-    [/\bexport\s+default\b/g, 'export default (use named exports)'],
+    ...(DEFAULT_EXPORT_FILES.has(path) ? [] : [[/\bexport\s+default\b/g, 'export default (use named exports)']]),
     [/\bimport\s*\*\s*as\b/g, 'import * as (import the names you use)'],
   ];
   const found = [];
@@ -268,7 +239,7 @@ export function findProblems({ path, text }) {
         if (HANGUL_PATTERN.test(rawLine)) found.push({ line: index + 1, message: 'Korean text in code (move it to src/i18n/)' });
       });
     }
-    found.push(...findCommentProblems(comments), ...findSyntaxProblems(code), ...findSingleLetterNames(code), ...findUnusedImports(code));
+    found.push(...findCommentProblems(comments), ...findSyntaxProblems(code, path), ...findSingleLetterNames(code));
   }
 
   return found.sort((first, second) => first.line - second.line);

@@ -12,6 +12,7 @@ import {
   NOTES,
   SAVED_RECORDS,
   SESSION_IDLE,
+  asCode,
   chooseModel,
   click,
   count,
@@ -42,7 +43,11 @@ const INVOICE_REQUEST = 'Now use your tools to get the invoice of order 42.';
 const INVOICE_TOOL = 'order_invoice';
 const CHECK_VOICE_DIR = fileURLToPath(new URL('check-voice', import.meta.url));
 const DELIVERY_DAY = /friday/i;
-const cardsOf = (toolName) => `allInApp('.tool-card').filter((card) => card.querySelector('.tool-name').textContent.includes(${JSON.stringify(toolName)}))`;
+const cardsOf = (toolName) => `allInApp('.tool-card').filter((card) => card.querySelector('.tool-name').textContent.includes(${asCode(toolName)}))`;
+const askedAfterCard = (toolName) => `(() => {
+  const card = ${cardsOf(toolName)}.at(-1);
+  return allInApp('.bubble.bot:not(.partial)').some((bubble) => card.compareDocumentPosition(bubble) & Node.DOCUMENT_POSITION_FOLLOWING);
+})()`;
 const CHECK_VOICE_PATH = '/voice';
 const SAMPLE_TOOLS_SWITCH = 'inApp(\'input[id$="-tools-sample"]\')';
 const TOOL_CARDS = "allInApp('.tool-card').map((card) => ({ name: card.querySelector('.tool-name').textContent, state: card.dataset.state }))";
@@ -157,9 +162,8 @@ async function tools({ page }) {
 
 async function askedAloud({ page, toolName, request }) {
   const cardsBefore = await page.evaluate(`${cardsOf(toolName)}.length`);
-  const answersBefore = await page.evaluate(FINISHED_ANSWERS);
   await page.evaluate(sendTyped(request));
-  await page.waitFor(`${cardsOf(toolName)}.length > ${cardsBefore} && ${FINISHED_ANSWERS} > ${answersBefore}`, { timeoutMs: ANSWER_TIMEOUT_MS });
+  await page.waitFor(`${cardsOf(toolName)}.length > ${cardsBefore} && ${askedAfterCard(toolName)}`, { timeoutMs: ANSWER_TIMEOUT_MS });
   const state = await page.evaluate(`${cardsOf(toolName)}.at(-1).dataset.state`);
   if (state !== 'asked') throw new Error(`the call of ${toolName} was ${state} instead of asked about`);
   return page.evaluate(ANSWER_WORDS);

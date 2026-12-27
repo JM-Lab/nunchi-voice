@@ -21,7 +21,7 @@ export function createCredentials({ sources, keyInput, keyStore }) {
       return await injected({ platformId, adapterId: adapter.id, model: settings.model, sessionRequest: adapter.openRequest(settings, { tools }), signal });
     } catch (error) {
       if (!signal.aborted) globalThis.reportError?.(error);
-      throw new Error('error.hostCredentials');
+      throw new Error('error.hostCredentials', { cause: error });
     }
   }
 

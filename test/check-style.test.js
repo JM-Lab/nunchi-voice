@@ -92,14 +92,9 @@ test('old syntax and module shapes are reported', () => {
   ]);
 });
 
-test('unused imports are reported by their local name', () => {
-  const text = [
-    "import { join, resolve as resolvePath } from 'node:path';",
-    "import esbuild from 'esbuild';",
-    'export const target = join(`${esbuild.version}`);',
-    '',
-  ].join('\n');
-  assert.deepEqual(messagesFor(text), ['1: unused import "resolvePath"']);
+test('the config of a tool may use the default export that the tool asks for', () => {
+  assert.deepEqual(messagesFor('export default [];\n', 'eslint.config.js'), []);
+  assert.deepEqual(messagesFor('export default [];\n', 'src/eslint.config.js'), ['1: export default (use named exports)']);
 });
 
 test('a missing final newline is reported', () => {

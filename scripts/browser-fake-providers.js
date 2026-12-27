@@ -5,6 +5,7 @@ export const ISSUED_SECRETS = ['ek_browser_check_client_secret_0123', 'auth_toke
 function installFakeProviders(acceptedKey, clientSecret, geminiToken) {
   const OPENAI_ORIGIN = 'https://api.openai.com';
   const GEMINI_HOST = 'generativelanguage.googleapis.com';
+  const addressOf = (target) => new URL(target, location.href);
   const GOODBYE_DELAY_MS = 900;
   const SOCKET_DELAY_MS = 20;
   const TONE_RATE = 24000;
@@ -277,7 +278,7 @@ function installFakeProviders(acceptedKey, clientSecret, geminiToken) {
 
   window.fetch = async (input, init = {}) => {
     const address = String(input?.url ?? input);
-    if (!address.startsWith(OPENAI_ORIGIN) && !address.includes(GEMINI_HOST)) return realFetch(input, init);
+    if (addressOf(address).origin !== OPENAI_ORIGIN && addressOf(address).host !== GEMINI_HOST) return realFetch(input, init);
     const headers = new Headers(init.headers);
     const key = headers.get('x-goog-api-key') ?? (headers.get('Authorization') ?? '').replace('Bearer ', '');
     const path = new URL(address).pathname;
@@ -335,7 +336,7 @@ function installFakeProviders(acceptedKey, clientSecret, geminiToken) {
   }
 
   window.WebSocket = function chooseSocket(address, protocols) {
-    return String(address).includes(GEMINI_HOST) ? new FakeGeminiSocket(address) : new RealWebSocket(address, protocols);
+    return addressOf(address).host === GEMINI_HOST ? new FakeGeminiSocket(address) : new RealWebSocket(address, protocols);
   };
 
   function tonePcmBase64(milliseconds) {

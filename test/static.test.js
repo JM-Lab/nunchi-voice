@@ -69,7 +69,7 @@ test('every file the page script imports is copied or built, so the published pa
 
 test('the page loads only its own files and has no inline script or handler', () => {
   const html = read('src/index.html');
-  const scripts = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/g)];
+  const scripts = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script\b[^>]*>/gi)];
   assert.equal(scripts.length, 1);
   assert.match(scripts[0][1], /type="module" src="\.\/auto\.js"/);
   assert.equal(scripts[0][2].trim(), '');
