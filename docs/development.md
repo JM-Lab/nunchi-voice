@@ -37,6 +37,8 @@ npm run build
 npm run serve   # http://localhost:4173/tools/nunchi-voice/
 ```
 
+Development, CI and releases use Node.js 26, the version in `.nvmrc`. To run the published package with `npx`, Node.js 22 or newer is enough.
+
 Checks:
 
 ```bash
