@@ -24,3 +24,9 @@ export function element(tagName, properties = {}, children = []) {
   }
   return node;
 }
+
+export function replaceKeepingScroll(container, children) {
+  const { scrollTop } = container;
+  container.replaceChildren(...children);
+  container.scrollTop = scrollTop;
+}

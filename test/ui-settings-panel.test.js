@@ -219,7 +219,7 @@ test('groups fold, start folded when asked and report when they are opened', () 
   assert.equal(turn.open, false);
   turn.open = true;
   turn.dispatch('toggle');
-  assert.deepEqual(calls, [['group', 'turn', true]]);
+  assert.deepEqual(calls, [['group', 'common.turn', true]], 'the common pauses have a fold of their own');
 });
 
 test('a slider shows its number next to it and reports it as a number while it moves', () => {

@@ -1,4 +1,4 @@
-import { element } from './dom.js';
+import { element, replaceKeepingScroll } from './dom.js';
 import { MIDDLE_DOT, dollarsText, messageText } from './format.js';
 import { iconButton, labelWithIcon } from './icons.js';
 
@@ -45,7 +45,7 @@ function recordItem(record, props) {
 
 export function renderHistoryPanel(container, props) {
   const { translate, records, maxRecords, sessionActive } = props;
-  container.replaceChildren(...[
+  replaceKeepingScroll(container, [
     element('div', { className: 'drawer-head' }, [
       element('h2', {}, translate('history.title')),
       iconButton('close', translate('control.close'), { onClick: props.onClose }),

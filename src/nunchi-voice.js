@@ -314,7 +314,7 @@ function mountOnce(root, config, onLanguageChange, carried) {
       onPresetNameCancel: () => setNamingPreset(false),
       onPresetDelete: config.onDeletePreset && presets.chosenIsSaved() ? deletePreset : null,
     });
-    if (refocusId) parts.settings.querySelector(`#${refocusId}`)?.focus?.();
+    if (refocusId) parts.settings.querySelector(`#${refocusId}`)?.focus?.({ preventScroll: true });
   }
 
   function renderSetup() {
