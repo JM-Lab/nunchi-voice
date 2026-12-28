@@ -2,7 +2,7 @@
 
 The format follows [Keep a Changelog](https://keepachangelog.com). Versions follow [semver](https://semver.org). While the version starts with 0, a minor release may change options or exports.
 
-## 0.1.1 (unreleased)
+## 0.1.1 (2026-12-28)
 
 Test your MCP servers by voice, the ones on your own computer too.
 
