@@ -24,7 +24,10 @@ test('saving under a name that exists replaces that preset and moves it to the e
   const names = presets.save({ ...PIRATE, common: { instructions: 'Speak like a captain.' } }).map((preset) => preset.name);
   assert.deepEqual(names, ['Calm', 'Pirate']);
   assert.equal(presets.list()[1].common.instructions, 'Speak like a captain.');
-  assert.deepEqual(stored(storage).map((preset) => preset.name), ['Calm', 'Pirate']);
+  assert.deepEqual(
+    stored(storage).map((preset) => preset.name),
+    ['Calm', 'Pirate'],
+  );
 });
 
 test('removing a preset takes only that one out, and a name nobody saved changes nothing', () => {
@@ -32,9 +35,18 @@ test('removing a preset takes only that one out, and a name nobody saved changes
   const presets = createSavedPresets(() => storage);
   presets.save(PIRATE);
   presets.save({ name: 'Calm', common: {}, engines: {} });
-  assert.deepEqual(presets.remove('saved.nobody').map((preset) => preset.name), ['Pirate', 'Calm']);
-  assert.deepEqual(presets.remove('saved.Pirate').map((preset) => preset.name), ['Calm']);
-  assert.deepEqual(stored(storage).map((preset) => preset.name), ['Calm']);
+  assert.deepEqual(
+    presets.remove('saved.nobody').map((preset) => preset.name),
+    ['Pirate', 'Calm'],
+  );
+  assert.deepEqual(
+    presets.remove('saved.Pirate').map((preset) => preset.name),
+    ['Calm'],
+  );
+  assert.deepEqual(
+    stored(storage).map((preset) => preset.name),
+    ['Calm'],
+  );
 });
 
 test('saved presets that are not a readable list are ignored, and saving starts a clean list', () => {
@@ -44,21 +56,48 @@ test('saved presets that are not a readable list are ignored, and saving starts 
     const presets = createSavedPresets(() => storage);
     assert.deepEqual(presets.list(), [], broken);
     presets.save(PIRATE);
-    assert.deepEqual(stored(storage).map((preset) => preset.name), ['Pirate'], broken);
+    assert.deepEqual(
+      stored(storage).map((preset) => preset.name),
+      ['Pirate'],
+      broken,
+    );
   }
 });
 
 test('a storage that cannot be written still keeps a preset for this visit', () => {
   const values = createMemoryStorage();
-  const readOnly = { getItem: values.getItem, setItem: () => { throw new Error('QuotaExceededError'); } };
+  const readOnly = {
+    getItem: values.getItem,
+    setItem: () => {
+      throw new Error('QuotaExceededError');
+    },
+  };
   const presets = createSavedPresets(() => readOnly);
-  assert.deepEqual(presets.save(PIRATE).map((preset) => preset.name), ['Pirate']);
+  assert.deepEqual(
+    presets.save(PIRATE).map((preset) => preset.name),
+    ['Pirate'],
+  );
   assert.equal(values.getItem(SAVED_PRESETS_KEY), null, 'nothing could be written');
   assert.deepEqual(presets.remove('saved.Pirate'), []);
 });
 
 test('a browser that refuses to hand out its storage at all still gets a working page', () => {
-  const presets = createSavedPresets(() => { throw new Error('SecurityError'); });
+  const presets = createSavedPresets(() => {
+    throw new Error('SecurityError');
+  });
   assert.deepEqual(presets.list(), []);
-  assert.deepEqual(presets.save(PIRATE).map((preset) => preset.name), ['Pirate']);
+  assert.deepEqual(
+    presets.save(PIRATE).map((preset) => preset.name),
+    ['Pirate'],
+  );
+});
+
+test('two tabs keep the presets of each other', () => {
+  const storage = createMemoryStorage();
+  const [firstTab, secondTab] = [createSavedPresets(() => storage), createSavedPresets(() => storage)];
+  firstTab.save(PIRATE);
+  const namesOf = (presets) => presets.map(({ name }) => name);
+  assert.deepEqual(namesOf(secondTab.save({ name: 'Calm', common: {}, engines: {} })), ['Pirate', 'Calm']);
+  assert.deepEqual(namesOf(firstTab.remove('saved.Pirate')), ['Calm']);
+  assert.deepEqual(namesOf(secondTab.list()), ['Calm']);
 });

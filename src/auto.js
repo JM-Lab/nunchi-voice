@@ -24,3 +24,4 @@ const playground = mountPlayground(document.getElementById(ROOT_ID) ?? appendFul
   onToolSetupChange: savedToolSetup.save,
   onDeletePreset: ({ id }) => playground.setPresets(savedPresets.remove(id)),
 });
+savedToolSetup.startFrom(playground.getToolSetup());

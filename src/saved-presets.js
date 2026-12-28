@@ -13,26 +13,27 @@ function readPresets(openStorage) {
 function writePresets(openStorage, presets) {
   try {
     openStorage().setItem(SAVED_PRESETS_KEY, JSON.stringify(presets));
+    return true;
   } catch {
-    return;
+    return false;
   }
 }
 
 export function createSavedPresets(openStorage) {
-  let presets = readPresets(openStorage);
+  let unsavedPresets = null;
+  const list = () => unsavedPresets ?? readPresets(openStorage);
 
-  function keep(nextPresets) {
-    presets = nextPresets;
-    writePresets(openStorage, presets);
+  function keep(presets) {
+    unsavedPresets = writePresets(openStorage, presets) ? null : presets;
     return presets;
   }
 
   return {
-    list: () => presets,
+    list,
     save: ({ name, common, engines }) => {
       const id = `${SAVED_PRESET_PREFIX}${name}`;
-      return keep([...presets.filter((preset) => preset.id !== id), { id, name, common, engines }]);
+      return keep([...list().filter((preset) => preset.id !== id), { id, name, common, engines }]);
     },
-    remove: (id) => keep(presets.filter((preset) => preset.id !== id)),
+    remove: (id) => keep(list().filter((preset) => preset.id !== id)),
   };
 }

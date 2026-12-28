@@ -625,12 +625,84 @@ async function runHostTools(baseUrl) {
   return failures;
 }
 
+const OPEN_SECOND_TAB = `(async () => {
+  const frame = document.createElement('iframe');
+  frame.src = location.href;
+  frame.style.cssText = 'position: fixed; inset: 0; width: 100%; height: 100%';
+  await new Promise((resolve) => {
+    frame.onload = resolve;
+    document.body.append(frame);
+  });
+  const tabs = [document, frame.contentDocument];
+  window.showTab = (index) => {
+    window.appRoot = () => tabs[index].getElementById('nunchi-voice')?.shadowRoot;
+  };
+})()`;
+const savePreset = (name) => `(() => {
+  inApp('.preset-field .key-row button:last-of-type').click();
+  const field = inApp('[id$="-preset-name"]');
+  field.value = ${JSON.stringify(name)};
+  field.form.requestSubmit();
+})()`;
+
+async function runTwoTabs(baseUrl) {
+  const failures = [];
+  const expect = (condition, message) => {
+    if (!condition) failures.push(`two tabs: ${message}`);
+  };
+  const orders = createLocalMcpServer();
+  const address = `http://localhost:${await listenOnAnyPort(orders.server)}/mcp`;
+  const page = await openPage(DESKTOP);
+  const talkInDemo = async () => {
+    await page.evaluate(chooseEngine('google', 'gemini-3.8-live'));
+    await page.evaluate(click('session-toggle'));
+    await page.waitFor(`${count('.bubble.bot')} >= 1`);
+    await page.evaluate(click('session-toggle'));
+    await page.waitFor(SESSION_ENDED);
+  };
+  try {
+    await page.goto(`${baseUrl}?lang=en`);
+    await page.evaluate(OPEN_SECOND_TAB);
+    await page.evaluate('showTab(1)');
+    await page.waitFor('Boolean(inApp(\'[part="session-toggle"]\')?.textContent)');
+    await page.evaluate(savePreset('Second'));
+    await page.evaluate(`${SAMPLE_TOOLS_SWITCH}.click()`);
+    await talkInDemo();
+
+    await page.evaluate('showTab(0)');
+    await page.evaluate(savePreset('First'));
+    await page.evaluate('inApp(\'[id$="-mcp-open"]\').click()');
+    await page.waitFor("Boolean(inApp('.mcp-screen input[name=url]'))");
+    await page.evaluate(`(() => { const field = inApp('.mcp-screen input[name=url]'); field.focus(); field.value = ${JSON.stringify(address)}; })()`);
+    await page.pressEnter();
+    await page.waitFor("inApp('.mcp-offered').textContent.startsWith('2 ')");
+    await page.evaluate("inApp('.mcp-head button').click()");
+    await talkInDemo();
+    await page.evaluate(click('history-toggle'));
+    expect((await page.evaluate(count('[part="history"] .record'))) === 2, 'the history does not list the sessions of both tabs');
+
+    await page.goto(`${baseUrl}?lang=en`);
+    expect((await page.evaluate(savedRecords('nunchi-voice'))).length === 2, 'a session of one tab was lost');
+    const presetNames = await page.evaluate('[...inApp(\'[id$="-preset"]\').options].map((option) => option.textContent)');
+    expect(presetNames.includes('First') && presetNames.includes('Second'), `a preset of one tab was lost: ${presetNames.join()}`);
+    expect(await page.evaluate(`${SAMPLE_TOOLS_SWITCH}.checked`), 'the tools switched on in one tab are off again');
+    expect(await page.evaluate("allInApp('.source-name').some((name) => name.textContent.includes('localhost'))"), 'the server of one tab was lost');
+    expect(page.problems.length === 0, `console problems: ${page.problems.join(' | ')}`);
+  } catch (error) {
+    failures.push(`two tabs: ${error.message}`);
+  } finally {
+    await page.close();
+    orders.server.close();
+  }
+  return failures;
+}
+
 const server = createStaticServer({ subPath: SUB_PATH });
 const baseUrl = `http://127.0.0.1:${await listenOnAnyPort(server)}${SUB_PATH}/`;
 const CHECKS = {
   screens: { size: SCENARIOS.length, run: () => SCENARIOS.map((scenario) => runScenario(scenario, baseUrl)) },
   tools: { size: TOOL_SCENARIOS.length, run: () => TOOL_SCENARIOS.map((scenario) => runToolScenario(scenario, baseUrl)) },
-  servers: { size: 2, run: () => [runServerScenario(baseUrl), runHostTools(baseUrl)] },
+  servers: { size: 3, run: () => [runServerScenario(baseUrl), runHostTools(baseUrl), runTwoTabs(baseUrl)] },
   hosts: { size: 4, run: () => [runTurnedPhone(baseUrl), runEmbedded(baseUrl), runParts(baseUrl), runReadmePage()] },
   live: { size: LIVE_SCENARIO_COUNT + 1, run: () => [runLiveScenarios(baseUrl), rehearseLiveCheck(baseUrl)] },
 };
