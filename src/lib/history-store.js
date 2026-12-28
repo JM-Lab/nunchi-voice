@@ -5,10 +5,7 @@ const MAX_HISTORY_CHARACTERS = 1_500_000;
 export const MAX_HISTORY_RECORDS = 30;
 
 function isEvent(event) {
-  return isPlainObject(event)
-    && (event.direction === 'client' || event.direction === 'server')
-    && typeof event.at === 'number'
-    && isPlainObject(event.message);
+  return isPlainObject(event) && (event.direction === 'client' || event.direction === 'server') && typeof event.at === 'number' && isPlainObject(event.message);
 }
 
 function isTurn(turn) {
@@ -16,21 +13,25 @@ function isTurn(turn) {
 }
 
 function isSessionRecord(record) {
-  return isPlainObject(record)
-    && typeof record.id === 'string'
-    && !Number.isNaN(Date.parse(record.startedAt))
-    && typeof record.durationMs === 'number'
-    && Array.isArray(record.turns) && record.turns.every(isTurn)
-    && Array.isArray(record.notes) && record.notes.every((note) => typeof note === 'string')
-    && Array.isArray(record.events) && record.events.every(isEvent)
-    && isPlainObject(record.summary);
+  return (
+    isPlainObject(record) &&
+    typeof record.id === 'string' &&
+    !Number.isNaN(Date.parse(record.startedAt)) &&
+    typeof record.durationMs === 'number' &&
+    Array.isArray(record.turns) &&
+    record.turns.every(isTurn) &&
+    Array.isArray(record.notes) &&
+    record.notes.every((note) => typeof note === 'string') &&
+    Array.isArray(record.events) &&
+    record.events.every(isEvent) &&
+    isPlainObject(record.summary)
+  );
 }
 
 export function createHistoryStore({ store, prefix = APP_NAME, maxRecords = MAX_HISTORY_RECORDS, maxCharacters = MAX_HISTORY_CHARACTERS }) {
   const storageKey = `${prefix}.history`;
-  let records = readRecords();
 
-  function readRecords() {
+  function list() {
     try {
       const parsed = JSON.parse(store.getItem(storageKey) ?? '[]');
       return Array.isArray(parsed) ? parsed.filter(isSessionRecord) : [];
@@ -48,34 +49,32 @@ export function createHistoryStore({ store, prefix = APP_NAME, maxRecords = MAX_
     }
   }
 
-  function persist() {
-    while (records.length) {
-      const serialized = JSON.stringify(records);
-      if (serialized.length <= maxCharacters && tryWrite(serialized)) return;
-      records = records.slice(0, -1);
+  function keepNewest(records) {
+    for (let keptCount = records.length; keptCount > 0; keptCount -= 1) {
+      const serialized = JSON.stringify(records.slice(0, keptCount));
+      if (serialized.length <= maxCharacters && tryWrite(serialized)) return true;
     }
     store.removeItem(storageKey);
-  }
-
-  function add(record) {
-    const earlier = records.filter((kept) => kept.id !== record.id);
-    records = [record, ...earlier].slice(0, maxRecords);
-    persist();
-    if (records.length > 0) return true;
-    records = earlier;
-    persist();
     return false;
   }
 
-  function remove(recordId) {
-    records = records.filter((kept) => kept.id !== recordId);
-    persist();
+  function listWithout(recordId) {
+    return list().filter((kept) => kept.id !== recordId);
   }
 
-  function clear() {
-    records = [];
-    persist();
+  function add(record) {
+    const earlier = listWithout(record.id);
+    if (keepNewest([record, ...earlier].slice(0, maxRecords))) return true;
+    keepNewest(earlier);
+    return false;
   }
 
-  return { list: () => [...records], add, remove, clear };
+  return {
+    list,
+    add,
+    remove: (recordId) => {
+      keepNewest(listWithout(recordId));
+    },
+    clear: () => store.removeItem(storageKey),
+  };
 }

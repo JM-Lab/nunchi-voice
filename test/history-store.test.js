@@ -33,8 +33,16 @@ test('records are listed newest first and survive a new store on the same storag
   assert.deepEqual(history.list(), []);
   assert.equal(history.add(record('a')), true);
   assert.equal(history.add(record('b')), true);
-  assert.deepEqual(history.list().map((kept) => kept.id), ['b', 'a']);
-  assert.deepEqual(createHistoryStore({ store: storage }).list().map((kept) => kept.id), ['b', 'a']);
+  assert.deepEqual(
+    history.list().map((kept) => kept.id),
+    ['b', 'a'],
+  );
+  assert.deepEqual(
+    createHistoryStore({ store: storage })
+      .list()
+      .map((kept) => kept.id),
+    ['b', 'a'],
+  );
   history.list().pop();
   assert.equal(history.list().length, 2, 'the list is a copy');
 });
@@ -44,7 +52,10 @@ test('only the latest records are kept and the default cap is thirty', () => {
   const storage = createMemoryStorage();
   const history = createHistoryStore({ store: storage, maxRecords: 3 });
   for (const id of ['a', 'b', 'c', 'd', 'e']) history.add(record(id));
-  assert.deepEqual(history.list().map((kept) => kept.id), ['e', 'd', 'c']);
+  assert.deepEqual(
+    history.list().map((kept) => kept.id),
+    ['e', 'd', 'c'],
+  );
   assert.equal(JSON.parse(storage.getItem(STORAGE_KEY)).length, 3);
 });
 
@@ -53,13 +64,22 @@ test('saving the same session again replaces it instead of adding a copy', () =>
   history.add(record('a', { cost: 1 }));
   history.add(record('b'));
   history.add(record('a', { cost: 2 }));
-  assert.deepEqual(history.list().map((kept) => [kept.id, kept.cost]), [['a', 2], ['b', undefined]]);
+  assert.deepEqual(
+    history.list().map((kept) => [kept.id, kept.cost]),
+    [
+      ['a', 2],
+      ['b', undefined],
+    ],
+  );
 });
 
 test('the oldest records are dropped until the rest fits the size limit', () => {
   const history = createHistoryStore({ store: createMemoryStorage(), maxCharacters: 700 });
   for (const id of ['a', 'b', 'c']) history.add(record(id, { text: 'x'.repeat(120) }));
-  assert.deepEqual(history.list().map((kept) => kept.id), ['c', 'b']);
+  assert.deepEqual(
+    history.list().map((kept) => kept.id),
+    ['c', 'b'],
+  );
 });
 
 test('a full browser storage drops old records instead of failing, and a record too big for it leaves the earlier ones', () => {
@@ -67,10 +87,22 @@ test('a full browser storage drops old records instead of failing, and a record 
   const history = createHistoryStore({ store: storage });
   assert.equal(history.add(record('a', { text: 'x'.repeat(150) })), true);
   assert.equal(history.add(record('b', { text: 'x'.repeat(150) })), true);
-  assert.deepEqual(history.list().map((kept) => kept.id), ['b']);
+  assert.deepEqual(
+    history.list().map((kept) => kept.id),
+    ['b'],
+  );
   assert.equal(history.add(record('c', { text: 'x'.repeat(1000) })), false);
-  assert.deepEqual(history.list().map((kept) => kept.id), ['b'], 'the earlier record survives a record that cannot fit');
-  assert.deepEqual(createHistoryStore({ store: storage }).list().map((kept) => kept.id), ['b']);
+  assert.deepEqual(
+    history.list().map((kept) => kept.id),
+    ['b'],
+    'the earlier record survives a record that cannot fit',
+  );
+  assert.deepEqual(
+    createHistoryStore({ store: storage })
+      .list()
+      .map((kept) => kept.id),
+    ['b'],
+  );
 });
 
 test('one record or all of them can be deleted', () => {
@@ -78,7 +110,10 @@ test('one record or all of them can be deleted', () => {
   const history = createHistoryStore({ store: storage });
   for (const id of ['a', 'b', 'c']) history.add(record(id));
   history.remove('b');
-  assert.deepEqual(history.list().map((kept) => kept.id), ['c', 'a']);
+  assert.deepEqual(
+    history.list().map((kept) => kept.id),
+    ['c', 'a'],
+  );
   history.clear();
   assert.deepEqual(history.list(), []);
   assert.equal(storage.getItem(STORAGE_KEY), null);
@@ -94,16 +129,24 @@ test('broken or foreign saved data is read as an empty history', () => {
 
 test('records with a broken shape are skipped so the drawer can still open', () => {
   const storage = createMemoryStorage();
-  storage.setItem(STORAGE_KEY, JSON.stringify([
-    record('kept'),
-    record('bad-date', { startedAt: 'yesterday' }),
-    record('bad-turns', { turns: [{ role: 'user', text: 42 }] }),
-    record('no-summary', { summary: null }),
-    { id: 7 },
-    'text',
-    null,
-  ]));
-  assert.deepEqual(createHistoryStore({ store: storage }).list().map((kept) => kept.id), ['kept']);
+  storage.setItem(
+    STORAGE_KEY,
+    JSON.stringify([
+      record('kept'),
+      record('bad-date', { startedAt: 'yesterday' }),
+      record('bad-turns', { turns: [{ role: 'user', text: 42 }] }),
+      record('no-summary', { summary: null }),
+      { id: 7 },
+      'text',
+      null,
+    ]),
+  );
+  assert.deepEqual(
+    createHistoryStore({ store: storage })
+      .list()
+      .map((kept) => kept.id),
+    ['kept'],
+  );
 });
 
 test('a prefix keeps two playgrounds on one site apart', () => {
@@ -116,11 +159,34 @@ test('a prefix keeps two playgrounds on one site apart', () => {
 test('a stored record whose events are broken is dropped instead of breaking the page', () => {
   const storage = createMemoryStorage();
   const goodEvent = { direction: 'server', at: 10, message: { type: 'setupComplete' } };
-  storage.setItem(STORAGE_KEY, JSON.stringify([
-    record('good', { events: [goodEvent] }),
-    record('null-event', { events: [null] }),
-    record('no-message', { events: [{ direction: 'server', at: 10 }] }),
-    record('bad-direction', { events: [{ ...goodEvent, direction: 'sideways' }] }),
-  ]));
-  assert.deepEqual(createHistoryStore({ store: storage }).list().map((kept) => kept.id), ['good']);
+  storage.setItem(
+    STORAGE_KEY,
+    JSON.stringify([
+      record('good', { events: [goodEvent] }),
+      record('null-event', { events: [null] }),
+      record('no-message', { events: [{ direction: 'server', at: 10 }] }),
+      record('bad-direction', { events: [{ ...goodEvent, direction: 'sideways' }] }),
+    ]),
+  );
+  assert.deepEqual(
+    createHistoryStore({ store: storage })
+      .list()
+      .map((kept) => kept.id),
+    ['good'],
+  );
+});
+
+test('two tabs keep the sessions of each other', () => {
+  const store = createMemoryStorage();
+  const [firstTab, secondTab] = [createHistoryStore({ store }), createHistoryStore({ store })];
+  firstTab.add(record('one'));
+  secondTab.add(record('two'));
+  firstTab.add(record('three'));
+  const idsIn = (tab) => tab.list().map(({ id }) => id);
+  assert.deepEqual(idsIn(secondTab), ['three', 'two', 'one']);
+  secondTab.remove('one');
+  assert.deepEqual(idsIn(firstTab), ['three', 'two']);
+  firstTab.clear();
+  secondTab.add(record('four'));
+  assert.deepEqual(idsIn(firstTab), ['four'], 'a cleared history does not come back');
 });
