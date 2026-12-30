@@ -64,7 +64,11 @@ test('every file the page script imports is copied or built, so the published pa
   const imported = [...read('src/auto.js').matchAll(/from '\.\/([^']+)\.js'/g)].map((match) => match[1]);
   const buildScript = read('scripts/build.js');
   assert.ok(imported.length >= 3);
-  for (const name of imported) assert.ok(buildScript.includes(`'${name}.js'`) || buildScript.includes(`'${name}'`), name);
+  for (const name of imported) {
+    const isCopied = buildScript.includes(`'${name}.js'`);
+    assert.ok(isCopied || buildScript.includes(`'${name}'`), name);
+    if (isCopied) assert.doesNotMatch(read(`src/${name}.js`), /^import /m, `${name} is copied as it is, so what it imports would be missing`);
+  }
 });
 
 test('the page loads only its own files and has no inline script or handler', () => {

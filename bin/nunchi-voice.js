@@ -7,7 +7,7 @@ import { DIST, LOCAL_HOST, createStaticServer } from './static-server.js';
 const DEFAULT_PORT = 8788;
 const LAST_PORT = 65535;
 const USAGE =
-  'Usage: nunchi-voice [--port <number>] [--no-open]\n\nServes Nunchi Voice on http://localhost, to this computer only, and opens it in your browser.';
+  'Usage: nunchi-voice [--port <number>] [--no-open] [--no-demo]\n\nServes Nunchi Voice on http://localhost, to this computer only, and opens it in your browser. --no-demo leaves out the recorded demo.';
 const OPENERS = { darwin: ['open'], win32: ['cmd', '/c', 'start', ''] };
 
 function stopWith(message) {
@@ -17,7 +17,9 @@ function stopWith(message) {
 
 function readOptions() {
   try {
-    return parseArgs({ options: { port: { type: 'string' }, 'no-open': { type: 'boolean' }, help: { type: 'boolean', short: 'h' } } }).values;
+    return parseArgs({
+      options: { port: { type: 'string' }, 'no-open': { type: 'boolean' }, 'no-demo': { type: 'boolean' }, help: { type: 'boolean', short: 'h' } },
+    }).values;
   } catch (error) {
     return stopWith(`${error.message}\n\n${USAGE}`);
   }
@@ -50,7 +52,7 @@ server.on('error', (error) => {
   server.listen(port, LOCAL_HOST);
 });
 server.on('listening', () => {
-  const url = `http://localhost:${server.address().port}`;
+  const url = `http://localhost:${server.address().port}${options['no-demo'] ? '/?demo=off' : ''}`;
   console.log(`Nunchi Voice: ${url}\nYour key goes from the browser straight to the provider. Ctrl+C to stop.`);
   if (!options['no-open']) openInBrowser(url);
 });
