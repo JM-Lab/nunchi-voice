@@ -6,6 +6,7 @@ const QUIET_OPTIONS = {
   history: false,
   appFrame: false,
   syncUrl: false,
+  readUrl: false,
   openFirst: false,
 };
 

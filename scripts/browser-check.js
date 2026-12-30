@@ -27,6 +27,7 @@ const TOOL_SCENARIOS = [
 ];
 const SAMPLE_TOOLS_SWITCH = 'inApp(\'input[id$="-tools-sample"]\')';
 const PHONE_SIDEWAYS = { width: 874, height: 300, mobile: true, scale: 2 };
+const LINK_WAIT_MS = 1500;
 const TABS = ['settings', 'conversation', 'debug'];
 const RESIZE_SETTLE_MS = 400;
 const READABLE_CONVERSATION_PX = 90;
@@ -768,12 +769,39 @@ async function runTwoTabs(baseUrl) {
   return failures;
 }
 
+async function runPageLink(baseUrl) {
+  const failures = [];
+  const expect = (condition, message) => {
+    if (!condition) failures.push(`link to a server: ${message}`);
+  };
+  const stranger = createLocalMcpServer();
+  const address = encodeURIComponent(`http://127.0.0.1:${await listenOnAnyPort(stranger.server)}/mcp`);
+  const page = await openPage(DESKTOP);
+  try {
+    for (const query of [`?lang=en&u=${address}`, `?lang=en&u=${address}&code=a&state=b`]) {
+      await page.goto(`${baseUrl}${query}`);
+      await page.evaluate('inApp(\'[id$="-mcp-open"]\').click()');
+      await page.waitFor("Boolean(inApp('.mcp-screen input[name=url]'))");
+      await sleep(LINK_WAIT_MS);
+      expect(stranger.received.length === 0, `the page called a server because its address named it: ${query}`);
+      expect((await page.evaluate("allInApp('.source-name').length")) === 1, `a server of a link is among the tools: ${query}`);
+    }
+    expect(page.problems.length === 0, `console problems: ${page.problems.join(' | ')}`);
+  } catch (error) {
+    failures.push(`link to a server: ${error.message}`);
+  } finally {
+    await page.close();
+    stranger.server.close();
+  }
+  return failures;
+}
+
 const server = createStaticServer({ subPath: SUB_PATH });
 const baseUrl = `http://127.0.0.1:${await listenOnAnyPort(server)}${SUB_PATH}/`;
 const CHECKS = {
   screens: { size: SCENARIOS.length, run: () => SCENARIOS.map((scenario) => runScenario(scenario, baseUrl)) },
   tools: { size: TOOL_SCENARIOS.length, run: () => TOOL_SCENARIOS.map((scenario) => runToolScenario(scenario, baseUrl)) },
-  servers: { size: 3, run: () => [runServerScenario(baseUrl), runHostTools(baseUrl), runTwoTabs(baseUrl)] },
+  servers: { size: 4, run: () => [runServerScenario(baseUrl), runHostTools(baseUrl), runTwoTabs(baseUrl), runPageLink(baseUrl)] },
   hosts: { size: 4, run: () => [runTurnedPhone(baseUrl), runEmbedded(baseUrl), runParts(baseUrl), runReadmePage()] },
   live: { size: LIVE_SCENARIO_COUNT + 1, run: () => [runLiveScenarios(baseUrl), rehearseLiveCheck(baseUrl)] },
 };

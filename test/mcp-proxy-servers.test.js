@@ -59,7 +59,7 @@ test('a call goes out on the connection of the server screen, under the real nam
   assert.deepEqual({ key, method, params, timeout }, { key: 'local', method: 'tools/call', params: { name: 'echo', arguments: { text: 'hi' } }, timeout: 0 });
 });
 
-test('the screen mounts quietly: no sharing, icons, history, page address or connection of its own, unless it is asked for', async () => {
+test('the screen mounts quietly: no sharing, icons, history, page address, link in it or connection of its own, unless it is asked for', async () => {
   const { inspector, element, view } = await mountProxy({
     screen: { theme: 'dark', stylesheetUrl: 'https://cdn.example.test/mcp-inspector.css', lang: 'ko', history: true },
     options: { clientInfo: { name: 'host', version: '1' } },
@@ -70,6 +70,7 @@ test('the screen mounts quietly: no sharing, icons, history, page address or con
     history: true,
     appFrame: false,
     syncUrl: false,
+    readUrl: false,
     openFirst: false,
     clientInfo: { name: 'host', version: '1' },
     lang: 'ko',
