@@ -1631,7 +1631,7 @@ details.group:not([open]) {
   font-size: 12px;
   font-weight: 700;
   color: #ffffff;
-  background: hsl(var(--avatar-hue, 200) 50% 40%);
+  background: hsl(var(--avatar-hue, 200) 45% 32%);
 }
 
 .source-avatar > img {
