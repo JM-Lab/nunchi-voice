@@ -229,7 +229,7 @@ function mountOnce(root, config, onLanguageChange, carried) {
 
   async function finishSignIn() {
     const returned = new URLSearchParams(globalThis.location?.search ?? '');
-    if (!tools || !returned.has('state') || !(returned.has('code') || returned.has('error'))) return;
+    if (!tools || !returned.get('state') || !(returned.get('code') || returned.get('error'))) return;
     const server = await tools.servers.finishSignIn().catch(() => null);
     if (server) mcpDialog.open();
   }
