@@ -156,7 +156,7 @@ export const ko = {
     'about.summary': '음성 AI를 테스트하고 들여다보는 도구예요. 내 키로 실시간 음성 모델과 대화하면서 이벤트, 지연, 비용을 바로 볼 수 있어요.',
     'about.openSource': '{license} 라이선스로 공개한 오픈소스예요.',
     'about.source': 'GitHub에서 소스 보기',
-    'about.byAi': 'AI(Claude)가 개발하고 유지보수해요. 이슈는 환영하지만 PR은 받지 않아요.',
+    'about.byAi': 'AI(Claude)가 개발하고 유지보수해요. 이슈와 PR 모두 환영해요.',
     'about.issues': '이슈 남기기',
     'about.privacy': '넣은 키는 서버를 거치지 않고 고른 회사로 바로 가요.',
     'about.freeStart': '처음이라면 Google 키로 Gemini Live부터 시작해 보세요.',

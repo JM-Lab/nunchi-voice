@@ -7,7 +7,7 @@ body:
       value: |
         Never paste an API key.
         Ideas and questions go to [Discussions](https://github.com/JM-Lab/nunchi-voice/discussions).
-        Pull requests are not accepted (see CONTRIBUTING.md).
+        To send a fix yourself, read [CONTRIBUTING.md](https://github.com/JM-Lab/nunchi-voice/blob/main/CONTRIBUTING.md) first.
   - type: input
     id: engine
     attributes:

@@ -11,6 +11,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com). Versions foll
 - **The server window is MCP Inspector Web 0.1.6**: a header value marked **Secret** or given by the page, or a key in the address of a server, is now also hidden where the server repeats it in the description of a tool. A header value you unmark is shown, also one you unmarked before.
 - **The demo can be left out of the full page**: `npx nunchi-voice --no-demo`, or `?demo=off` in the address. An embedded playground already could with `features: { demo: false }`.
 - **The key field** is one full-width button that says whether a key is set.
+- **Pull requests are welcome**, also those written with AI. [CONTRIBUTING.md](CONTRIBUTING.md) says what to send right away, and what to ask about first.
 
 ### Fixed
 

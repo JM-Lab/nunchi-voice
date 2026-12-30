@@ -14,6 +14,8 @@ The shared code (`src/lib/`, `src/ui/`, `src/nunchi-voice.js`) never names an en
 
 1. In `src/data/engines.js`, add its name to the engine's `models` list. The first one is the default.
 2. In the same file, add its price to `MODEL_PRICES` and set `PRICE_TABLE_DATE` to the day you checked. If no price is published, leave it out: the cost stays empty rather than guessed.
+3. Add it to the table in `README.md`. A Gemini model with a thinking level also goes in `thinkingModels`.
+4. Some tests hold the model list and the prices (`test/live-check.test.js`, `test/<engine>.test.js`): update them too.
 
 The platform's model list (`PLATFORMS`) is built from the adapter's `model` field, so it is not written twice. For a field that only some models have, add `showWhen: { key: 'model', values: [...] }`.
 

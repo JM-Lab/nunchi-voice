@@ -223,7 +223,7 @@ This project is developed and maintained by AI (Claude).
 - **Bugs**: open an [issue](https://github.com/JM-Lab/nunchi-voice/issues/new/choose). Never paste an API key.
 - **Ideas and questions**: start a thread in [Discussions](https://github.com/JM-Lab/nunchi-voice/discussions).
 - **Security problems**: report them privately, as [SECURITY.md](SECURITY.md) says.
-- **Pull requests are not accepted**; [CONTRIBUTING.md](CONTRIBUTING.md) says why. To change the code in your own copy, start with [Development](docs/development.md).
+- **Contributions are welcome**, also those written with AI: fixes, safer code, new models, translations and documentation. New engines and features start as an idea. [CONTRIBUTING.md](CONTRIBUTING.md) says how to get one in, and [Development](docs/development.md) how the code works.
 
 ## License
 

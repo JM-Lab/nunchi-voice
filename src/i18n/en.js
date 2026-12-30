@@ -157,7 +157,7 @@ export const en = {
     'about.summary': 'The inspector and playground for voice agents. Talk to realtime voice models with your own key, and see every event, delay and cost.',
     'about.openSource': 'Open source under the {license} license.',
     'about.source': 'Source on GitHub',
-    'about.byAi': 'Developed and maintained by AI (Claude). Issues are welcome; pull requests are not accepted.',
+    'about.byAi': 'Developed and maintained by AI (Claude). Issues and pull requests are welcome.',
     'about.issues': 'Report an issue',
     'about.privacy': 'A key you type goes straight from this browser to the provider you pick, and nowhere else.',
     'about.freeStart': 'New here? Start with Gemini Live and a Google key.',
