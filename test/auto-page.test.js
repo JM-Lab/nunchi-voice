@@ -39,6 +39,31 @@ test('the lang query picks the language of the page', () => {
   assert.notEqual(sessionButton.textContent, 'Add key');
 });
 
+test('the page offers the demo, and its address can take it away', async () => {
+  const shownSwitch = (root) => root.descendants().find((node) => node.getAttribute('part') === 'connection-switch');
+  assert.equal(shownSwitch(host).hidden, false);
+  location.search = '?demo=off';
+  browser.dom.body.replaceChildren();
+  await import('../src/auto.js?without-demo');
+  const [root] = browser.dom.body.childNodes;
+  assert.equal(shownSwitch(root).hidden, true);
+  let shownAddress = '';
+  globalThis.history = { state: null, replaceState: (state, unused, address) => (shownAddress = address) };
+  for (const [search, hidden] of [
+    ['?code=a&state=b', true],
+    ['', false],
+    ['?code=a&state=b', false],
+  ]) {
+    Object.assign(location, { search, href: `http://localhost/${search}` });
+    browser.dom.body.replaceChildren();
+    await import(`../src/auto.js?demo-${search}-${hidden}`);
+    assert.equal(shownSwitch(browser.dom.body.childNodes[0]).hidden, hidden, 'a sign-in to a server, which comes back without the choice, keeps it');
+  }
+  assert.equal(shownAddress, 'http://localhost/?code=a&state=b&demo=off', 'a reload after the sign-in keeps it too');
+  location.search = '?lang=ko';
+  browser.dom.body.replaceChildren(host);
+});
+
 test('a preset saved on the page is offered at once, chosen, and gone again when deleted', () => {
   findByText(settings(), 'button', translate('preset.save')).dispatch('click');
   within('preset-name').value = 'Kept by the page';

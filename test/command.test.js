@@ -31,6 +31,16 @@ test('the command serves the built page on this computer and says where', async 
   }
 });
 
+test('without the demo, the command says the address that leaves it out', async () => {
+  const running = spawn(process.execPath, [command, '--port', '0', '--no-open', '--no-demo'], { stdio: ['ignore', 'pipe', 'inherit'] });
+  try {
+    const [greeting] = await running.stdout.setEncoding('utf8').take(1).toArray();
+    assert.match(greeting, /http:\/\/localhost:\d+\/\?demo=off\n/);
+  } finally {
+    running.kill();
+  }
+});
+
 test('a port that was asked for and is taken stops the command instead of moving on', async () => {
   const blocker = createServer();
   await new Promise((resolveListening) => blocker.listen(0, '127.0.0.1', resolveListening));

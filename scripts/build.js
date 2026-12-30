@@ -11,6 +11,7 @@ const ENTRY_NAMES = ['nunchi-voice', 'engine', 'audio', 'components', 'mcp-proxy
 const STATIC_FILES = [
   'index.html',
   'auto.js',
+  'demo-choice.js',
   'saved-presets.js',
   'saved-tool-setup.js',
   'page.css',
