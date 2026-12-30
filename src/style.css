@@ -1829,10 +1829,34 @@ details.group:not([open]) {
   flex: 1;
 }
 
-.key-button.needs-key,
 .badge.warn {
   color: var(--warn);
   border-color: currentColor;
+}
+
+.key-row .key-button {
+  flex: 1;
+  justify-content: flex-start;
+  gap: 8px;
+}
+
+.key-row .key-button.needs-key {
+  border-color: var(--warn);
+  background: color-mix(in srgb, var(--warn) 7%, var(--panel));
+}
+
+.key-button.needs-key svg {
+  color: var(--warn);
+}
+
+.key-state {
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.key-state.warn {
+  color: var(--warn);
 }
 
 [hidden] {

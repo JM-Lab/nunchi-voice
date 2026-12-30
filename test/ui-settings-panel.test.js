@@ -118,12 +118,12 @@ test('an engine that cannot change a running session shows one note instead of b
   assert.equal(render({ adapterId: 'openai-live' }).container.querySelector('.apply-row'), null);
 });
 
-test('a missing key shows a badge and an add button that opens the key dialog', () => {
+test('a missing key shows an add button that says so and that opens the key dialog', () => {
   const { container, calls } = render();
   const keyField = container.querySelector('.key-field');
-  assert.match(keyField.querySelector('.label').textContent, /^OpenAI API keyno key$/);
+  assert.match(keyField.querySelector('.label').textContent, /^OpenAI API key$/);
   const addButton = container.querySelector('#key-button');
-  assert.equal(addButton.textContent, 'Add key');
+  assert.equal(addButton.textContent, 'Add keyno key');
   assert.equal(addButton.getAttribute('aria-label'), 'Add a OpenAI key');
   assert.equal(addButton.querySelector('svg').dataset.icon, 'key');
   assert.ok(addButton.classList.contains('needs-key'));
@@ -138,8 +138,7 @@ test('a missing key shows a badge and an add button that opens the key dialog', 
 
 test('a saved key shows only its last four characters, and a host key cannot be changed here', () => {
   const stored = render({ keyState: { kind: 'stored', lastFour: '9xyz', canEdit: true }, connectionMode: 'live' }).container;
-  assert.match(stored.querySelector('.key-field').querySelector('.label').textContent, /key set$/);
-  assert.equal(stored.querySelector('#key-button').textContent, 'ends in 9xyz');
+  assert.equal(stored.querySelector('#key-button').textContent, 'ends in 9xyzkey set');
   assert.equal(stored.querySelector('#key-button').getAttribute('aria-label'), 'Change or clear the OpenAI key');
   assert.equal(stored.querySelector('#key-help').textContent, 'Your key goes straight from this browser to OpenAI, and nowhere else.');
   assert.equal(

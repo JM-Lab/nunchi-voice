@@ -131,6 +131,11 @@ function groupSections(fields, settings, context, { openByDefault = false, foldP
   });
 }
 
+function keyStateText({ translate, keyState }, className) {
+  const hasKey = keyState.kind !== 'missing';
+  return element('span', { className: `${className} ${hasKey ? 'ok' : 'warn'}` }, translate(hasKey ? 'settings.keySet' : 'settings.keyMissing'));
+}
+
 function keyAction(props, platformLabel) {
   const { translate, keyState, keyLocked, idFor, onKeyOpen } = props;
   if (keyState.kind === 'injected') return element('span', { className: 'hint' }, translate('key.injected'));
@@ -146,14 +151,16 @@ function keyAction(props, platformLabel) {
       'aria-label': translate(stored ? 'key.manage' : 'key.add', { platform: platformLabel }),
       onClick: onKeyOpen,
     },
-    labelWithIcon('key', stored ? translate('key.lastFour', { lastFour: keyState.lastFour }) : translate('control.addKey')),
+    [
+      ...labelWithIcon('key', stored ? translate('key.lastFour', { lastFour: keyState.lastFour }) : translate('control.addKey')),
+      keyStateText(props, 'key-state'),
+    ],
   );
 }
 
 function keyStatus(props) {
   const { translate, platform, keyState, connectionMode } = props;
   const platformLabel = translate(platform.labelKey);
-  const hasKey = keyState.kind !== 'missing';
   const title = translate('settings.apiKey', { platform: platformLabel });
   const notices = [
     connectionMode === 'mock' ? translate('settings.keyMockNotice') : null,
@@ -161,10 +168,8 @@ function keyStatus(props) {
   ]
     .filter(Boolean)
     .join(' ');
-  const label = element('span', { className: 'label' }, [
-    title,
-    element('span', { className: hasKey ? 'badge ok' : 'badge warn' }, translate(hasKey ? 'settings.keySet' : 'settings.keyMissing')),
-  ]);
+  const hasButton = keyState.kind !== 'injected' && keyState.canEdit;
+  const label = element('span', { className: 'label' }, [title, hasButton ? null : keyStateText(props, 'badge')]);
   return element('div', { className: 'field key-field' }, [
     labelRow(label, notices ? helpTip('key', title, notices, props) : null),
     element('div', { className: 'key-row' }, keyAction(props, platformLabel)),
