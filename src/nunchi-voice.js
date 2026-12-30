@@ -8,7 +8,7 @@ import { createCatalog } from './lib/catalog.js';
 import { COMMON_SETTING_KEYS } from './lib/common-settings.js';
 import { createHistoryStore } from './lib/history-store.js';
 import { withoutRecordSecrets } from './lib/record-secrets.js';
-import { idleHintKey, linksToFreeKey, offersDemo } from './lib/idle-hint.js';
+import { idleHintKey, linksToKeyPage, offersDemo } from './lib/idle-hint.js';
 import { createKeyStore } from './lib/key-store.js';
 import { NARROW_WIDTH } from './lib/layout.js';
 import { CLIENT_INFO } from './lib/meta.js';
@@ -453,9 +453,8 @@ function mountOnce(root, config, onLanguageChange, carried) {
       needsServer: needsHostServer(),
       hasCredential: credentials.has(platform.id),
       keyInput: features.keyInput,
-      freeTier: platform.freeTier,
     });
-    const link = linksToFreeKey(hintKey) ? { href: platform.keyPageUrl, text: translate('settings.getFreeKey') } : null;
+    const link = linksToKeyPage(hintKey) ? { href: platform.keyPageUrl, text: translate('settings.getKey') } : null;
     const action =
       offersDemo(hintKey) && features.demo ? { iconName: DEMO_ICON, text: translate('conversation.tryDemo'), part: 'try-demo', onClick: startDemo } : null;
     conversation.setIdleHint(translate(hintKey, { platform: translate(platform.labelKey), engine: translate(adapter.labelKey) }), { link, action });

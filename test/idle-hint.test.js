@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { SUPPORTED_LANGUAGES, createTranslator } from '../src/i18n/index.js';
-import { idleHintKey, linksToFreeKey, offersDemo } from '../src/lib/idle-hint.js';
+import { idleHintKey, linksToKeyPage, offersDemo } from '../src/lib/idle-hint.js';
 
 const READY_TO_START = {
   sessionActive: false,
@@ -11,7 +11,6 @@ const READY_TO_START = {
   needsServer: false,
   hasCredential: true,
   keyInput: true,
-  freeTier: true,
 };
 const hintFor = (changes) => idleHintKey({ ...READY_TO_START, ...changes });
 
@@ -19,8 +18,7 @@ test('before a session the hint says what the start button will need', () => {
   assert.equal(hintFor({}), 'conversation.emptyReadyOrType');
   assert.equal(hintFor({ textInput: false }), 'conversation.emptyReady');
   assert.equal(hintFor({ connectionMode: 'mock', hasCredential: false }), 'conversation.emptyDemo');
-  assert.equal(hintFor({ hasCredential: false }), 'conversation.emptyNeedFreeKey');
-  assert.equal(hintFor({ hasCredential: false, freeTier: false }), 'conversation.emptyNeedKey');
+  assert.equal(hintFor({ hasCredential: false }), 'conversation.emptyNeedKey');
   assert.equal(hintFor({ hasCredential: false, keyInput: false }), 'conversation.emptyNoHostKey');
   assert.equal(hintFor({ needsServer: true, hasCredential: false }), 'conversation.emptyNeedsServer');
 });
@@ -37,19 +35,18 @@ test('during a session the hint follows the connection', () => {
 test('an ended state shows the same hint as before a session, even while the screen still holds it', () => {
   for (const ended of ['failed', 'closed']) {
     assert.equal(hintFor({ sessionActive: true, sessionState: ended }), 'conversation.emptyReadyOrType', ended);
-    assert.equal(hintFor({ sessionActive: false, sessionState: ended, hasCredential: false }), 'conversation.emptyNeedFreeKey', ended);
+    assert.equal(hintFor({ sessionActive: false, sessionState: ended, hasCredential: false }), 'conversation.emptyNeedKey', ended);
   }
 });
 
-test('the demo is offered when a key or a server is missing, and only the free tier hint links to a key', () => {
-  assert.equal(offersDemo('conversation.emptyNeedFreeKey'), true);
+test('the demo is offered when a key or a server is missing, and only the hint about a missing key links to a key', () => {
   assert.equal(offersDemo('conversation.emptyNeedKey'), true);
   assert.equal(offersDemo('conversation.emptyNoHostKey'), true);
   assert.equal(offersDemo('conversation.emptyNeedsServer'), true);
   assert.equal(offersDemo('conversation.emptyReady'), false);
   assert.equal(offersDemo('conversation.emptyDemo'), false);
-  assert.equal(linksToFreeKey('conversation.emptyNeedFreeKey'), true);
-  assert.equal(linksToFreeKey('conversation.emptyNeedKey'), false);
+  assert.equal(linksToKeyPage('conversation.emptyNeedKey'), true);
+  assert.equal(linksToKeyPage('conversation.emptyNoHostKey'), false);
 });
 
 test('every hint has a sentence in every language', () => {
@@ -58,7 +55,6 @@ test('every hint has a sentence in every language', () => {
     { textInput: false },
     { connectionMode: 'mock' },
     { hasCredential: false },
-    { hasCredential: false, freeTier: false },
     { hasCredential: false, keyInput: false },
     { needsServer: true },
     { sessionActive: true, sessionState: 'connecting' },
