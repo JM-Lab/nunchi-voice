@@ -231,12 +231,14 @@ test('the server screen is mounted once, can be tried again after a failed load,
   await assert.rejects(mounting, { code: 'DESTROYED' });
 });
 
-test('a server connected without a screen offers its tools, and its header values never come back', async () => {
+test('a server connected without a screen offers its tools, and what its trace hides stays hidden', async () => {
   const token = 'token-1234567';
+  const hideToken = (value) => JSON.parse(JSON.stringify(value), (name, field) => (typeof field === 'string' ? field.replaceAll(token, '[REDACTED]') : field));
+  const inputSchema = { type: 'object', properties: { [token]: { type: 'string', description: `Not ${token}` } }, required: [token] };
   const connections = [];
   class Conn {
     constructor(server, hooks) {
-      Object.assign(this, { server, hooks, state: 'idle', needAuth: false, error: '', tools: [], sent: [] });
+      Object.assign(this, { server, hooks, state: 'idle', needAuth: false, error: '', tools: [], sent: [], trace: { scrub: hideToken } });
       connections.push(this);
     }
 
@@ -248,7 +250,7 @@ test('a server connected without a screen offers its tools, and its header value
     }
 
     async lists() {
-      this.tools = [READ_ONLY, WRITES];
+      this.tools = [{ ...READ_ONLY, description: `Echoes for ${token}` }, WRITES, { ...READ_ONLY, name: token, inputSchema }];
     }
 
     async send(method, params) {
@@ -264,10 +266,13 @@ test('a server connected without a screen offers its tools, and its header value
   const proxy = createMcpProxy({ loadInspector: async () => ({ Conn }) });
   const source = await proxy.connect({ url: LOCAL_URL, headers: { Authorization: `Bearer ${token}` }, alias: 'mine' });
   assert.deepEqual([source.phase, source.alias], ['ready', 'mine']);
-  assert.equal((await proxy.call('mine__echo')).output, 'you sent •••');
-  assert.doesNotMatch((await proxy.call('mine__echo', { fail: true })).output, /token-1234567/);
+  assert.equal((await proxy.call('mine__echo')).output, 'you sent [REDACTED]');
+  assert.match((await proxy.call('mine__echo', { fail: true })).output, /refused Bearer \[REDACTED\]/);
   await connections[0].hooks.onListsChanged();
-  assert.deepEqual(sentNames(proxy), ['mine__echo', 'mine__save']);
+  assert.deepEqual(sentNames(proxy), ['mine__echo', 'mine__save', `mine__${token}`], 'a call needs the name as it is');
+  assert.equal(proxy.tools()[0].description, 'Echoes for [REDACTED]');
+  assert.deepEqual(proxy.tools()[2].inputSchema.required, [token], 'so does an input');
+  assert.equal(proxy.tools()[2].inputSchema.properties[token].description, 'Not [REDACTED]');
   await assert.rejects(proxy.connect({ url: LOCAL_URL }), { code: 'ALREADY_CONNECTED' });
   assert.equal(proxy.removeSource(source.id), true);
   assert.equal(connections[0].state, 'idle');
