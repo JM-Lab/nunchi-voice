@@ -210,7 +210,7 @@ test('a refused key is one readable error with the key taken out', async () => {
   page.pressSession();
   page.typeKey('AIzaWrongKeyForThisTest000000000');
   await settle(5);
-  assert.deepEqual(page.notes(), ['Error: HTTP 400: API key not valid: ***']);
+  assert.deepEqual(page.notes(), ['Error: HTTP 400: API key not valid: [REDACTED]']);
   assert.equal(page.sessionState(), 'failed');
   assert.equal(page.everythingKept().includes('AIzaWrongKeyForThisTest000000000'), false);
   assert.equal(browser.microphones.at(-1).stopped, true);

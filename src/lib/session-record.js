@@ -1,19 +1,21 @@
 import { isQuietEntry, shortenLongStrings } from './raw-log.js';
+import { createRecordSecrets, withoutRecordSecrets } from './record-secrets.js';
 
 const MAX_RECORD_EVENTS = 300;
 const MAX_LOGGED_STRING = 4000;
 const MAX_TOOL_TEXT = 2000;
 
-function toolText(value) {
-  const text = typeof value === 'string' ? value : JSON.stringify(value ?? '');
-  return text.slice(0, MAX_TOOL_TEXT);
-}
-
 export function createSessionRecorder({ startedAt, connectionMode, platformId, adapterId, settings, tools = [] }) {
   const turns = new Map();
   const notes = [];
   const events = [];
+  const secrets = createRecordSecrets();
   let droppedEvents = 0;
+
+  function toolText(value) {
+    const shown = secrets.scrub(secrets.mask(value ?? ''));
+    return (typeof shown === 'string' ? shown : JSON.stringify(shown)).slice(0, MAX_TOOL_TEXT);
+  }
 
   function turnFor(turnId, role) {
     if (!turns.has(turnId)) turns.set(turnId, { role, text: '' });
@@ -51,7 +53,7 @@ export function createSessionRecorder({ startedAt, connectionMode, platformId, a
 
   function recordRaw(entry) {
     if (isQuietEntry(entry)) return;
-    const message = shortenLongStrings(entry.message, { over: MAX_LOGGED_STRING, keep: MAX_LOGGED_STRING });
+    const message = shortenLongStrings(secrets.mask(entry.message), { over: MAX_LOGGED_STRING, keep: MAX_LOGGED_STRING });
     events.push({ direction: entry.direction, at: Math.round(entry.at), message });
     if (events.length <= MAX_RECORD_EVENTS) return;
     events.shift();
@@ -63,7 +65,7 @@ export function createSessionRecorder({ startedAt, connectionMode, platformId, a
   }
 
   function finish({ summary, cost }) {
-    return {
+    const record = {
       id: startedAt,
       startedAt,
       durationMs: Math.round(summary.sessionSeconds * 1000),
@@ -74,12 +76,13 @@ export function createSessionRecorder({ startedAt, connectionMode, platformId, a
       settings: { ...settings },
       tools: tools.map((tool) => tool.name),
       turns: [...turns.values()].filter((turn) => turn.text !== '' || turn.role === 'tool'),
-      notes: [...notes],
+      notes,
       summary: { ...summary },
       cost,
-      events: [...events],
+      events,
       droppedEvents,
     };
+    return withoutRecordSecrets(record, secrets);
   }
 
   return { recordEvent, recordRaw, isEmpty, finish };

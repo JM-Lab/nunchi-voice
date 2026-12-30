@@ -69,9 +69,16 @@ export function createHistoryStore({ store, prefix = APP_NAME, maxRecords = MAX_
     return false;
   }
 
+  function rewrite(change) {
+    const stored = list();
+    const changed = stored.map((record) => change(record));
+    if (JSON.stringify(changed) !== JSON.stringify(stored)) keepNewest(changed);
+  }
+
   return {
     list,
     add,
+    rewrite,
     remove: (recordId) => {
       keepNewest(listWithout(recordId));
     },

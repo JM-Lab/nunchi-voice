@@ -1,12 +1,13 @@
 import { systemClock } from './clock.js';
 import { createEmitter } from './emitter.js';
 import { changedKeys, keysNeedingRestart } from './fields.js';
-import { redactStreamSecrets } from './secret.js';
+import { createRecordSecrets } from './record-secrets.js';
 
 const TICK_MS = 250;
 const FAREWELL_WAIT_MS = 3000;
 
 export function createSession({ adapter, settings, transport, tools = [], prices = null, clock = systemClock }) {
+  const logSecrets = createRecordSecrets();
   const emitter = createEmitter();
   const adapterState = adapter.createState();
   const interruptedTurns = new Set();
@@ -28,7 +29,8 @@ export function createSession({ adapter, settings, transport, tools = [], prices
   }
 
   function emitRaw(direction, message, audio = false) {
-    emitter.emit('raw', { direction, message, at: elapsedMs(), audio });
+    const shown = logSecrets.scrub(logSecrets.mask(message));
+    emitter.emit('raw', { direction, message: shown, at: elapsedMs(), audio });
   }
 
   function send(message) {
@@ -93,7 +95,7 @@ export function createSession({ adapter, settings, transport, tools = [], prices
   function receive(message) {
     if (closed) return;
     const audioChunks = [adapter.audioChunk?.(message)].flat().filter(Boolean);
-    emitRaw('server', redactStreamSecrets(message), audioChunks.length > 0);
+    emitRaw('server', message, audioChunks.length > 0);
     const at = elapsedMs();
     for (const chunk of audioChunks) receiveAudio(chunk);
     handleAdapterEvents(adapter.normalize(message, adapterState, at), at);

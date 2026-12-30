@@ -35,7 +35,11 @@ test('a blocked or missing storage becomes a memory one so the playground still 
 
 test('a secret is taken out of every text inside a value, and other values are kept', () => {
   const body = { error: { message: 'bad key sk-secret-1', code: 401 }, hints: ['sk-secret-1 again', null], ok: false };
-  assert.deepEqual(withoutSecretText(body, 'sk-secret-1'), { error: { message: 'bad key ***', code: 401 }, hints: ['*** again', null], ok: false });
+  assert.deepEqual(withoutSecretText(body, 'sk-secret-1'), {
+    error: { message: 'bad key [REDACTED]', code: 401 },
+    hints: ['[REDACTED] again', null],
+    ok: false,
+  });
   assert.equal(withoutSecretText('plain', ''), 'plain');
   assert.equal(withoutSecretText(undefined, 'sk-secret-1'), undefined);
 });

@@ -7,6 +7,7 @@ import { mockContentFor, mockLanguageFor } from './i18n/mock-content.js';
 import { createCatalog } from './lib/catalog.js';
 import { COMMON_SETTING_KEYS } from './lib/common-settings.js';
 import { createHistoryStore } from './lib/history-store.js';
+import { withoutRecordSecrets } from './lib/record-secrets.js';
 import { idleHintKey, linksToFreeKey, offersDemo } from './lib/idle-hint.js';
 import { createKeyStore } from './lib/key-store.js';
 import { NARROW_WIDTH } from './lib/layout.js';
@@ -59,6 +60,7 @@ function mountOnce(root, config, onLanguageChange, carried) {
   const screenLanguage = language === 'ko' ? 'ko' : 'en';
   const keyStore = createKeyStore({ sessionStore: config.sessionStorage, localStore: config.localStorage, prefix: config.storagePrefix });
   const historyStore = createHistoryStore({ store: config.localStorage, prefix: config.storagePrefix });
+  historyStore.rewrite(withoutRecordSecrets);
   const dateFormatter = new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeStyle: 'short' });
   const formatDate = (isoDate) => dateFormatter.format(new Date(isoDate));
   const target = root.attachShadow ? (root.shadowRoot ?? root.attachShadow({ mode: 'open' })) : root;

@@ -1,4 +1,4 @@
-import { maskSecret, redactSecrets, withoutSecretText } from '../lib/secret.js';
+import { HIDDEN_SECRET, redactSecrets, withoutSecretText } from '../lib/secret.js';
 import { httpErrorMessage, readBody, sendRequest } from './http.js';
 
 const GEMINI_API_ORIGIN = 'https://generativelanguage.googleapis.com';
@@ -29,7 +29,7 @@ export async function requestGeminiToken({ apiKey, fetchImpl = (...args) => glob
   const response = await sendRequest({ fetchImpl, url: `${GEMINI_API_ORIGIN}${AUTH_TOKENS_PATH}`, init, path: AUTH_TOKENS_PATH, onRaw });
   const responseBody = await readBody(response);
   const token = typeof responseBody?.name === 'string' && responseBody.name ? responseBody.name : null;
-  const logged = token ? { ...responseBody, name: maskSecret(token) } : responseBody;
+  const logged = token ? { ...responseBody, name: HIDDEN_SECRET } : responseBody;
   onRaw('server', { type: 'http.response', path: AUTH_TOKENS_PATH, status: response.status, body: redactSecrets(withoutSecretText(logged, apiKey)) });
   if (!response.ok) throw new Error(httpErrorMessage(response.status, responseBody, apiKey));
   if (!token) throw new Error('error.noClientSecret');

@@ -2,7 +2,7 @@ import { startPcmCapture } from '../audio/pcm-capture.js';
 import { GEMINI_LIVE_DATA } from '../data/engines.js';
 import { decodePcm16Base64, peakOf } from '../lib/pcm.js';
 import { withoutSecretText } from '../lib/secret.js';
-import { maskCredential, readCredential } from './credential.js';
+import { readCredential } from './credential.js';
 import { geminiLiveUrl, requestGeminiToken } from './gemini-url.js';
 
 const MIC_CHUNK_MS = 100;
@@ -183,7 +183,7 @@ export function createGeminiWebSocketTransport({
   }
 
   function openSocket(request) {
-    handlers.onRaw('client', { type: 'websocket.open', url: geminiLiveUrl(maskCredential({ token })) });
+    handlers.onRaw('client', { type: 'websocket.open', url: withoutSecretText(geminiLiveUrl({ token }), encodeURIComponent(token)) });
     const opened = createWebSocket(geminiLiveUrl({ token }));
     socket = opened;
     opened.binaryType = 'arraybuffer';
