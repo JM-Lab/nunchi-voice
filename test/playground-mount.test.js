@@ -243,3 +243,14 @@ test('escape closes the history and the about panel, but not while a dialog is o
   assert.equal(page.part('history').hidden, true);
   assert.equal(page.part('about').hidden, true);
 });
+
+test('a key an earlier version remembered is taken out, also for a platform the host has credentials for', () => {
+  const localStorage = createMemoryStorage();
+  localStorage.setItem('nunchi-voice.key.google', GOOGLE_KEY);
+  localStorage.setItem('nunchi-voice.key.openai', 'sk-left-behind-0123456789');
+  const page = mountForTest(browser, mountPlayground, { localStorage, credentials: { openai: { token: 'host-token' } } });
+  const kept = (platformId) => [localStorage, page.sessionStorage].map((store) => store.getItem(`nunchi-voice.key.${platformId}`));
+  assert.deepEqual(kept('google'), [null, null]);
+  assert.deepEqual(kept('openai'), [null, null]);
+  page.playground.destroy();
+});

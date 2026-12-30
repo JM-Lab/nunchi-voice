@@ -349,20 +349,17 @@ test('a saved key is stored for its platform and the flow goes on to what was as
   input().value = TYPED_KEY;
   findByText(parts.keyDialog, 'button', 'Save').dispatch('click');
   assert.equal(keyStore.read('google'), TYPED_KEY);
-  assert.equal(keyStore.isRemembered('google'), false);
   assert.deepEqual(calls, ['settled', ['saved', { platformId: 'google', afterSave: 'session' }]]);
   assert.equal(keyFlow.isOpen(), false);
 });
 
-test('saving with an empty field keeps the stored key and can change only whether it is remembered', () => {
+test('saving with an empty field keeps the stored key', () => {
   const { parts, keyStore, keyFlow, input } = newKeyFlow();
-  keyStore.write('google', TYPED_KEY, false);
+  keyStore.write('google', TYPED_KEY);
   keyFlow.ask({ platform: GOOGLE, afterSave: null, returnFocus: null });
   assert.equal(input().value, '', 'the stored key is never put back in the field');
-  parts.keyDialog.querySelectorAll('input').find((field) => field.type === 'checkbox').checked = true;
   findByText(parts.keyDialog, 'button', 'Save').dispatch('click');
   assert.equal(keyStore.read('google'), TYPED_KEY);
-  assert.equal(keyStore.isRemembered('google'), true);
 });
 
 test('a browser that refuses storage keeps the dialog open with a warning', () => {
@@ -371,13 +368,13 @@ test('a browser that refuses storage keeps the dialog open with a warning', () =
   input().value = TYPED_KEY;
   findByText(parts.keyDialog, 'button', 'Save').dispatch('click');
   assert.equal(keyFlow.isOpen(), true);
-  assert.match(parts.keyDialog.querySelector('.warn').textContent, /could not store the key/);
+  assert.match(parts.keyDialog.querySelector('.warn').textContent, /would not store the key/);
   assert.deepEqual(calls, []);
 });
 
 test('deleting removes the key, cancelling changes nothing, and both settle the flow', () => {
   const { parts, keyStore, keyFlow, calls } = newKeyFlow();
-  keyStore.write('google', TYPED_KEY, true);
+  keyStore.write('google', TYPED_KEY);
   keyFlow.ask({ platform: GOOGLE, afterSave: null, returnFocus: null });
   findByText(parts.keyDialog, 'button', 'Cancel').dispatch('click');
   assert.equal(keyStore.read('google'), TYPED_KEY);
