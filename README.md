@@ -168,6 +168,8 @@ npx nunchi-voice
 
 Both open the same page. The globe button switches between English and Korean.
 
+The demo plays a recorded sample, not a real model. To leave it out when you use Nunchi Voice for real work, run `npx nunchi-voice --no-demo`, add `?demo=off` to the address of the page, or pass `features: { demo: false }` to `mountPlayground`.
+
 ### Embed it in your page
 
 ```bash
@@ -199,7 +201,8 @@ All three have been checked with real keys in Chrome, with speech and typed text
 ## Your API key
 
 - **It goes only to the provider.** There is no server of ours in between.
-- **It stays in the browser tab**, in `sessionStorage`, unless you turn on "Remember on this device". Leave that off on a shared computer.
+- **It stays in the browser tab**, in `sessionStorage`, and is gone when you close the tab. Records of your sessions stay in this browser.
+- **Secret values are hidden.** In the event log and in kept records, a value under a name like `password`, `token` or `apiKey` becomes `[REDACTED]`, and so does the same value of six characters or more where it turns up again. It can miss one, and a secret under any other name is kept as it is, so read a log before you share it. The tool card in the conversation shows what the tool got and gave.
 - **It is used to open the session, not to run it.** With Gemini Live and OpenAI Realtime it gets a short-lived token. With GPT-Live it creates the session.
 - **It never appears in the history, the event log or the data a host page receives.**
 - **On Gemini's free tier, Google may use what you send to improve its products**, so do not send anything sensitive.
