@@ -187,7 +187,7 @@ test('the page starts in english on the live api with gemini live, and demo is o
   assert.deepEqual(texts(byId('tabs'), 'button'), ['Settings', 'Conversation', 'Debug']);
   assert.equal(byId('mic-wave').hidden, false);
   assert.equal(byId('key-button').textContent, 'Add keyno key');
-  assert.match(idleHint(), /^Press Add key to connect to the real Google API\. A free tier key is enough.* Get a free keyTry the demo$/);
+  assert.match(idleHint(), /^Press Add key to connect to the real Google API\. Get a keyTry the demo$/);
   assert.equal(byId('conversation-panel').querySelector('.empty-action').querySelector('button').textContent, 'Try the demo');
   assert.equal(byId('conversation-panel').querySelector('.empty').querySelector('a').getAttribute('href'), 'https://aistudio.google.com/apikey');
   modeButtons[1].dispatch('click');

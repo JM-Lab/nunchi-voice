@@ -7,7 +7,7 @@ import { mountForTest } from './helpers/playground-harness.js';
 const browser = installFakeBrowser();
 const { mountPlayground } = await import('../src/nunchi-voice.js');
 const SERVER_ONLY_MODEL = 'gpt-live-1.2';
-const NEEDS_SERVER = 'OpenAI GPT-Live needs a server that keeps the key and sets up the connection. This page has none, so try Demo or another engine.';
+const NEEDS_SERVER = 'OpenAI GPT-Live needs a server that keeps the key and sets up the connection. This page has none, so try another engine.';
 
 findAdapter('openai-live').credentialKinds = ['exchangeSdp'];
 
