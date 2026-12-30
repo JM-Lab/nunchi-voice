@@ -14,7 +14,6 @@ export function createKeyFlow({ dialogElement, translate, idFor, keyStore, onSet
       platform,
       platformLabel,
       hasKey: Boolean(keyStore.read(platform.id)),
-      remembered: keyStore.isRemembered(platform.id),
       reason: reasonKey ? translate(reasonKey, { platform: platformLabel }) : '',
       returnFocus,
     });
@@ -28,9 +27,9 @@ export function createKeyFlow({ dialogElement, translate, idFor, keyStore, onSet
     return settled;
   }
 
-  function save({ value, remember }) {
+  function save({ value }) {
     const { platformId } = prompt;
-    if (!keyStore.write(platformId, value || keyStore.read(platformId), remember)) {
+    if (!keyStore.write(platformId, value || keyStore.read(platformId))) {
       dialog.warn(translate('key.storageBlocked'));
       return;
     }

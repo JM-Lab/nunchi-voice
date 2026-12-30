@@ -27,7 +27,7 @@ function setup() {
 
 test('the dialog asks for one platform key in a password field and explains where it goes', () => {
   const { dialog, keyDialog, input } = setup();
-  keyDialog.open({ platform: GOOGLE, platformLabel: 'Google', hasKey: false, remembered: false });
+  keyDialog.open({ platform: GOOGLE, platformLabel: 'Google', hasKey: false });
   assert.equal(dialog.open, true);
   assert.equal(dialog.querySelector('#test-key-title').textContent, 'Google API key');
   assert.equal(dialog.getAttribute('aria-labelledby'), 'test-key-title');
@@ -35,17 +35,21 @@ test('the dialog asks for one platform key in a password field and explains wher
   assert.equal(input.autocomplete, 'off');
   assert.equal(input.value, '');
   assert.equal(input.placeholder, GOOGLE.keyPlaceholder);
-  const notice = dialog.querySelector('.key-notice').textContent;
-  assert.match(notice, /goes straight from this browser to Google/);
-  assert.match(notice, /Get a free key$/);
+  const destination = dialog.querySelector('.key-destination').textContent;
+  assert.equal(destination, 'Sent only to Google, and gone when you close this tab.');
+  assert.equal(dialog.querySelector('a').textContent, 'Get a key');
   assert.equal(dialog.querySelector('a').getAttribute('href'), GOOGLE.keyPageUrl);
-  assert.equal(dialog.querySelector('#test-key-remember').checked, false);
+  assert.equal(
+    dialog.querySelectorAll('input').some((field) => field.type === 'checkbox'),
+    false,
+    'nothing offers to keep the key longer',
+  );
   assert.equal(dialog.querySelector('.key-clear').hidden, true);
 });
 
-test('saving needs a key, warns about a key that looks like another company, and passes the remember choice', () => {
+test('saving needs a key, warns about a key that looks like another company, and hands it over', () => {
   const { calls, dialog, keyDialog, input, warning } = setup();
-  keyDialog.open({ platform: GOOGLE, platformLabel: 'Google', hasKey: false, remembered: true });
+  keyDialog.open({ platform: GOOGLE, platformLabel: 'Google', hasKey: false });
   findByText(dialog, 'button', 'Save').dispatch('click');
   assert.equal(warning(), 'Paste a key first.');
   assert.deepEqual(calls, []);
@@ -62,22 +66,21 @@ test('saving needs a key, warns about a key that looks like another company, and
       prevented = true;
     },
   });
-  assert.deepEqual(calls, [['save', { value: 'AIzaRealKey', remember: true }]]);
+  assert.deepEqual(calls, [['save', { value: 'AIzaRealKey' }]]);
   assert.equal(prevented, true, 'the same enter must not also press the button that gets focus next');
 });
 
-test('with a saved key the field stays empty, saving only the remember choice is allowed, and the key can be cleared', () => {
+test('with a saved key the field stays empty, saving it as it is works, and the key can be cleared', () => {
   const { calls, dialog, keyDialog, input } = setup();
-  keyDialog.open({ platform: OPENAI, platformLabel: 'OpenAI', hasKey: true, remembered: false });
+  keyDialog.open({ platform: OPENAI, platformLabel: 'OpenAI', hasKey: true });
   assert.equal(input.value, '', 'a saved key is never shown again');
   assert.equal(input.placeholder, 'Paste a new key to replace the saved one');
-  assert.match(dialog.querySelector('.key-notice').textContent, /Usage is billed to this key.*Get a key$/);
-  dialog.querySelector('#test-key-remember').checked = true;
+  assert.equal(dialog.querySelector('a').getAttribute('href'), OPENAI.keyPageUrl);
   findByText(dialog, 'button', 'Save').dispatch('click');
   const clearButton = dialog.querySelector('.key-clear');
   assert.equal(clearButton.hidden, false);
   clearButton.dispatch('click');
-  assert.deepEqual(calls, [['save', { value: '', remember: true }], ['clear']]);
+  assert.deepEqual(calls, [['save', { value: '' }], ['clear']]);
 });
 
 test('cancel and escape both cancel, and closing wipes the field and returns focus', () => {
@@ -85,7 +88,7 @@ test('cancel and escape both cancel, and closing wipes the field and returns foc
   const focused = [];
   const opener = dom.element('button');
   opener.focus = () => focused.push('opener');
-  keyDialog.open({ platform: GOOGLE, platformLabel: 'Google', hasKey: false, remembered: false, returnFocus: () => opener });
+  keyDialog.open({ platform: GOOGLE, platformLabel: 'Google', hasKey: false, returnFocus: () => opener });
   findByText(dialog, 'button', 'Cancel').dispatch('click');
   let prevented = false;
   dialog.dispatch('cancel', {
@@ -105,10 +108,10 @@ test('cancel and escape both cancel, and closing wipes the field and returns foc
 
 test('a close the browser makes on its own counts as cancel, but closing from code does not', () => {
   const { calls, dialog, keyDialog } = setup();
-  keyDialog.open({ platform: GOOGLE, platformLabel: 'Google', hasKey: false, remembered: false });
+  keyDialog.open({ platform: GOOGLE, platformLabel: 'Google', hasKey: false });
   dialog.close();
   assert.deepEqual(calls, [['cancel']]);
-  keyDialog.open({ platform: GOOGLE, platformLabel: 'Google', hasKey: false, remembered: false });
+  keyDialog.open({ platform: GOOGLE, platformLabel: 'Google', hasKey: false });
   keyDialog.close();
   assert.deepEqual(calls, [['cancel']]);
 });
@@ -116,13 +119,13 @@ test('a close the browser makes on its own counts as cancel, but closing from co
 test('a close event that arrives late, after the dialog was closed from code and opened again, does not cancel the new one', () => {
   const { calls, dialog, keyDialog } = setup();
   const closeNow = dialog.close.bind(dialog);
-  keyDialog.open({ platform: GOOGLE, platformLabel: 'Google', hasKey: false, remembered: false });
+  keyDialog.open({ platform: GOOGLE, platformLabel: 'Google', hasKey: false });
   dialog.close = () => {
     dialog.open = false;
   };
   keyDialog.close();
   dialog.close = closeNow;
-  keyDialog.open({ platform: GOOGLE, platformLabel: 'Google', hasKey: false, remembered: false });
+  keyDialog.open({ platform: GOOGLE, platformLabel: 'Google', hasKey: false });
   dialog.dispatch('close');
   assert.deepEqual(calls, []);
   assert.equal(dialog.open, true);
@@ -132,7 +135,7 @@ test('a close event that arrives late, after the dialog was closed from code and
 
 test('a warning can be shown while the dialog stays open, and enter while composing does not save', () => {
   const { calls, keyDialog, input, warning, dialog } = setup();
-  keyDialog.open({ platform: GOOGLE, platformLabel: 'Google', hasKey: false, remembered: false });
+  keyDialog.open({ platform: GOOGLE, platformLabel: 'Google', hasKey: false });
   input.value = 'AIzaKey';
   input.dispatch('keydown', { key: 'Enter', isComposing: true });
   assert.deepEqual(calls, []);

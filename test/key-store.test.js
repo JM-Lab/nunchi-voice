@@ -12,41 +12,42 @@ function createMemoryStore() {
   };
 }
 
-test('a key stays in session storage unless remember is on', () => {
+test('a typed key is kept for the tab only', () => {
   const sessionStore = createMemoryStore();
   const localStore = createMemoryStore();
   const keyStore = createKeyStore({ sessionStore, localStore });
-  keyStore.write('openai', 'sk-test', false);
+  keyStore.write('openai', 'sk-test');
   assert.equal(keyStore.read('openai'), 'sk-test');
-  assert.equal(keyStore.isRemembered('openai'), false);
   assert.equal(localStore.size(), 0);
-  keyStore.write('openai', 'sk-test', true);
-  assert.equal(keyStore.isRemembered('openai'), true);
-  assert.equal(sessionStore.size(), 0, 'switching to remember moves the key');
 });
 
-test('clearing or writing an empty key removes it from both stores', () => {
+test('a key an earlier version remembered is taken out of local storage', () => {
+  const localStore = createMemoryStore();
+  localStore.setItem('nunchi-voice.key.openai', 'sk-remembered');
+  createKeyStore({ sessionStore: createMemoryStore(), localStore }).forgetLasting('openai');
+  assert.equal(localStore.size(), 0);
+});
+
+test('clearing or writing an empty key removes it', () => {
   const sessionStore = createMemoryStore();
   const localStore = createMemoryStore();
   const keyStore = createKeyStore({ sessionStore, localStore });
-  keyStore.write('openai', 'sk-test', true);
-  keyStore.write('openai', '', false);
+  keyStore.write('openai', 'sk-test');
+  keyStore.write('openai', '');
   assert.equal(keyStore.read('openai'), '');
-  keyStore.write('openai', 'sk-test', false);
+  keyStore.write('openai', 'sk-test');
   keyStore.clear('openai');
   assert.equal(sessionStore.size() + localStore.size(), 0);
 });
 
-test('a store that refuses the key keeps the key that was there and reports the failure', () => {
-  const sessionStore = createMemoryStore();
-  const localStore = {
+test('a store that refuses the key reports the failure', () => {
+  const sessionStore = {
     ...createMemoryStore(),
     setItem: () => {
       throw new Error('QuotaExceededError');
     },
   };
-  const keyStore = createKeyStore({ sessionStore, localStore });
-  assert.equal(keyStore.write('google', 'AIza-old', false), true);
-  assert.equal(keyStore.write('google', 'AIza-new', true), false);
-  assert.equal(keyStore.read('google'), 'AIza-old', 'the old key is not lost');
+  const keyStore = createKeyStore({ sessionStore, localStore: createMemoryStore() });
+  assert.equal(keyStore.write('google', 'AIza-new'), false);
+  assert.equal(keyStore.read('google'), '');
 });

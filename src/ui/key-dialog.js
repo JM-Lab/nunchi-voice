@@ -1,20 +1,6 @@
 import { element } from './dom.js';
 import { labelWithIcon } from './icons.js';
 
-function keyNotice(platform, platformLabel, translate) {
-  return [
-    translate('settings.keyNotice', { platform: platformLabel }),
-    ' ',
-    translate(platform.freeTier ? 'settings.keyNoteFreeTier' : 'settings.keyNotePaid', { platform: platformLabel }),
-    ' ',
-    element(
-      'a',
-      { href: platform.keyPageUrl, target: '_blank', rel: 'noopener noreferrer' },
-      translate(platform.freeTier ? 'settings.getFreeKey' : 'settings.getKey'),
-    ),
-  ];
-}
-
 function looksLikeAnotherKey(value, prefixes = []) {
   return Boolean(value) && prefixes.length > 0 && !prefixes.some((prefix) => value.startsWith(prefix));
 }
@@ -22,11 +8,11 @@ function looksLikeAnotherKey(value, prefixes = []) {
 export function createKeyDialog(dialog, { translate, idFor, onSave, onClear, onCancel }) {
   const titleId = idFor('key-title');
   const inputId = idFor('key-input');
-  const rememberId = idFor('key-remember');
   const reasonId = idFor('key-reason');
   const title = element('h2', { id: titleId });
   const reasonLine = element('p', { id: reasonId, className: 'key-reason' });
-  const notice = element('p', { className: 'hint key-notice' });
+  const keyPageLink = element('a', { className: 'key-page', target: '_blank', rel: 'noopener noreferrer' }, translate('settings.getKey'));
+  const destination = element('p', { className: 'hint key-destination' });
   const input = element('input', {
     id: inputId,
     type: 'password',
@@ -39,7 +25,6 @@ export function createKeyDialog(dialog, { translate, idFor, onSave, onClear, onC
     'data-form-type': 'other',
   });
   const warning = element('p', { className: 'hint warn', role: 'status', 'aria-live': 'polite' });
-  const remember = element('input', { id: rememberId, type: 'checkbox' });
   const clearButton = element(
     'button',
     { type: 'button', className: 'ghost key-clear', onClick: () => onClear() },
@@ -54,14 +39,13 @@ export function createKeyDialog(dialog, { translate, idFor, onSave, onClear, onC
   dialog.setAttribute('aria-labelledby', titleId);
   dialog.setAttribute('aria-describedby', reasonId);
   dialog.replaceChildren(
-    title,
+    element('div', { className: 'key-head' }, [title, keyPageLink]),
     reasonLine,
     element('label', { for: inputId, className: 'visually-hidden' }, translate('key.inputLabel')),
     input,
     warning,
-    element('div', { className: 'field-inline key-remember' }, [element('label', { for: rememberId }, translate('settings.rememberKey')), remember]),
+    destination,
     element('div', { className: 'key-actions' }, [clearButton, element('span', { className: 'spacer' }), cancelButton, saveButton]),
-    notice,
   );
   dialog.addEventListener('cancel', (event) => {
     event.preventDefault?.();
@@ -95,19 +79,19 @@ export function createKeyDialog(dialog, { translate, idFor, onSave, onClear, onC
       input.focus?.();
       return;
     }
-    onSave({ value, remember: remember.checked });
+    onSave({ value });
   }
 
-  function open({ platform, platformLabel, hasKey, remembered, reason = '', returnFocus = null }) {
+  function open({ platform, platformLabel, hasKey, reason = '', returnFocus = null }) {
     current = { platform, platformLabel, hasKey, returnFocus };
     title.textContent = translate('settings.apiKey', { platform: platformLabel });
     reasonLine.textContent = reason;
     reasonLine.hidden = !reason;
-    notice.replaceChildren(...keyNotice(platform, platformLabel, translate));
+    keyPageLink.setAttribute('href', platform.keyPageUrl);
+    destination.textContent = translate('key.destination', { platform: platformLabel });
     input.value = '';
     input.placeholder = hasKey ? translate('key.replacePlaceholder') : platform.keyPlaceholder;
     warning.textContent = '';
-    remember.checked = remembered;
     clearButton.hidden = !hasKey;
     if (!dialog.open) dialog.showModal();
     input.focus?.();

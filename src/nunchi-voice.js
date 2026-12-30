@@ -74,6 +74,7 @@ function mountOnce(root, config, onLanguageChange, carried) {
     storedMicrophone: preferences.readObject('mic'),
   });
   const credentials = createCredentials({ sources: config.credentials, keyInput: features.keyInput, keyStore });
+  for (const { id } of PLATFORMS) keyStore.forgetLasting(id);
   const presets = createPresetShelf({
     translate,
     hasPlatform: catalog.hasPlatform,

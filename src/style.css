@@ -588,12 +588,6 @@ details.group:not([open]) {
   margin-bottom: 0;
 }
 
-.key-remember {
-  margin-top: 6px;
-  font-size: 13px;
-  color: var(--muted);
-}
-
 .range-row,
 .key-row {
   display: flex;
@@ -1799,12 +1793,27 @@ details.group:not([open]) {
   margin: 0 0 8px;
 }
 
-.key-notice {
-  margin: 14px 0 0;
+.key-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.key-page {
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.key-destination {
+  margin: 8px 0 0;
+}
+
+.key-dialog .warn:empty {
+  margin: 0;
 }
 
 .key-dialog .warn {
-  min-height: 1.45em;
   margin: 6px 0 0;
   color: var(--warn);
 }
