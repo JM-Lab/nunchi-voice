@@ -124,14 +124,17 @@ test('a tool can be turned off or made to ask, and the short name of its server 
 const CANCEL = { name: 'cancel', inputSchema: { type: 'object', properties: {} }, annotations: {} };
 const DELETE = { name: 'delete', inputSchema: { type: 'object', properties: {} }, annotations: { destructiveHint: true } };
 
-async function newTalk({ isTalking = () => true, hasLiveModel } = {}) {
+async function newTalk({ isTalking = () => true, hasLiveModel, tools = [CANCEL, DELETE] } = {}) {
   const said = [];
   const talk = newShelf({
-    servers: [{ key: 'local', name: 'Local', url: LOCAL_URL, tools: [CANCEL, DELETE] }],
+    servers: [{ key: 'local', name: 'Local', url: LOCAL_URL, tools }],
     toolSetup: savedSetup,
     isTalking,
     hasLiveModel,
-    onSay: (text) => said.push(text),
+    onSay: (text) => {
+      said.push(text);
+      talk.shelf.handle({ type: 'user.final', turnId: `typed-${said.length}`, text, typed: true }, () => {});
+    },
   });
   await talk.shelf.servers.connectSaved();
   const answers = new Map();
@@ -198,6 +201,30 @@ test('a destructive tool is told apart as not done yet, and a spoken yes does no
   assert.deepEqual(said, ['I pressed the allow button on the screen. Go ahead now.']);
   await call('c4', 'delete');
   assert.deepEqual([answers.get('c4').state, shown('c4').allowedWords, inspector.requests.length], ['done', null, 1]);
+});
+
+test('a button pressed for one tool is no answer to the question about another', async () => {
+  for (const decision of ['deny', 'once']) {
+    const { call, hear, shown, shelf, inspector } = await newTalk();
+    await call('c1', 'cancel');
+    await call('c2', 'delete');
+    hear(MODEL_ASKS);
+    shelf.decide('c2', decision);
+    await call('c3', 'cancel');
+    assert.deepEqual([shown('c3').waitingFor, inspector.requests.length], ['approval', 0], decision);
+    shelf.endSession();
+  }
+});
+
+test('a yes for a tool that its server changed since is no yes for the new one', async () => {
+  const { call, hear, answers, shelf, inspector } = await newTalk();
+  await call('c1', 'cancel');
+  hear(MODEL_ASKS, { type: 'user.final', turnId: 'u2', text: 'Yes.' });
+  inspector.change('local', { tools: [{ ...CANCEL, annotations: { destructiveHint: true } }, DELETE] });
+  await call('c2', 'cancel');
+  assert.deepEqual([answers.get('c2').state, inspector.requests.length], ['asked', 0]);
+  assert.match(answers.get('c2').output, /press the button/);
+  shelf.endSession();
 });
 
 test('a destructive tool does not hold up a person who types to a live model either', async () => {
