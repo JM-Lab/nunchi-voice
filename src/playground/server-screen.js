@@ -36,7 +36,7 @@ export function createServerScreen({ proxy, element, options, theme }) {
 
   async function finishSignIn() {
     await mounted();
-    return servers().find((server) => server.phase === 'connecting') ?? null;
+    return proxy.sources().find((source) => source.phase === 'connecting') ?? null;
   }
 
   async function setTheme(newTheme) {
