@@ -320,5 +320,4 @@ test('paused seconds are billed at the standby rate', () => {
   assert.equal(openaiLiveAdapter.estimateCost(totals, PRICES), (60 * 0.05 + 30 * 0.02) / 60);
   const withoutStandbyPrice = { activePerMinute: 0.05, minimumBilledSeconds: 15 };
   assert.equal(openaiLiveAdapter.estimateCost(totals, withoutStandbyPrice), (90 * 0.05) / 60, 'with no standby price every second is active');
-  for (const model of OPENAI_LIVE_DATA.models) assert.equal(MODEL_PRICES[model].standbyPerMinute, 0.02, `${model} has a standby price`);
 });

@@ -168,6 +168,9 @@ test('the public documents never point at the internal ones', () => {
     'README.md',
     'CHANGELOG.md',
     'CONTRIBUTING.md',
+    'AGENTS.md',
+    '.github/pull_request_template.md',
+    '.github/ISSUE_TEMPLATE/bug.yml',
     'SECURITY.md',
     ...readdirSync(join(ROOT, 'docs'))
       .filter((name) => name.endsWith('.md'))

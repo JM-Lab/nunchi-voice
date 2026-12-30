@@ -1,23 +1,40 @@
-name: Close pull requests
+name: Check pull requests
 
-# Pull requests are not accepted (see CONTRIBUTING.md). Dependabot's and the owner's are left open.
+# GitHub lets pull_request_target run for this file by its name (Settings, Actions, Policies): keep the name.
+# An outside pull request stays open when it is small and leaves workflows and dependencies alone, or when it closes an open issue
+# labeled accepted. Another one is closed with the reason (see CONTRIBUTING.md). To keep it anyway, put the label accepted on it and
+# reopen it. The owner's and Dependabot's are not looked at.
 # pull_request_target runs with the base repository's permissions, so this job never checks out or runs the pull request's code.
 
 on:
   pull_request_target:
-    types: [opened, reopened]
+    types: [opened, reopened, synchronize]
 
 permissions:
   pull-requests: write
+  issues: read
 
 jobs:
-  close:
+  check:
     if: github.event.pull_request.user.login != github.repository_owner && github.event.pull_request.user.login != 'dependabot[bot]'
     runs-on: ubuntu-latest
     steps:
-      - run: |
-          gh pr close "$PR" --repo "$REPO" --comment "Thanks for the interest. This project does not accept pull requests (see CONTRIBUTING.md). Please report bugs as issues and share ideas in Discussions. Under the MIT license you are welcome to keep this change in your fork."
-        env:
+      - env:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ github.event.pull_request.number }}
           REPO: ${{ github.repository }}
+          BODY: ${{ github.event.pull_request.body }}
+        run: |
+          # Whether an outside pull request stays open. Reads the names and sizes of its files, never its code.
+          files=$(gh api --paginate "repos/$REPO/pulls/$PR/files?per_page=100" --jq '.[] | [.changes, .filename, (.previous_filename // "")] | @tsv')
+          lines=$(printf '%s\n' "$files" | awk -F '\t' '$2 !~ /^(test|docs|src\/i18n)\// && $2 !~ /\.md$/ { sum += $1 } END { print sum + 0 }')
+          guarded=$(printf '%s\n' "$files" | cut -f 2,3 | tr '\t' '\n' | grep -E '^(\.github/|package\.json$|package-lock\.json$)' | head -n 1 || true)
+          why=''
+          if [ "$lines" -gt 300 ]; then why="it changes $lines lines (tests, translations and documentation not counted)"; fi
+          if [ -n "$guarded" ]; then why="${why:+$why and }it changes .github, package.json or package-lock.json"; fi
+          if [ -z "$why" ]; then exit 0; fi
+          issues=$(printf '%s' "$BODY" | grep -Eio '(close[sd]?|fix(e[sd])?|resolve[sd]?):? +#[0-9]+' | grep -Eo '[0-9]+' | head -n 5 || true)
+          for number in "$PR" $issues; do
+            if gh api "repos/$REPO/issues/$number" --jq 'select(.state == "open") | .labels[].name' | grep -qx accepted; then exit 0; fi
+          done
+          gh pr close "$PR" --repo "$REPO" --comment "Thank you for this. It is closed for now because $why, which needs an accepted issue first. Share the idea in Discussions, and once it has an issue labeled accepted, send this again with \`Closes #12\` in its text, with the number of that issue. A pull request that is smaller, or leaves those files out, can come right away. CONTRIBUTING.md says more."
