@@ -2,6 +2,27 @@
 
 The format follows [Keep a Changelog](https://keepachangelog.com). Versions follow [semver](https://semver.org). While the version starts with 0, a minor release may change options or exports.
 
+## 0.1.2
+
+### Changed
+
+- **A typed key is kept for the tab only**: "Remember on this device" is gone, and a key an earlier version remembered is deleted. Type it once more.
+- **The event log and kept records hide secrets**: a value under a name like `password`, `token` or `apiKey` becomes `[REDACTED]`, also inside text, and so does the same value of six characters or more where it turns up again. It can miss one, and a secret under any other name is kept as it is, so read a log before you share it. Records kept by 0.1.1 are cleaned when the page opens.
+- **The server window is MCP Inspector Web 0.1.6**: a header value marked **Secret** or given by the page, or a key in the address of a server, is now also hidden where the server repeats it in the description of a tool. A header value you unmark is shown, also one you unmarked before.
+- **The demo can be left out of the full page**: `npx nunchi-voice --no-demo`, or `?demo=off` in the address. An embedded playground already could with `features: { demo: false }`.
+- **The key field** is one full-width button that says whether a key is set.
+
+### Fixed
+
+- **A link can no longer add an MCP server**: the page used to read `?u=<address>` of its own address as a link to a server, connect it and offer its tools without asking. Check the servers in **Tools** if you opened a link to the playground that you did not make.
+- **A second press does not answer the next question**: the buttons that allow a tool wait half a second when a question comes up and take no key held down.
+- **A button answers only its own question**: pressing **Decline** or **Allow** for one tool no longer counts as your spoken yes to another tool the model had asked about.
+- **A yes is for the tool as it was**: when a server changes a tool after you allowed it, the new one asks again.
+- **An answer is marked as interrupted only when it was cut**: with **Allow interruptions** off, or **it keeps talking** on Gemini Live, an answer that goes on while you talk no longer counts as interrupted.
+- **The initials of a server read on every color**: white on the two greens was faint.
+- **The server window opens again after a sign-in** to a server that is switched off for the voice, too.
+- **`npx nunchi-voice` goes on after a malformed address** such as `http://localhost:4173//`, which stopped it.
+
 ## 0.1.1 (2026-12-28)
 
 Test your MCP servers by voice, the ones on your own computer too.

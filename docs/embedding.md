@@ -96,7 +96,7 @@ Besides `nunchi-voice/auto` (the tag above), the package has five entry points. 
 | `nunchi-voice/engine` | `ADAPTERS`, `findAdapter`, `PLATFORMS`, `createSession`, `createLiveTransport`, `liveAudioDelivery`, `createDemoTransport`, `loadDemoVoice`, `createSampleTools`, `defaultSettings`, `sanitizeSettings`, `createMetrics`, `createSessionRecorder`, `MODEL_PRICES`, `PRICE_TABLE_DATE`: one client for every engine, no screen |
 | `nunchi-voice/audio` | `createSessionAudio`, `openMicrophone`, `microphoneConstraints`, `MICROPHONE_FIELDS`, `createPcmPlayer`, `startPcmCapture`, `createStreamMonitor`, `createLevelAnalyser`: playback, microphone and level meters |
 | `nunchi-voice/components` | `mountConversation`, `mountEventLog`, `mountMetrics`, `mountWaveform`: each screen part in its own Shadow DOM, with the same colors, text and themes as the playground |
-| `nunchi-voice/mcp-proxy` | MCP Proxy Web, `createMcpProxy`: offers the tools of MCP servers and of your page to a model as function tools. MCP servers also need `mcp-inspector-web`, passed as `loadInspector` |
+| `nunchi-voice/mcp-proxy` | MCP Proxy Web, `createMcpProxy`: offers the tools of MCP servers and of your page to a model as function tools. MCP servers also need `mcp-inspector-web` 0.1.6 or later, passed as `loadInspector`: an earlier one connects a server that a link to your page names (`?u=`) |
 
 ```js
 import { createDemoTransport, createSession, defaultSettings, findAdapter } from 'nunchi-voice/engine';
@@ -165,17 +165,17 @@ It renders inside a Shadow DOM, so your page's CSS does not reach in and its CSS
 | `fields` | built-in | `{ [adapterId or 'microphone']: { [fieldKey]: { options, default, min, max, step, hidden, locked } } }`. `hidden` still sends the value, `locked` shows it but neither the person nor a preset, `initial` or `applySettings` can change it (set its value with `default`), and `options` on a free text field (voice, transcription model) turns it into a closed list. |
 | `initial` | defaults | a settings snapshot to start from |
 | `presets` | none | `[{ id, name, common, engines, platformId?, model? }]`, listed after the built-in presets in a picker above the platform. `common` holds the shared settings (`instructions`, `language`, `prefixPaddingMs`, `silenceDurationMs`) and `engines` each engine's own (`{ 'gemini-live': { voice: 'Puck' } }`). Without `platformId` or `model` a preset keeps the engine that is chosen. Choosing a preset resets everything it leaves out to the defaults, so one without `instructions` empties the system prompt. The component never saves presets itself. |
-| `features` | all on | `{ keyInput, demo, history, about, defaultPresets, tools, sampleTools, mcpServers, mcpRegistry }`. With `keyInput: false` keys only come from `credentials`; with `defaultPresets: false` only your presets are listed; with `tools: false` there is no tools group and nothing is declared to the model. `sampleTools: false` leaves out the three sample tools, `mcpServers: false` lets nobody add a server so that only yours in `mcpServers` are used, and `mcpRegistry: false` takes the registry search out of the server window, and the servers' icons with it. |
+| `features` | all on | `{ keyInput, demo, history, about, defaultPresets, tools, sampleTools, mcpServers, mcpRegistry }`. With `demo: false` the recorded sample conversation is left out and only the live API is offered, which is what a page people work with wants. With `keyInput: false` keys only come from `credentials`; with `defaultPresets: false` only your presets are listed; with `tools: false` there is no tools group and nothing is declared to the model. `sampleTools: false` leaves out the three sample tools, `mcpServers: false` lets nobody add a server so that only yours in `mcpServers` are used, and `mcpRegistry: false` takes the registry search out of the server window, and the servers' icons with it. |
 | `tools` | none | functions of your page the model can call: `[{ name, description, inputSchema, annotations, approval, run }]`, on from the start. See [Give the model your tools](#give-the-model-your-tools). |
 | `mcpServers` | none | MCP servers to connect when a live session starts: `[{ url, name, desc, icon, headers, timeouts }]`, on from the start. `icon` is an `https` address of a picture for the server. The values of `headers` are never shown, stored or handed back. |
 | `mcpRegistryUrl` | the official registry | the address of another registry to search in the server window |
-| `mcpOAuth` | none | `{ clientName, clientMetadataUrl }` for the sign-in to MCP servers, as MCP Inspector Web takes it |
+| `mcpOAuth` | none | `{ clientName, clientMetadataUrl }` for the sign-in to MCP servers, as MCP Inspector Web takes it. A sign-in comes back to the address of the page without the query it had (`?product=5` is gone), with `code` and `state` in its place. They are taken out of it, so do not use `code`, `state`, `error`, `iss` or `session_state` for a page of your own. If the login of your own site comes back to the same page, read them before you mount the playground. |
 | `toolSetup` | none | which MCP servers and tools are on, as `getToolSetup()` or `onToolSetupChange` gave it. Without it the sample tools are off, and your own `tools` and `mcpServers` are on. Saved servers connect when a live session starts, not when the page opens. |
-| `onToolSetupChange` | none | called with the tool setup whenever it changes. Save it and pass it back as `toolSetup`; it holds no token. |
+| `onToolSetupChange` | none | called with the tool setup whenever it changes. Save it and pass it back as `toolSetup`. It holds no header, and no query of an address, but the path of a server's address is in it as it is: treat it as a secret when a key is part of that path. |
 | `onSettingsChange` | none | called with a snapshot whenever the person changes a setting or picks a preset |
 | `onSavePreset` | none | shows a save button. The person names the preset and you get the current snapshot with its `name`; call `setPresets` to list it. |
 | `onDeletePreset` | none | shows a delete button on your presets (not the built-in ones) and hands you `{ id, name }` |
-| `onSessionEnd` | none | called with each finished session record that has at least one turn or note (no key, no audio) |
+| `onSessionEnd` | none | called with each finished session record that has at least one turn or note (no key, no audio; values under names like `password` or `token` are replaced with `[REDACTED]`) |
 
 ## Methods
 
@@ -197,7 +197,7 @@ With a short-lived token from your server, the real key never reaches the browse
 
 ## Typed keys
 
-Typed keys live in your site's storage. If people type keys into an embedded playground, a key they remember is readable by every script on your origin. Pass `credentials` and set `features: { keyInput: false }` so no key is ever typed into your page, or put the playground on its own subdomain and embed it with `<iframe src="https://voice.your.site/" allow="microphone">`.
+A typed key is kept in `sessionStorage` until the tab is closed. Scripts on your page can read it there. Pass `credentials` and set `features: { keyInput: false }` so no key is ever typed into your page, or put the playground on its own subdomain and embed it with `<iframe src="https://voice.your.site/" allow="microphone">`.
 
 ## Content security policy
 
