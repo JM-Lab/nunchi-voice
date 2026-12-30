@@ -203,7 +203,13 @@ function replyMessages(message, state) {
 }
 
 function createState() {
-  return { audioStartedResponses: new Set(), endedResponses: new Set(), chunkedResponses: new Set(), toolReplies: createToolReplies() };
+  return {
+    audioStartedResponses: new Set(),
+    endedResponses: new Set(),
+    chunkedResponses: new Set(),
+    clearedResponses: new Set(),
+    toolReplies: createToolReplies(),
+  };
 }
 
 function usageFromResponse(response) {
@@ -227,16 +233,17 @@ function responseDoneEvents(response, state) {
   const events = [];
   noteResponseEnd(state.toolReplies, response.id);
   if (response.status === 'cancelled') {
-    if (!state.endedResponses.has(response.id)) events.push({ type: 'audio.out.end', turnId: response.id });
+    events.push(...audioCutEvents(response.id, state));
     events.push({ type: 'bot.final', turnId: response.id, text: null, cancelled: true });
   }
+  if (state.clearedResponses.delete(response.id)) events.push(...audioEndEvents(response.id, state));
   if (response.status === 'failed') events.push(...failureEvents(response.status_details?.error));
   events.push({ type: 'usage', usage: usageFromResponse(response) });
   return events;
 }
 
 function audioStartEvents(message, state) {
-  if (!message.response_id || state.audioStartedResponses.has(message.response_id)) return [];
+  if (!message.response_id || state.audioStartedResponses.has(message.response_id) || state.endedResponses.has(message.response_id)) return [];
   state.audioStartedResponses.add(message.response_id);
   return [{ type: 'audio.out.start', turnId: message.response_id, itemId: message.item_id }];
 }
@@ -246,14 +253,26 @@ function audioChunkEvents(message, state) {
   return audioStartEvents(message, state);
 }
 
-function audioEndEvents(message, state) {
-  if (!message.response_id || state.endedResponses.has(message.response_id)) return [];
-  state.endedResponses.add(message.response_id);
-  return [{ type: 'audio.out.end', turnId: message.response_id }];
+function audioEndEvents(responseId, state) {
+  if (!responseId || state.endedResponses.has(responseId)) return [];
+  state.endedResponses.add(responseId);
+  return [{ type: 'audio.out.end', turnId: responseId }];
+}
+
+function audioCutEvents(responseId, state) {
+  const events = audioEndEvents(responseId, state);
+  if (!events.length || !state.audioStartedResponses.has(responseId)) return events;
+  return [{ type: 'interrupted', turnId: responseId }, ...events];
+}
+
+function audioClearedEvents(responseId, state) {
+  if (!state.toolReplies.openResponses.has(responseId)) return audioCutEvents(responseId, state);
+  state.clearedResponses.add(responseId);
+  return [];
 }
 
 function audioChunksDoneEvents(message, state) {
-  return state.chunkedResponses.has(message.response_id) ? audioEndEvents(message, state) : [];
+  return state.chunkedResponses.has(message.response_id) ? audioEndEvents(message.response_id, state) : [];
 }
 
 function speechEvents(type, message, state) {
@@ -298,8 +317,9 @@ function normalize(message, state) {
     case 'response.output_audio.done':
       return audioChunksDoneEvents(message, state);
     case 'output_audio_buffer.stopped':
+      return audioEndEvents(message.response_id, state);
     case 'output_audio_buffer.cleared':
-      return audioEndEvents(message, state);
+      return audioClearedEvents(message.response_id, state);
     case 'response.output_audio_transcript.delta':
     case 'response.output_text.delta':
       return [{ type: 'bot.partial', turnId: message.response_id, delta: message.delta }];

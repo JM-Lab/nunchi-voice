@@ -100,7 +100,7 @@ test('an interruption starts the next user turn before closing the reply, and th
   const normalize = normalizer();
   normalize({ serverContent: { inputTranscription: { text: 'Is it open late?' } } }, 100);
   normalize({ serverContent: { outputTranscription: { text: 'It usually' } } }, 900);
-  assert.deepEqual(types(normalize({ serverContent: { interrupted: true } }, 1500)), ['user.final', 'vad.start', 'audio.out.end', 'bot.final']);
+  assert.deepEqual(types(normalize({ serverContent: { interrupted: true } }, 1500)), ['user.final', 'vad.start', 'interrupted', 'audio.out.end', 'bot.final']);
   assert.deepEqual(types(normalize({ serverContent: { turnComplete: true } }, 1510)), []);
   assert.deepEqual(normalize({ serverContent: { inputTranscription: { text: 'Sorry' } } }, 1700), [{ type: 'user.partial', turnId: 'user-2', delta: 'Sorry' }]);
 });
@@ -128,7 +128,8 @@ test('voice activity messages mark speech exactly when the server sends them', (
   assert.deepEqual(normalize({ voiceActivity: { type: 'ACTIVITY_END' } }, 700), [{ type: 'vad.stop', turnId: 'user-1', inferred: false, at: 700 }]);
   normalize({ serverContent: { outputTranscription: { text: 'yo' } } }, 900);
   assert.deepEqual(types(normalize({ voiceActivity: { type: 'ACTIVITY_START' } }, 1000)), ['user.final', 'vad.start']);
-  assert.deepEqual(types(normalize({ serverContent: { interrupted: true } }, 1010)), ['audio.out.end', 'bot.final']);
+  assert.deepEqual(types(normalize({ serverContent: { interrupted: true } }, 1010)), ['interrupted', 'audio.out.end', 'bot.final']);
+  assert.deepEqual(types(normalize({ serverContent: { interrupted: true } }, 1020)), [], 'an answer is cut once');
 });
 
 test('the end of speech is placed where the server heard it in the audio stream, not when the message arrived', () => {

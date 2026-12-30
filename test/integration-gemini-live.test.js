@@ -141,6 +141,17 @@ test('speech over an answer cuts it and marks it interrupted', async () => {
   page.pressSession();
 });
 
+test('an answer that goes on under speech keeps its sound and is not marked', async () => {
+  const { page, socket } = await startGemini();
+  callerSpeaks(socket, 'Tell me a story');
+  modelAnswers(socket, 'Once upon a time');
+  socket.deliver({ voiceActivity: { type: 'ACTIVITY_START', audioOffset: '4.000s' } });
+  assert.equal(page.tags().includes('interrupted'), false);
+  assert.equal(page.metric(METRIC.interruptions), '0');
+  assert.ok(browser.audioContexts.at(-1).sources.every((source) => !source.stopped));
+  page.pressSession();
+});
+
 test('a thinking model shows that it is still working until its answer starts', async () => {
   const { page, socket } = await startGemini({ initial: { platformId: 'google', model: 'gemini-3.8-live-extended-thinking' } });
   assert.equal(socket.sent[0].setup.model, 'models/gemini-3.8-live-extended-thinking');

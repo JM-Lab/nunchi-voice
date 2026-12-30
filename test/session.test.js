@@ -287,6 +287,7 @@ test('a transport error shows as an error and a failed state, and the server han
   session.start();
   handlers.onMessage({ type: 'output_audio_buffer.started', response_id: 'resp_1' });
   handlers.onMessage({ type: 'input_audio_buffer.speech_started', item_id: 'item_2' });
+  handlers.onMessage({ type: 'output_audio_buffer.cleared', response_id: 'resp_1' });
   assert.ok(events.some((event) => event.type === 'interrupted'));
   assert.deepEqual(sent, [], 'no truncate is sent when the server truncates');
   handlers.onError('HTTP 401: bad key');
@@ -394,15 +395,17 @@ test('a secret inside a server event is masked in the raw log, and ordinary valu
   assert.equal(logged.item.value, 'ordinary text');
 });
 
-test('one answer is interrupted once however often speech starts over it', () => {
+test('speech over an answer is no interruption until the server cuts it', () => {
   const fixture = sessionOnFakeTransport(openaiRealtimeAdapter);
   fixture.handlers.onMessage({ type: 'session.created', session: {} });
   fixture.handlers.onMessage({ type: 'output_audio_buffer.started', response_id: 'resp_1' });
   fixture.handlers.onMessage({ type: 'input_audio_buffer.speech_started', item_id: 'item_1' });
-  fixture.handlers.onMessage({ type: 'output_audio_buffer.started', response_id: 'resp_1' });
   fixture.handlers.onMessage({ type: 'response.output_audio_transcript.delta', response_id: 'resp_1', delta: 'still talking' });
+  const interruptions = () => fixture.events.filter((event) => event.type === 'interrupted').length;
+  assert.equal(interruptions(), 0);
   fixture.handlers.onMessage({ type: 'input_audio_buffer.speech_started', item_id: 'item_2' });
-  assert.equal(fixture.events.filter((event) => event.type === 'interrupted').length, 1);
+  fixture.handlers.onMessage({ type: 'output_audio_buffer.cleared', response_id: 'resp_1' });
+  assert.equal(interruptions(), 1);
 });
 
 test('after a session has ended, nothing the connection still delivers reaches the listeners', () => {

@@ -33,7 +33,7 @@ An adapter exports one value. This is all the shared code reads.
 | `openRequest(settings, { tools })` | The request that opens the connection, with the tools declared in the provider's shape when there are any (2.1.1). It never holds a key |
 | `updateMessages(settings)` | Messages that change settings during a session (when `liveSettings` is true) |
 | `textMessages(text)` | Messages for typed text (when `textInput` is true) |
-| `interruptMessages({ itemId, playedMs })` | Messages to send when the person cuts in. An empty list if the server truncates by itself |
+| `interruptMessages({ itemId, playedMs })` | Messages to send when an answer is cut (`interrupted`). An empty list if the server truncates by itself |
 | `createState()`, `normalize(message, state, at)` | Turns a server message into a list of normalized events. An unknown message gives an empty list |
 | `accumulateUsage`, `estimateCost` | Adds up usage and prices it. For token pricing, use `addTokenUsage` and `tokenCost` from `src/lib/prices.js` |
 | `createMockScript(mockContent)` | The demo script (2.2) |
@@ -57,6 +57,7 @@ Rules for the events:
 - Send `vad.stop` only for a turn that announced `vad.start`, because reply delay is measured from `vad.stop`. `turns.js` takes care of this, and the contract test checks it with the demo. For a turn opened without announcing speech, such as words transcribed late, pass `announce: false` to `openUserTurn`.
 - When the server does not report the end of speech and you guess it from the transcript, mark that `vad.start` and `vad.stop` with `inferred: true`. The metrics do not measure reply delay from a guess: a transcript arrives later than the speech, so the number would come out close to 0, as it did with GPT-Live on the real server.
 - Send `audio.out.start` and `audio.out.end` when the sound really starts and stops. Text that arrives first is not the start of sound, and "all audio generated" is not its end. With OpenAI Realtime the text comes about 0.2 seconds early, and generation ends seconds before playback does. Gemini Live and GPT-Live send no such signal, so `turns.js` goes by the first audio or words.
+- Send `interrupted` just before `audio.out.end` when the server cut the answer, not whenever speech starts over it: a person can choose that the model keeps talking. It drops the sound still waiting to play and marks the answer in the conversation. GPT-Live does not report a cut, so its adapter takes words spoken over an answer as one.
 - `usage` may carry `contextRatio` (0 to 1), and the metrics then show how full the context is.
 - The `reason` of `disconnected` is `idle` (a long silence), `expired` (a time limit), `content` (a content limit) or `other`. To give a new reason its own sentence, add `disconnect.<reason>` in `src/i18n/` and one line to the table in `src/ui/conversation-panel.js`.
 - Audio that arrives in messages (`audioChunk`) is taken as 24 kHz PCM16 (`OUTPUT_SAMPLE_RATE` in `src/data/engines.js`, `src/audio/pcm-player.js`). For an engine with another rate, first let the adapter decide it.

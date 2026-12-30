@@ -68,3 +68,7 @@ export function closeBotTurn(turns) {
     { type: 'bot.final', turnId: bot.id, text: bot.text },
   ];
 }
+
+export function cutBotTurn(turns) {
+  return turns.bot ? [{ type: 'interrupted', turnId: turns.bot.id }, ...closeBotTurn(turns)] : [];
+}

@@ -39,7 +39,7 @@ function responseEntries({ text, voice, startMs, latencyMs, responseId, itemId, 
   };
   if (cutAfterWords !== null) {
     const cancelled = { id: responseId, status: 'cancelled', status_details: { type: 'cancelled', reason: 'turn_detected' }, usage };
-    entries.push({ delayMs: endMs + 150, message: { type: 'response.done', response: cancelled } });
+    entries.push({ delayMs: endMs + 10, message: { type: 'response.done', response: cancelled } });
     return { entries, endMs };
   }
   entries.push(

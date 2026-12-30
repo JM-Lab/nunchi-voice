@@ -10,7 +10,6 @@ export function createSession({ adapter, settings, transport, tools = [], prices
   const logSecrets = createRecordSecrets();
   const emitter = createEmitter();
   const adapterState = adapter.createState();
-  const interruptedTurns = new Set();
   const openToolCalls = new Map();
   let currentSettings = { ...settings };
   let startedAt = 0;
@@ -38,15 +37,9 @@ export function createSession({ adapter, settings, transport, tools = [], prices
     transport.send(message);
   }
 
-  function interruptBot(at) {
-    const bot = speakingBot;
-    speakingBot = null;
-    if (interruptedTurns.has(bot.turnId)) return;
-    interruptedTurns.add(bot.turnId);
-    if (!transport.capabilities?.serverTruncates) {
-      for (const message of adapter.interruptMessages({ itemId: bot.itemId, playedMs: at - bot.startedAt })) send(message);
-    }
-    emitter.emit('event', { type: 'interrupted', turnId: bot.turnId, at });
+  function truncateAnswer({ itemId, startedAt: answerStartedAt }, at) {
+    if (transport.capabilities?.serverTruncates) return;
+    for (const message of adapter.interruptMessages({ itemId, playedMs: at - answerStartedAt })) send(message);
   }
 
   function letGo() {
@@ -77,8 +70,8 @@ export function createSession({ adapter, settings, transport, tools = [], prices
     if (event.type === 'tool.call') openToolCalls.set(event.callId, { name: event.name, calledAt: event.at });
     emitter.emit('event', event);
     if (event.type === 'audio.out.start') speakingBot = { turnId: event.turnId, itemId: event.itemId, startedAt: event.at };
+    if (event.type === 'interrupted' && speakingBot?.turnId === event.turnId) truncateAnswer(speakingBot, event.at);
     if (event.type === 'audio.out.end' && speakingBot?.turnId === event.turnId) speakingBot = null;
-    if (event.type === 'vad.start' && speakingBot) interruptBot(event.at);
     if (event.type === 'tool.cancel') event.callIds.forEach((callId) => openToolCalls.delete(callId));
     if (event.type === 'usage') emitter.emit('cost', adapter.estimateCost(usageTotals, prices));
   }

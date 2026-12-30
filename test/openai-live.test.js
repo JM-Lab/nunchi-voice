@@ -227,7 +227,7 @@ test('new speech while the model talks is an interruption that ends the answer',
   types(output('Once upon a time', 1500, 2500), 1600);
   assert.deepEqual(tickTypes(2500), ['user.final']);
   types(output(' there was', 2500, 3000), 3000);
-  assert.deepEqual(types(input('wait', 3100, 3300), 3300), ['vad.start', 'audio.out.end', 'bot.final', 'user.partial']);
+  assert.deepEqual(types(input('wait', 3100, 3300), 3300), ['vad.start', 'interrupted', 'audio.out.end', 'bot.final', 'user.partial']);
 });
 
 test('words spoken before the answer but written down late do not count as an interruption', () => {

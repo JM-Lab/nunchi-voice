@@ -130,14 +130,27 @@ test('speech over an answer marks it interrupted, and the server does the cuttin
   callerSpeaks(channel, 'item_1', 'Tell me a long story');
   modelStarts(channel, 'resp_1', 'Once upon a time');
   channel.deliver({ type: 'input_audio_buffer.speech_started', item_id: 'item_2', audio_start_ms: 4000 });
+  channel.deliver({ type: 'output_audio_buffer.cleared', response_id: 'resp_1' });
   assert.ok(page.tags().includes('interrupted'));
   assert.equal(page.metric(METRIC.interruptions), '1');
   assert.deepEqual(channel.sentTypes(), [], 'over webrtc the server truncates, so the client sends nothing');
-  channel.deliver({ type: 'output_audio_buffer.cleared', response_id: 'resp_1' });
   channel.deliver({ type: 'response.done', response: { id: 'resp_1', status: 'cancelled', usage: USAGE } });
   assert.deepEqual(page.bubbleTexts('bot'), ['Once upon a time'], 'what was said stays');
   page.pressSession();
   assert.equal(page.storedRecords()[0].turns.find((turn) => turn.role === 'bot').interrupted, true);
+});
+
+test('an answer that goes on under speech, with interruptions off, is not marked', async () => {
+  const { page, channel } = await startRealtime();
+  channel.deliver({ type: 'response.created', response: { id: 'resp_1' } });
+  modelStarts(channel, 'resp_1', 'Once upon a time');
+  channel.deliver({ type: 'input_audio_buffer.speech_started', item_id: 'item_2', audio_start_ms: 4000 });
+  channel.deliver({ type: 'output_audio_buffer.cleared', response_id: 'resp_1' });
+  channel.deliver({ type: 'response.output_audio_transcript.done', response_id: 'resp_1', transcript: 'Once upon a time there was a lighthouse.' });
+  channel.deliver({ type: 'response.done', response: { id: 'resp_1', status: 'completed', usage: USAGE } });
+  assert.equal(page.tags().includes('interrupted'), false);
+  assert.equal(page.metric(METRIC.interruptions), '0');
+  page.pressSession();
 });
 
 test('settings that can change live are sent as an update without the model or the voice, and the rest ask for a new session', async () => {

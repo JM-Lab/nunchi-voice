@@ -6,6 +6,7 @@ import {
   addUserText,
   closeBotTurn,
   createTurns,
+  cutBotTurn,
   finalizeUserTurn,
   openBotTurn,
   openUserTurn,
@@ -147,7 +148,7 @@ function createState() {
 
 function bargeIn(state, at) {
   const events = [...finalizeUserTurn(state), ...openUserTurn(state, { inferred: true, at })];
-  return [...events, ...closeBotTurn(state)];
+  return [...events, ...cutBotTurn(state)];
 }
 
 function inputTranscriptEvents(text, state, at) {
@@ -179,7 +180,7 @@ function workEvents(interactionStatus, state) {
 
 function serverContentEvents(serverContent, state, at) {
   const events = [];
-  if (serverContent.interrupted) events.push(...(userIsSpeaking(state) ? closeBotTurn(state) : bargeIn(state, at)));
+  if (serverContent.interrupted) events.push(...(userIsSpeaking(state) ? cutBotTurn(state) : bargeIn(state, at)));
   if (serverContent.inputTranscription?.text) events.push(...inputTranscriptEvents(serverContent.inputTranscription.text, state, at));
   if (audioParts(serverContent).length) events.push(...openBotTurn(state));
   if (serverContent.outputTranscription?.text) events.push(...outputTranscriptEvents(serverContent.outputTranscription.text, state, at));
