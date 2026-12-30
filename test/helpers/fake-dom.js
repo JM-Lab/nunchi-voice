@@ -1,3 +1,5 @@
+const READING_TIME_MS = 1000;
+
 class FakeNode {
   constructor() {
     this.parentNode = null;
@@ -208,7 +210,7 @@ class FakeElement extends FakeNode {
   }
 
   dispatch(eventName, eventFields = {}) {
-    const event = { type: eventName, target: this, preventDefault() {}, ...eventFields };
+    const event = { type: eventName, target: this, timeStamp: performance.now() + READING_TIME_MS, preventDefault() {}, ...eventFields };
     for (const listener of this.listeners.get(eventName) ?? []) listener(event);
     return event;
   }

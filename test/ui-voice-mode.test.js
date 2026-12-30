@@ -175,3 +175,16 @@ test('calls that need an OK are asked about in voice mode, one after the other',
     ['second', 'deny'],
   ]);
 });
+
+test('a second press meant for one question does not answer the next one that takes its place', () => {
+  const { voice, container, calls } = setup();
+  const allow = (fields) => findByText(container.querySelector('.voice-ask'), 'button', 'Allow once').dispatch('click', fields);
+  voice.showToolCall({ callId: 'first', waitingFor: 'approval', toolName: 'rename', args: {} });
+  voice.showToolCall({ callId: 'second', waitingFor: 'approval', toolName: 'delete_all', args: {} });
+  allow();
+  voice.showToolCall({ callId: 'first', waitingFor: null });
+  allow({ timeStamp: performance.now() + 100 });
+  assert.deepEqual(calls, [['first', 'once']]);
+  allow();
+  assert.deepEqual(calls.at(-1), ['second', 'once']);
+});

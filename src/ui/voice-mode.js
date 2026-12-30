@@ -1,5 +1,6 @@
 import { element } from './dom.js';
 import { iconButton, labelWithIcon } from './icons.js';
+import { createPressGuard } from './press-guard.js';
 import { approvalNote, decisionButtons, needsDecision, shownText } from './tool-card.js';
 import { createVoiceCanvas } from './voice-canvas.js';
 
@@ -15,11 +16,16 @@ export function createVoiceMode(dialog, { translate, idFor, onLeave, onEnd, onTo
   const askedName = element('p', { className: 'voice-ask-name' });
   const askedArgs = element('pre', { className: 'tool-text' });
   const askedNote = element('p', { className: 'tool-note' });
+  const pressGuard = createPressGuard();
   const askRow = element('div', { className: 'voice-ask', role: 'group', 'aria-label': translate('voice.asking'), hidden: true }, [
     askedName,
     askedArgs,
     askedNote,
-    element('div', { className: 'tool-decision' }, decisionButtons({ translate, onDecide: (decision) => onToolDecision(firstAsked().callId, decision) })),
+    element(
+      'div',
+      { className: 'tool-decision' },
+      decisionButtons({ translate, pressGuard, onDecide: (decision) => onToolDecision(firstAsked().callId, decision) }),
+    ),
   ]);
   const leaveButton = iconButton('panels', translate('voice.leave'), { onClick: onLeave });
   const captionToggle = iconButton('captions', translate('voice.captions'), { className: 'ghost icon-button voice-round', onClick: onToggleCaptions });
@@ -35,6 +41,7 @@ export function createVoiceMode(dialog, { translate, idFor, onLeave, onEnd, onTo
   let userSpeaking = false;
   const runningTools = new Set();
   const askedCalls = new Map();
+  let shownCallId = null;
   let modelWorking = false;
   let onStandby = false;
   let frameRequest = null;
@@ -67,6 +74,8 @@ export function createVoiceMode(dialog, { translate, idFor, onLeave, onEnd, onTo
     else askedCalls.delete(call.callId);
     const asked = firstAsked();
     askRow.hidden = !asked;
+    if (asked && asked.callId !== shownCallId) pressGuard.restart();
+    shownCallId = asked?.callId ?? null;
     if (asked) {
       askedName.textContent = [asked.sourceLabel, asked.toolName].filter(Boolean).join(': ');
       askedArgs.textContent = shownText(asked.args);

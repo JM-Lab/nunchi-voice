@@ -23,9 +23,11 @@ export function shownText(value) {
   return typeof content === 'object' ? JSON.stringify(content, null, 2) : String(value);
 }
 
-export function decisionButtons({ translate, onDecide }) {
+export function decisionButtons({ translate, pressGuard, onDecide }) {
+  const decide = (press, decision) => pressGuard.counts(press) && onDecide(decision);
+  const onKeydown = (press) => press.repeat && press.preventDefault();
   return DECISIONS.map(({ decision, className }) =>
-    element('button', { type: 'button', className, onClick: () => onDecide(decision) }, translate(`tool.decide.${decision}`)),
+    element('button', { type: 'button', className, onClick: (press) => decide(press, decision), onKeydown }, translate(`tool.decide.${decision}`)),
   );
 }
 
@@ -80,14 +82,14 @@ function traceBlock({ translate, onShowTrace }) {
   };
 }
 
-export function createToolCard({ translate, name, args, onDecide = () => {}, onOpenServer = () => {}, onShowTrace = () => {} }) {
+export function createToolCard({ translate, name, args, pressGuard, onDecide = () => {}, onOpenServer = () => {}, onShowTrace = () => {} }) {
   const stateText = element('span', { role: 'status' });
   const sourceText = element('span', { className: 'tool-source' });
   const argsBlock = textBlock(translate('tool.arguments'));
   const resultBlock = textBlock(translate('tool.result'));
   const wire = traceBlock({ translate, onShowTrace });
   const openButton = iconButton('panels', translate('tool.openServer'), { className: 'ghost icon-button tool-open', onClick: () => onOpenServer() });
-  const decisionRow = element('div', { className: 'tool-decision', hidden: true }, decisionButtons({ translate, onDecide }));
+  const decisionRow = element('div', { className: 'tool-decision', hidden: true }, decisionButtons({ translate, pressGuard, onDecide }));
   const note = element('p', { className: 'tool-note', hidden: true });
   const shownName = element('span', { className: 'tool-name', title: name }, name);
   const root = element('article', { className: 'tool-card', part: 'tool-card' }, [
@@ -115,6 +117,7 @@ export function createToolCard({ translate, name, args, onDecide = () => {}, onO
   function showApproval(waitingFor) {
     const { isQuestionOpen, approvalBy, allowedWords } = approval;
     const isUndecided = needsDecision({ waitingFor, isQuestionOpen });
+    if (isUndecided && decisionRow.hidden) pressGuard.restart();
     decisionRow.hidden = !isUndecided;
     if (allowedWords) showNote(translate('tool.allowedBy', { words: allowedWords }));
     else if (allowedWords === '') showNote(translate('tool.allowedByVoice'));
