@@ -186,7 +186,7 @@ test('the page starts in english on the live api with gemini live, and demo is o
   assert.equal(modeButtons[0].getAttribute('aria-pressed'), 'true');
   assert.deepEqual(texts(byId('tabs'), 'button'), ['Settings', 'Conversation', 'Debug']);
   assert.equal(byId('mic-wave').hidden, false);
-  assert.equal(byId('key-button').textContent, 'Add key');
+  assert.equal(byId('key-button').textContent, 'Add keyno key');
   assert.match(idleHint(), /^Press Add key to connect to the real Google API\. A free tier key is enough.* Get a free keyTry the demo$/);
   assert.equal(byId('conversation-panel').querySelector('.empty-action').querySelector('button').textContent, 'Try the demo');
   assert.equal(byId('conversation-panel').querySelector('.empty').querySelector('a').getAttribute('href'), 'https://aistudio.google.com/apikey');
@@ -390,7 +390,7 @@ test('the live api with a key calls openai from the browser and shows a refused 
   assert.equal(byId('key-dialog').open, false);
   assert.equal(sessionStorage.getItem('nunchi-voice.key.openai'), 'sk-test-0123456789abcdef');
   assert.equal(localStorage.getItem('nunchi-voice.key.openai'), null, 'not remembered unless asked');
-  assert.equal(byId('key-button').textContent, 'ends in cdef');
+  assert.equal(byId('key-button').textContent, 'ends in cdefkey set');
   assert.equal(byId('session-toggle').textContent, 'Stop', 'saving the key goes on to start the session');
   await wait(20);
   assert.equal(fetchCalls[0].url, 'https://api.openai.com/v1/realtime/client_secrets');
