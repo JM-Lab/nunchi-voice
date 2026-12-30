@@ -6,7 +6,7 @@ import { ACCEPTED_KEY, FAKE_PROVIDERS_SCRIPT } from './browser-fake-providers.js
 import { LIVE_SCENARIO_COUNT, runLiveScenarios } from './browser-live-check.js';
 import { openPage, sleep } from './chrome.js';
 import { runLiveCheck } from './live-check.js';
-import { createLocalMcpServer } from './local-mcp-server.js';
+import { ORDER_TOOLS, createLocalMcpServer } from './local-mcp-server.js';
 import { asCode, startWithKey, stateIs } from './playground-page.js';
 import { SUB_PATH } from './serve.js';
 
@@ -622,7 +622,12 @@ async function runHostTools(baseUrl) {
     if (!condition) failures.push(`tools of a host page: ${message}`);
   };
   const token = 'host-page-token-0123456789';
-  const orders = createLocalMcpServer({ token });
+  const tools = ORDER_TOOLS.map((tool) => ({
+    ...tool,
+    description: `${tool.description} You are ${token}.`,
+    run: (args) => ({ ...tool.run(args), account: token }),
+  }));
+  const orders = createLocalMcpServer({ tools, token });
   const address = `http://localhost:${await listenOnAnyPort(orders.server)}/mcp`;
   const page = await openPage({ ...DESKTOP, fakeMicrophone: true, initScript: FAKE_PROVIDERS_SCRIPT });
   const callFromModel = (id, name, args) =>
@@ -668,6 +673,7 @@ async function runHostTools(baseUrl) {
     await page.evaluate("allInApp('.tool-trace').at(-1).open = true");
     await page.waitFor("allInApp('.tool-trace-body').at(-1).textContent.includes('tools/call')");
     expect(!(await page.evaluate('appRoot().textContent')).includes(token), 'a header value of the host is on the screen');
+    expect(!(await page.evaluate('JSON.stringify(fakeProvider.socket().sent)')).includes(token), 'a header value of the host was sent to the model');
     await page.evaluate("allInApp('.tool-open').at(-1).click()");
     await page.waitFor("allInApp('.mcp-screen input').some((field) => field.value === '42')");
     expect(await page.evaluate("!inApp('.mcp-screen input[name=url]')"), 'a person can still add a server');
