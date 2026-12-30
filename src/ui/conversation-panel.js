@@ -1,6 +1,7 @@
 import { element } from './dom.js';
 import { messageText } from './format.js';
 import { iconButton, labelWithIcon } from './icons.js';
+import { createPressGuard } from './press-guard.js';
 import { createToolCard } from './tool-card.js';
 
 const DISCONNECT_KEYS = { idle: 'disconnect.idle', expired: 'disconnect.expired', content: 'disconnect.content' };
@@ -14,6 +15,7 @@ function recordedToolState({ isError, state }) {
 export function createConversationPanel(container, { translate, onSendText, onVoiceMode, onToolDecision, onToolOpen, onToolTrace }) {
   const bubbles = new Map();
   const toolCards = new Map();
+  const pressGuard = createPressGuard();
   const list = element('div', { className: 'messages' });
   const emptyNote = element('p', { className: 'empty' });
   const textInput = element('input', { type: 'text', placeholder: translate('conversation.textPlaceholder') });
@@ -101,12 +103,17 @@ export function createConversationPanel(container, { translate, onSendText, onVo
       translate,
       name,
       args,
-      onDecide: (decision) => onToolDecision?.(callId, decision),
+      pressGuard,
+      onDecide: (decision) => {
+        pressGuard.restart();
+        onToolDecision?.(callId, decision);
+      },
       onOpenServer: () => onToolOpen?.(callId),
       onShowTrace: onToolTrace,
     });
     toolCards.set(callId, card);
     list.append(card.root);
+    pressGuard.restart();
     scrollToEnd();
     return card;
   }

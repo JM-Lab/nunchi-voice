@@ -170,3 +170,35 @@ test('a card shows the real name of a tool whose sent name had to change', () =>
     ],
   );
 });
+
+test('a press that was on its way when a question came up, or right after another answer, does not count', () => {
+  const { panel, decisions, cards } = setup();
+  const press = (index, fields) => findByText(cards()[index].querySelector('.tool-decision'), 'button', 'Allow once').dispatch('click', fields);
+  for (const callId of ['c1', 'c2']) {
+    panel.handle({ ...CALL, callId }, SUMMARY);
+    panel.showToolCall({ callId, state: 'waiting', waitingFor: 'approval' });
+  }
+  press(0, { timeStamp: performance.now() });
+  assert.deepEqual(decisions, []);
+  press(0);
+  press(1, { timeStamp: performance.now() });
+  assert.deepEqual(decisions, [['c1', 'once']]);
+  press(1);
+  assert.deepEqual(decisions.at(-1), ['c2', 'once']);
+});
+
+test('a key held down does not answer, and a card that moves the buttons makes them wait again', () => {
+  const { panel, decisions, cards } = setup();
+  panel.handle(CALL, SUMMARY);
+  panel.showToolCall({ callId: 'c1', state: 'waiting', waitingFor: 'approval' });
+  const button = findByText(cards()[0], 'button', 'Allow once');
+  let stopped = 0;
+  const preventDefault = () => (stopped += 1);
+  button.dispatch('keydown', { key: 'Enter', repeat: false, preventDefault });
+  button.dispatch('keydown', { key: 'Enter', repeat: true, preventDefault });
+  assert.equal(stopped, 1);
+  const alreadyPressed = performance.now() + 499;
+  panel.handle({ ...CALL, callId: 'c2' }, SUMMARY);
+  button.dispatch('click', { timeStamp: alreadyPressed });
+  assert.deepEqual(decisions, []);
+});

@@ -27,6 +27,7 @@ const TOOL_SCENARIOS = [
 ];
 const SAMPLE_TOOLS_SWITCH = 'inApp(\'input[id$="-tools-sample"]\')';
 const PHONE_SIDEWAYS = { width: 874, height: 300, mobile: true, scale: 2 };
+const PRESS_WAIT_MS = 600;
 const LINK_WAIT_MS = 1500;
 const TABS = ['settings', 'conversation', 'debug'];
 const RESIZE_SETTLE_MS = 400;
@@ -586,6 +587,7 @@ async function runServerScenario(baseUrl) {
     expect(orders.received.length === runsBefore, 'a tool ran before anybody allowed it');
     await checkLayout(page, expect, 'approval in voice mode');
     expect((await page.evaluate(cardState(0))) === 'asked', 'the model was not told to ask while the person talks');
+    await sleep(PRESS_WAIT_MS);
     await page.evaluate("inApp('.voice-ask button').click()");
     expect(
       await page.evaluate("!inApp('.voice-ask').checkVisibility() && allInApp('.bubble.user').at(-1).textContent.includes('Yes, go ahead.')"),
