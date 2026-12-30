@@ -18,6 +18,7 @@ import {
   addUserText,
   closeBotTurn,
   createTurns,
+  cutBotTurn,
   finalizeUserTurn,
   markUserTurnAnswered,
   openBotTurn,
@@ -189,7 +190,7 @@ function spokenBeforeBot(message, bot) {
 function newUserTurnEvents(message, state, at) {
   if (!state.bot) return openUserTurn(state, { inferred: true, at });
   if (spokenBeforeBot(message, state.bot)) return openUserTurn(state, { inferred: true, at, announce: false });
-  return [...openUserTurn(state, { inferred: true, at }), ...closeBotTurn(state)];
+  return [...openUserTurn(state, { inferred: true, at }), ...cutBotTurn(state)];
 }
 
 function inputDeltaEvents(message, state, at) {

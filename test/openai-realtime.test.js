@@ -77,6 +77,46 @@ test('a cancelled response closes the audio and the bubble and still reports usa
     ['audio.out.end', 'bot.final', 'usage'],
   );
   assert.equal(events[2].usage.outputAudioTokens, 50);
+  assert.deepEqual(
+    openaiRealtimeAdapter.normalize({ type: 'output_audio_buffer.started', response_id: 'resp_9' }, state),
+    [],
+    'an ended answer does not start',
+  );
+});
+
+test('an answer is cut once, by whichever message says so first, and not by speech alone', () => {
+  const cleared = { type: 'output_audio_buffer.cleared', response_id: 'resp_1' };
+  const cancelled = { type: 'response.done', response: { id: 'resp_1', status: 'cancelled' } };
+  for (const [first, second] of [
+    [cleared, cancelled],
+    [cancelled, cleared],
+  ]) {
+    const state = openaiRealtimeAdapter.createState();
+    const types = (message) => openaiRealtimeAdapter.normalize(message, state).map((event) => event.type);
+    types({ type: 'output_audio_buffer.started', response_id: 'resp_1' });
+    assert.deepEqual(types({ type: 'input_audio_buffer.speech_started', item_id: 'item_2' }), ['vad.start']);
+    assert.deepEqual(types(first).slice(0, 2), ['interrupted', 'audio.out.end']);
+    assert.equal(
+      types(second).some((type) => ['interrupted', 'audio.out.end'].includes(type)),
+      false,
+    );
+  }
+});
+
+test('speech clears the waiting sound, and the answer is cut only when the server does not go on with it', () => {
+  const eventsAfterSpeech = (messages) => {
+    const state = openaiRealtimeAdapter.createState();
+    const types = (message) => openaiRealtimeAdapter.normalize(message, state).map((event) => event.type);
+    types({ type: 'response.created', response: { id: 'resp_1' } });
+    types({ type: 'output_audio_buffer.started', response_id: 'resp_1' });
+    return messages.flatMap(types).filter((type) => ['interrupted', 'audio.out.end'].includes(type));
+  };
+  const cleared = { type: 'output_audio_buffer.cleared', response_id: 'resp_1' };
+  const doneAs = (status) => ({ type: 'response.done', response: { id: 'resp_1', status } });
+  assert.deepEqual(eventsAfterSpeech([cleared]), [], 'not known yet');
+  assert.deepEqual(eventsAfterSpeech([cleared, doneAs('cancelled')]), ['interrupted', 'audio.out.end']);
+  assert.deepEqual(eventsAfterSpeech([cleared, doneAs('completed')]), ['audio.out.end'], 'interruptions are off');
+  assert.deepEqual(eventsAfterSpeech([doneAs('completed'), cleared]), ['interrupted', 'audio.out.end'], 'the rest was made and never heard');
 });
 
 test('a failed response and a failed transcription show the reason without ending the session', () => {
