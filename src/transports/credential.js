@@ -1,5 +1,4 @@
 import { isPlainObject } from '../lib/plain-object.js';
-import { maskSecret } from '../lib/secret.js';
 
 function filledText(value) {
   return typeof value === 'string' && value.trim() ? value.trim() : null;
@@ -29,8 +28,4 @@ export function acceptsTypedKey(adapter) {
 export function checkCredential(adapter, credential) {
   if (adapter.credentialKinds.includes(credentialKind(credential))) return credential;
   throw new Error('error.credentialKind');
-}
-
-export function maskCredential(credential) {
-  return credential.token ? { token: maskSecret(credential.token) } : { apiKey: maskSecret(credential.apiKey) };
 }

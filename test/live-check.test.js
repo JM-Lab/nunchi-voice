@@ -93,7 +93,7 @@ test('a refusal from the provider, or a request outside the doorway, is a plain 
   assert.equal(outside.status, 502);
   const failures = host.takeFailures();
   assert.equal(failures.length, 2);
-  assert.match(failures[0], /^key host: HTTP 401: Incorrect API key provided: \*\*\*$/);
+  assert.match(failures[0], /^key host: HTTP 401: Incorrect API key provided: \[REDACTED\]$/);
   assert.match(failures[1], /nothing at \/credential/);
   assert.deepEqual(host.takeFailures(), [], 'failures are handed over once');
 });

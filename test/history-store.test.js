@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { MAX_HISTORY_RECORDS, createHistoryStore } from '../src/lib/history-store.js';
+import { withoutRecordSecrets } from '../src/lib/record-secrets.js';
 
 const STORAGE_KEY = 'nunchi-voice.history';
 
@@ -189,4 +190,25 @@ test('two tabs keep the sessions of each other', () => {
   firstTab.clear();
   secondTab.add(record('four'));
   assert.deepEqual(idsIn(firstTab), ['four'], 'a cleared history does not come back');
+});
+
+test('records kept by an earlier version lose their secret values', () => {
+  const storage = createMemoryStorage();
+  const history = createHistoryStore({ store: storage });
+  const turns = [
+    { role: 'tool', text: '', name: 'sign_in', args: '{"user":"kim","password":"hunter2-secret"}', output: 'ok' },
+    { role: 'bot', text: 'I used hunter2-secret.' },
+  ];
+  const events = [{ direction: 'client', at: 1, message: { item: { arguments: '{"password":"hunter2-secret"}' } } }];
+  history.add(record('old', { turns, events }));
+  history.add(record('plain', { turns: [{ role: 'user', text: 'hello' }] }));
+
+  history.rewrite(withoutRecordSecrets);
+
+  const kept = storage.getItem(STORAGE_KEY);
+  assert.equal(kept.includes('hunter2-secret'), false);
+  assert.match(kept, /"user\\":\\"kim/);
+  assert.equal(history.list().length, 2);
+  history.rewrite(withoutRecordSecrets);
+  assert.equal(storage.getItem(STORAGE_KEY), kept);
 });

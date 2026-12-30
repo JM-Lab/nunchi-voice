@@ -64,7 +64,7 @@ test('every engine declares the credentials it can connect with, and an engine t
 
 test('an http failure reads as its status and the provider words, with the secret taken out', async () => {
   const { httpErrorMessage, readBody, sendRequest } = await import('../src/transports/http.js');
-  assert.equal(httpErrorMessage(401, { error: { message: 'Bad key sk-secret-123' } }, 'sk-secret-123'), 'HTTP 401: Bad key ***');
+  assert.equal(httpErrorMessage(401, { error: { message: 'Bad key sk-secret-123' } }, 'sk-secret-123'), 'HTTP 401: Bad key [REDACTED]');
   assert.equal(httpErrorMessage(502, '  Bad gateway  ', 'sk-secret-123'), 'HTTP 502: Bad gateway');
   assert.equal(httpErrorMessage(500, '', 'sk-secret-123'), 'HTTP 500');
   assert.equal(httpErrorMessage(500, null, 'sk-secret-123'), 'HTTP 500');

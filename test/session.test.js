@@ -389,7 +389,7 @@ test('a secret inside a server event is masked in the raw log, and ordinary valu
     item: { value: 'ordinary text' },
   });
   const logged = raws.find((entry) => entry.message.type === 'session.created').message;
-  assert.deepEqual(logged.session.client_secret, { value: 'ek_123...cdef', expires_at: 1 });
+  assert.equal(logged.session.client_secret, '[REDACTED]', 'not even a part of a secret is kept');
   assert.equal(logged.session.instructions, 'Be brief.');
   assert.equal(logged.item.value, 'ordinary text');
 });

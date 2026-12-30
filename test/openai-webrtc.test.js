@@ -4,7 +4,6 @@ import { buildLiveSessionConfig, openaiLiveAdapter } from '../src/adapters/opena
 import { openaiRealtimeAdapter } from '../src/adapters/openai-realtime.js';
 import { microphoneConstraints, openMicrophone } from '../src/audio/microphone.js';
 import { defaultSettings } from '../src/lib/fields.js';
-import { maskSecret } from '../src/lib/secret.js';
 import { createOpenAiWebRtcTransport } from '../src/transports/openai-webrtc.js';
 import { createManualClock } from './helpers/manual-clock.js';
 
@@ -146,7 +145,7 @@ test('no key or client secret ever reaches the raw log', async () => {
   const logged = JSON.stringify(fixture.raws);
   assert.ok(!logged.includes('sk-proj-abcdefghijklmnop'));
   assert.ok(!logged.includes('ek_1234567890abcdef'));
-  assert.ok(logged.includes('ek_123...cdef'));
+  assert.ok(logged.includes('[REDACTED]'));
   assert.deepEqual(
     fixture.raws.map((entry) => `${entry.direction} ${entry.message.type} ${entry.message.status ?? ''}`.trim()),
     ['client http.request', 'server http.response 200', 'client http.request', 'server http.response 201'],
@@ -289,12 +288,6 @@ test('mute turns the microphone track off and close releases everything', async 
   assert.equal(fixture.transport.capabilities.serverTruncates, true);
 });
 
-test('secrets are masked to their ends', () => {
-  assert.equal(maskSecret('ek_1234567890abcdef'), 'ek_123...cdef');
-  assert.equal(maskSecret('short'), '***');
-  assert.equal(maskSecret(undefined), '***');
-});
-
 test('the microphone is opened with the personal processing settings', async () => {
   const settings = { echoCancellation: true, noiseSuppression: false, autoGainControl: true };
   assert.deepEqual(microphoneConstraints(settings), { audio: settings });
@@ -389,7 +382,7 @@ test('an error from the provider never repeats the key', async () => {
     responses: [fakeResponse(401, { error: { message: 'Incorrect API key provided: sk-proj-abcdefghijklmnop.' } })],
   });
   await fixture.transport.open(realtimeRequest(), fixture.handlers);
-  assert.deepEqual(fixture.errors, ['HTTP 401: Incorrect API key provided: ***.']);
+  assert.deepEqual(fixture.errors, ['HTTP 401: Incorrect API key provided: [REDACTED].']);
   assert.ok(!JSON.stringify(fixture.raws).includes('sk-proj-abcdefghijklmnop'), 'the logged response body hides it too');
 });
 

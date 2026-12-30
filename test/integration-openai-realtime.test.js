@@ -225,7 +225,7 @@ test('a refused key is one readable error with the key taken out, and the microp
   page.typeKey('sk-wrong-key-for-this-test-000000');
   await settle(5);
   assert.equal(page.sessionState(), 'failed');
-  assert.deepEqual(page.notes(), ['Error: HTTP 401: Incorrect API key provided: Bearer ***']);
+  assert.deepEqual(page.notes(), ['Error: HTTP 401: Incorrect API key provided: Bearer [REDACTED]']);
   assert.equal(page.everythingKept().includes('sk-wrong-key-for-this-test-000000'), false);
   assert.equal(browser.microphones.at(-1).stopped, true);
   assert.equal(page.field('key-button').disabled, false, 'the key can be changed at once');

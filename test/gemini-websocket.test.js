@@ -125,8 +125,8 @@ test('a key first buys a one-use token, then the socket opens with that token an
     ['http.request', 'http.response', 'websocket.open'],
   );
   assert.equal(raws[1].message.status, 200);
-  assert.equal(raws[1].message.body.name, 'auth_t...5678');
-  assert.match(raws[2].message.url, /access_token=auth_t\.\.\.5678$/);
+  assert.equal(raws[1].message.body.name, '[REDACTED]');
+  assert.match(raws[2].message.url, /access_token=\[REDACTED\]$/);
 });
 
 test('a failed token request is a readable error and never falls back to the key in the url', async () => {
@@ -460,7 +460,7 @@ test('a close reason that repeats the token is shown and logged without it', asy
   const { socket, errors, raws } = await openTransport();
   socket.fire('open');
   socket.fire('close', { code: 1008, reason: `Bad token ${ISSUED_TOKEN}` });
-  assert.deepEqual(errors, ['WebSocket 1008: Bad token ***']);
+  assert.deepEqual(errors, ['WebSocket 1008: Bad token [REDACTED]']);
   assert.ok(!JSON.stringify(raws).includes(ISSUED_TOKEN));
 });
 
