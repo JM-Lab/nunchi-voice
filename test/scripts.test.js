@@ -107,6 +107,7 @@ test('the dev server serves files with their types, redirects the bare sub-path 
     assert.deepEqual(await typeOf('/tools/app/data.bin'), [200, 'application/octet-stream']);
     assert.equal((await typeOf('/tools/app/missing.js'))[0], 404);
     assert.equal((await typeOf('/'))[0], 404);
+    for (const path of ['//', '//[']) assert.equal((await typeOf(path))[0], 404, 'an address that is none does not stop the server');
     const redirect = await fetch(`${base}/tools/app`, { redirect: 'manual' });
     assert.equal(redirect.status, 301);
     assert.equal(redirect.headers.get('location'), '/tools/app/');
