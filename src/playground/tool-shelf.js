@@ -35,6 +35,7 @@ export function createToolShelf({
   const undecided = new Map();
   const madeCalls = new Map();
   const approvals = new Map();
+  let isTellingDecision = false;
   const proxy = createMcpProxy({
     setup: toolSetup,
     servers: mcpServers,
@@ -77,7 +78,8 @@ export function createToolShelf({
     return waitForButton(call);
   }
 
-  function decideOn(call, { tool }) {
+  function decideOn(madeCall, { tool }) {
+    const call = { ...madeCall, tool };
     const isButtonOnly = tool.annotations.destructiveHint === true;
     const isModelAsking = isTalking() || (isButtonOnly && hasLiveModel());
     if (!isModelAsking) return askByButton(call, isButtonOnly);
@@ -128,7 +130,9 @@ export function createToolShelf({
     showAgain(callId);
     if (!modelHasToKnow) return;
     const place = approvals.get(callId)?.approvalBy === 'button' ? 'pressed' : 'say';
+    isTellingDecision = true;
     onSay(translate(`tool.${place}.${decision === 'deny' ? 'deny' : 'allow'}`));
+    isTellingDecision = false;
   }
 
   async function run({ callId, name, args, argsText }, answer) {
@@ -140,7 +144,7 @@ export function createToolShelf({
   }
 
   function handle(event, answer) {
-    spoken.hear(event);
+    if (!isTellingDecision) spoken.hear(event);
     if (event.type === 'tool.call') run(event, answer);
     if (event.type === 'tool.cancel') event.callIds.forEach(proxy.cancel);
   }

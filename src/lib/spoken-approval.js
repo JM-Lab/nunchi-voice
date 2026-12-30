@@ -13,8 +13,8 @@ function inKeyOrder(value) {
   );
 }
 
-function requestOf({ sourceId, toolName, args }) {
-  return JSON.stringify([sourceId, toolName, inKeyOrder(args)]);
+function requestOf({ sourceId, toolName, args, tool }) {
+  return JSON.stringify([sourceId, toolName, inKeyOrder(args), tool]);
 }
 
 export function createSpokenApproval({ clock, timeoutMs = DEFAULT_TIMEOUT_MS, onClose = () => {} }) {
