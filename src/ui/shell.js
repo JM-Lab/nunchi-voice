@@ -42,6 +42,7 @@ export function createShell(target, { idFor, stylesheetUrl }) {
     element('section', { className: 'panel conversation', dataset: { tab: 'conversation' } }, [
       element('div', { className: 'conversation-head' }, [
         part('sessionModel', 'span', { className: 'session-model' }),
+        part('sessionCost', 'span', { className: 'session-cost', hidden: true }),
         element('div', { className: 'session-controls' }, [
           part('sessionState', 'span', { className: 'state', role: 'status' }),
           part('soundToggle', 'button', { type: 'button', className: 'ghost icon-button' }),
@@ -64,6 +65,7 @@ export function createShell(target, { idFor, stylesheetUrl }) {
       element('div', { className: 'header-tools' }, [
         part('connectionSwitch', 'div', { className: 'segmented', role: 'group' }),
         part('historyToggle', 'button', { type: 'button', className: 'ghost icon-button', 'aria-expanded': 'false', 'aria-controls': idFor('history') }),
+        part('usageLink', 'a', { className: 'icon-button icon-link', target: '_blank', rel: 'noopener', hidden: true }),
         part('aboutToggle', 'button', { type: 'button', className: 'ghost icon-button', 'aria-expanded': 'false', 'aria-controls': idFor('about') }),
         part('themeToggle', 'button', { type: 'button', className: 'ghost icon-button theme-toggle' }),
         part('languageToggle', 'button', { type: 'button', className: 'ghost collapsible language-toggle' }),

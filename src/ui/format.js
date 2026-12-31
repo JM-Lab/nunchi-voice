@@ -1,13 +1,25 @@
+import { isPartialCost } from '../lib/cost.js';
+
 export const MIDDLE_DOT = ' · ';
 
 export function secondsText(milliseconds, translate, digits = 2) {
   return typeof milliseconds === 'number' ? translate('format.seconds', { value: (milliseconds / 1000).toFixed(digits) }) : null;
 }
 
+export function countText(count) {
+  return Math.round(count).toLocaleString('en-US');
+}
+
 export function messageText(message, translate) {
   return translate.has(message) ? translate(message) : message;
 }
 
-export function dollarsText(amount) {
-  return typeof amount === 'number' ? `$${amount.toFixed(4)}` : null;
+export function dollarsText({ dollars, isPartial }, translate) {
+  if (typeof dollars !== 'number') return null;
+  const amount = `$${dollars.toFixed(4)}`;
+  return isPartial ? translate('format.atLeast', { amount }) : amount;
+}
+
+export function costText({ dollars, parts }, translate) {
+  return dollarsText({ dollars, isPartial: isPartialCost(dollars, parts) }, translate);
 }

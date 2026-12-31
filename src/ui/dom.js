@@ -30,3 +30,13 @@ export function replaceKeepingScroll(container, children) {
   container.replaceChildren(...children);
   container.scrollTop = scrollTop;
 }
+
+export function placeChildren(container, nodes) {
+  for (const child of [...container.children]) if (!nodes.includes(child)) child.remove();
+  nodes.forEach((node, index) => {
+    const standing = container.children[index];
+    if (standing === node) return;
+    if (standing) standing.before(node);
+    else container.append(node);
+  });
+}

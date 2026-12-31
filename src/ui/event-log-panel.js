@@ -43,7 +43,7 @@ function previewText(entry) {
   return findText(message, PREVIEW_TEXT_DEPTH);
 }
 
-export function createEventLogPanel(container, { translate }) {
+export function createEventLogPanel(container, { translate, isSaved = false }) {
   const entries = [];
   const filters = { text: '', direction: 'all', hideAudio: true };
   const list = element('ol', { className: 'log-rows' });
@@ -79,8 +79,7 @@ export function createEventLogPanel(container, { translate }) {
     entry.row.append(entry.detail);
   }
 
-  function append({ direction, message, at, audio = false }) {
-    emptyNote.remove();
+  function addRow({ direction, message, at, audio = false }) {
     const arrow = direction === 'client' ? '↑' : '↓';
     const row = element('li', { className: `log-row ${direction}` });
     const entry = { direction, message, at, audio, row, detail: null };
@@ -96,7 +95,17 @@ export function createEventLogPanel(container, { translate }) {
     entries.push(entry);
     list.append(row);
     if (entries.length > MAX_ROWS) entries.shift().row.remove();
-    if (!row.hidden) list.scrollTop = list.scrollHeight;
+    return row;
+  }
+
+  function append(entry) {
+    emptyNote.remove();
+    if (!addRow(entry).hidden) list.scrollTop = list.scrollHeight;
+  }
+
+  function add(savedEntries) {
+    if (savedEntries.length) emptyNote.remove();
+    savedEntries.forEach(addRow);
   }
 
   function reset() {
@@ -151,9 +160,9 @@ export function createEventLogPanel(container, { translate }) {
       }),
       translate('log.hideAudio'),
     ]),
-    element('div', { className: 'log-actions' }, [copyButton, iconButton('trash', translate('log.clear'), { onClick: reset })]),
+    element('div', { className: 'log-actions' }, [copyButton, isSaved ? null : iconButton('trash', translate('log.clear'), { onClick: reset })]),
   ]);
 
   container.replaceChildren(element('h2', {}, translate('log.title')), toolbar, emptyNote, list);
-  return { append, reset };
+  return { append, add, reset };
 }

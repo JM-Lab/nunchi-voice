@@ -5,6 +5,20 @@ import { createSessionRecorder } from '../src/lib/session-record.js';
 const SETTINGS = { model: 'gemini-3.8-live', voice: 'Kore' };
 const NO_LATENCY = { latencyByTurn: {} };
 
+const COST_PARTS = [
+  {
+    part: 'voice',
+    model: 'gemini-3.8-live',
+    pricesId: 'lfewv',
+    pricesDate: '2026-12-31',
+    since: 0,
+    price: { textInputPerMillion: 0.75, cachedTextInputPerMillion: 0.0375 },
+    usage: { inputTextTokens: 2800, cachedTextTokens: 0, inputOtherTokens: 12 },
+    dollars: 0.0021,
+    missing: ['otherInputPerMillion'],
+  },
+];
+
 function createRecorder() {
   return createSessionRecorder({
     startedAt: '2026-11-25T12:00:00.000Z',
@@ -28,7 +42,7 @@ test('a session becomes one record with its turns, delays, notes and totals', ()
   recorder.recordEvent({ type: 'user.final', turnId: 'typed-1', text: 'thanks', typed: true }, NO_LATENCY);
   recorder.recordEvent({ type: 'error', message: 'Connection closed (1011)' }, NO_LATENCY);
   assert.equal(recorder.isEmpty(), false);
-  const record = recorder.finish({ summary: { sessionSeconds: 12.34, botTurns: 1, averageLatencyMs: 512.6 }, cost: 0.0021 });
+  const record = recorder.finish({ summary: { sessionSeconds: 12.34, botTurns: 1, averageLatencyMs: 512.6 }, cost: 0.0021, costParts: COST_PARTS });
   assert.equal(record.id, '2026-11-25T12:00:00.000Z');
   assert.equal(record.durationMs, 12340);
   assert.equal(record.model, 'gemini-3.8-live');
@@ -39,6 +53,7 @@ test('a session becomes one record with its turns, delays, notes and totals', ()
   ]);
   assert.deepEqual(record.notes, ['Connection closed (1011)']);
   assert.equal(record.cost, 0.0021);
+  assert.deepEqual(record.costParts, COST_PARTS, 'every number is kept, also under names with token in them');
   assert.deepEqual(record.settings, SETTINGS);
   assert.notEqual(record.settings, SETTINGS, 'the settings are a copy');
 });
@@ -102,9 +117,9 @@ test('raw events are kept without audio or empty messages, long strings are cut 
   assert.match(early.events[1].message.sdp, /^v{4000}\.\.\. \(5000 chars\)$/);
   assert.match(early.events[1].message.parts[0], /\(5000 chars\)$/);
   assert.equal(early.droppedEvents, 0);
-  for (let i = 0; i < 400; i++) recorder.recordRaw({ direction: 'server', message: { index: i }, at: 100 + i });
+  for (let i = 0; i < 3100; i++) recorder.recordRaw({ direction: 'server', message: { index: i }, at: 100 + i });
   const late = recorder.finish({ summary: { sessionSeconds: 1 }, cost: null });
-  assert.equal(late.events.length, 300);
+  assert.equal(late.events.length, 3000);
   assert.equal(late.droppedEvents, 102);
-  assert.deepEqual(late.events.at(-1).message, { index: 399 });
+  assert.deepEqual(late.events.at(-1).message, { index: 3099 });
 });

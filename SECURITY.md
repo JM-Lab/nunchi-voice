@@ -7,5 +7,6 @@ Fixes go into the latest release. How keys are handled: [Your API key](README.md
 What stays in the browser:
 
 - A typed key is kept in `sessionStorage` only, and goes when you close the tab. It is never written into history, settings snapshots, host callbacks or the event log.
-- Session history is on by default and kept in `IndexedDB` (the latest 30 sessions): transcripts, settings including the system prompt, metrics and raw events, never the key or audio. Clear it from the history panel, or turn it off for an embedded playground with `features: { history: false }`.
+- Session history is on by default and kept in `IndexedDB` (the latest 500 sessions, saved while they run): transcripts, settings including the system prompt, metrics and up to 3,000 raw events each, never the key or audio. Clear it from the history panel or the usage page, or turn it off for an embedded playground with `features: { history: false }`.
+- What live sessions used is kept in `IndexedDB` too: time, model, amounts, price and cost, never what was said. It stays when you delete a session from the history. Delete it on the usage page, or turn it off with `features: { history: false }`.
 - MCP servers you connect stay in `localStorage`, with the names of their headers. In the server window, a header value or tool input marked **Secret**, which is the default, goes when you close the tab. Unmarked, it stays in `localStorage` until you remove the server. OAuth tokens and client secrets always go with the tab.

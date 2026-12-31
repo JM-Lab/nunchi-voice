@@ -1,9 +1,12 @@
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { createStaticServer } from '../bin/static-server.js';
 import { mockContentFor } from '../src/i18n/mock-content.js';
 import { ACCEPTED_KEY, FAKE_PROVIDERS_SCRIPT } from './browser-fake-providers.js';
 import { LIVE_SCENARIO_COUNT, runLiveScenarios } from './browser-live-check.js';
+import { USAGE_SCENARIO_COUNT, runUsageScenarios } from './browser-usage-check.js';
 import { openPage, sleep } from './chrome.js';
 import { runLiveCheck } from './live-check.js';
 import { ORDER_TOOLS, createLocalMcpServer } from './local-mcp-server.js';
@@ -194,7 +197,7 @@ async function checkHistory(page, expect, prefix) {
   expect((await page.evaluate(count('[part="history"] .record'))) === 1, 'the history drawer does not list the session');
   await checkLayout(page, expect, 'history drawer');
   await page.evaluate('inApp(\'[part="history"] .record-open\').click()');
-  expect(await page.evaluate('inApp(\'[part="history"]\').hidden'), 'opening a record did not close the drawer');
+  await page.waitFor('inApp(\'[part="history"]\').hidden').catch(() => expect(false, 'opening a record did not close the drawer'));
   expect((await page.evaluate(count('.bubble'))) === records[0]?.turns.length, 'the reopened record shows a different number of turns');
   expect((await page.evaluate(count('.system-note.neutral'))) === 1, 'the reopened record has no heading');
 }
@@ -875,13 +878,53 @@ async function runPageLink(baseUrl) {
   return failures;
 }
 
+async function runPriceFile() {
+  const failures = [];
+  const expect = (condition, message) => condition || failures.push(`price file: ${message}`);
+  const directory = mkdtempSync(join(tmpdir(), 'nunchi-voice-prices-'));
+  const pricesFile = join(directory, 'prices.json');
+  const priceVoice = (activePerMinute, pricesDate) =>
+    writeFileSync(pricesFile, JSON.stringify({ pricesDate, prices: { 'gpt-live-1.2': { activePerMinute } } }));
+  const comeBack = "window.dispatchEvent(new Event('focus'))";
+  const shows = (text) => `inApp('.price-table').textContent.includes('${text}')`;
+  priceVoice(6, '2027-01-15');
+  const priceServer = createStaticServer({ subPath: SUB_PATH, pricesFile });
+  const address = `http://127.0.0.1:${await listenOnAnyPort(priceServer)}${SUB_PATH}/?lang=en`;
+  const page = await openPage(DESKTOP);
+  try {
+    await page.goto(address);
+    await page.waitFor(shows('2027-01-15'));
+    await page.evaluate(chooseEngine('openai', 'gpt-live-1.2'));
+    await page.evaluate(click('session-toggle'));
+    await page.waitFor("inApp('[part=\"metrics\"]').textContent.includes('$')");
+    priceVoice(60, '2027-02-01');
+    await page.evaluate(comeBack);
+    await page.waitFor("allInApp('dt.cost-part small').length === 1");
+    expect(await page.evaluate(shows('2027-02-01')), 'the new prices are not named');
+    expect((await page.evaluate(textOf('dt.cost-part small'))).includes('2027-01-15'), 'the first line does not say which prices it was counted with');
+    expect(page.problems.length === 0, `console problems: ${page.problems.join(' | ')}`);
+    rmSync(pricesFile);
+    await page.evaluate(comeBack);
+    await sleep(300);
+    expect(await page.evaluate(shows('2027-02-01')), 'a price file that is gone changed the prices');
+  } catch (error) {
+    failures.push(`price file: ${error.message}`);
+  } finally {
+    await page.close();
+    priceServer.close();
+    rmSync(directory, { recursive: true, force: true });
+  }
+  return failures;
+}
+
 const server = createStaticServer({ subPath: SUB_PATH });
 const baseUrl = `http://127.0.0.1:${await listenOnAnyPort(server)}${SUB_PATH}/`;
 const CHECKS = {
   screens: { size: SCENARIOS.length, run: () => SCENARIOS.map((scenario) => runScenario(scenario, baseUrl)) },
   tools: { size: TOOL_SCENARIOS.length, run: () => TOOL_SCENARIOS.map((scenario) => runToolScenario(scenario, baseUrl)) },
   servers: { size: 5, run: () => [runServerScenario(baseUrl), runHostTools(baseUrl), runTwoTabs(baseUrl), runKeptRecords(baseUrl), runPageLink(baseUrl)] },
-  hosts: { size: 4, run: () => [runTurnedPhone(baseUrl), runEmbedded(baseUrl), runParts(baseUrl), runReadmePage()] },
+  hosts: { size: 5, run: () => [runTurnedPhone(baseUrl), runEmbedded(baseUrl), runParts(baseUrl), runReadmePage(), runPriceFile()] },
+  usage: { size: USAGE_SCENARIO_COUNT, run: () => [runUsageScenarios(baseUrl)] },
   live: { size: LIVE_SCENARIO_COUNT + 1, run: () => [runLiveScenarios(baseUrl), rehearseLiveCheck(baseUrl)] },
 };
 const only = process.argv.find((argument) => argument.startsWith('--only='))?.slice('--only='.length);

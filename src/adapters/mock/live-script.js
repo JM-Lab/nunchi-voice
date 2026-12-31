@@ -7,6 +7,8 @@ const CLOSED_AFTER_MS = 120;
 const DELEGATED_AFTER_MS = 420;
 const TOOL_CALL_AFTER_MS = 520;
 const DELEGATION_ID = 'item_delegation_1';
+const CALL_USAGE = { input_tokens: 420, input_tokens_details: { cached_tokens: 0 }, output_tokens: 24, total_tokens: 444 };
+const REPLY_USAGE = { input_tokens: 480, input_tokens_details: { cached_tokens: 0 }, output_tokens: 36, total_tokens: 516 };
 
 function inputEntries(text, startMs) {
   const pieces = groupPieces(wordPieces(text), 2);
@@ -76,7 +78,7 @@ function callEntries(toolScene, startMs) {
     },
     backendEntry(delegatedAtMs + 20, { type: 'response.created', response: { ...response, status: 'in_progress' } }),
     backendEntry(callAtMs, { type: 'response.output_item.done', output_index: 0, item }),
-    backendEntry(callAtMs + 20, { type: 'response.completed', response: { ...response, status: 'completed' } }),
+    backendEntry(callAtMs + 20, { type: 'response.completed', response: { ...response, status: 'completed', usage: CALL_USAGE } }),
   ];
   return { entries, callAtMs };
 }
@@ -87,7 +89,7 @@ function continuedEntries(text, startMs, answeredAtMs) {
   return [
     backendEntry(startMs + 20, { type: 'response.created', response: { ...response, status: 'in_progress' } }),
     backendEntry(answeredAtMs - 60, { type: 'response.output_item.done', output_index: 0, item }),
-    backendEntry(answeredAtMs - 40, { type: 'response.completed', response: { ...response, status: 'completed' } }),
+    backendEntry(answeredAtMs - 40, { type: 'response.completed', response: { ...response, status: 'completed', usage: REPLY_USAGE } }),
   ];
 }
 

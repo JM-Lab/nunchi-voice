@@ -17,6 +17,8 @@ const DYNAMIC_KEY_PREFIXES = [
   'state.',
   'tab.',
   'connection.',
+  'cost.',
+  'leftOut.',
   'tool.state.',
   'tool.say.',
   'tool.pressed.',

@@ -22,6 +22,7 @@ const RECORDS = [
     notes: [],
     summary: { botTurns: 4, averageLatencyMs: 482 },
     cost: 0.0039,
+    costParts: [{ missing: [] }],
   },
   {
     id: 'a',
@@ -47,7 +48,7 @@ function render(overrides = {}) {
   renderHistoryPanel(container, {
     translate,
     records: RECORDS,
-    maxRecords: 30,
+    maxRecords: 500,
     sessionActive: false,
     formatDate: (isoDate) => `date ${isoDate.slice(11, 16)}`,
     engineLabel: (adapterId) => `engine ${adapterId}`,
@@ -63,7 +64,7 @@ function render(overrides = {}) {
 
 test('each saved session shows when, which engine, how it went and its first words', () => {
   const { container } = render();
-  assert.match(texts(container, '.hint')[0], /The latest 30 are kept and older ones are deleted\. Audio is not saved\.$/);
+  assert.match(texts(container, '.hint')[0], /The latest 30 are listed here\. Past 500, the oldest are deleted\. Audio is not saved\.$/);
   const [live, demo] = container.querySelectorAll('.record');
   assert.equal(live.querySelector('.record-title').textContent, 'date 12:30Live API');
   assert.deepEqual(texts(live, '.record-detail'), ['engine gemini-live · gemini-3.8-live', '1m 12s · 4 replies · 0.48s average delay · $0.0039']);
@@ -116,4 +117,17 @@ test('a record with nothing said shows its first note, or no preview at all', ()
   const [failed, silent] = container.querySelectorAll('.record');
   assert.equal(failed.querySelector('.record-preview').textContent, 'HTTP 401: bad key');
   assert.equal(silent.querySelector('.record-preview'), null);
+});
+
+test('a cost that leaves something out says so in the list', () => {
+  const [record] = RECORDS;
+  const { container } = render({
+    records: [
+      { ...record, costParts: [{ missing: ['otherInputPerMillion'] }] },
+      { ...record, costParts: undefined },
+    ],
+  });
+  const [partial, earlier] = texts(container, '.record-detail').filter((detail) => detail.includes('$'));
+  assert.ok(partial.endsWith('$0.0039 or more'));
+  assert.ok(earlier.endsWith('$0.0039'), 'a record from before the cost lines opens as it was');
 });

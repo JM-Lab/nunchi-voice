@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { findAdapter } from '../src/adapters/index.js';
-import { MODEL_PRICES } from '../src/data/engines.js';
 import { mockContentFor } from '../src/i18n/mock-content.js';
+import { createPriceBook } from '../src/lib/cost.js';
 import { defaultSettings } from '../src/lib/fields.js';
 import { createSessionRunner } from '../src/playground/session-runner.js';
 import { createManualClock } from './helpers/manual-clock.js';
@@ -31,7 +31,7 @@ function fakeSessionAudio() {
   };
 }
 
-function runnerFor(adapterId, { credential = async () => ({ apiKey: 'runner-test-key' }) } = {}) {
+function runnerFor(adapterId, { credential = async () => ({ apiKey: 'runner-test-key' }), usageStore, historyStore } = {}) {
   const clock = createManualClock();
   const sessionAudio = fakeSessionAudio();
   const adapter = findAdapter(adapterId);
@@ -45,7 +45,9 @@ function runnerFor(adapterId, { credential = async () => ({ apiKey: 'runner-test
         return credential(request);
       },
     },
-    pricesFor: (model) => MODEL_PRICES[model] ?? null,
+    priceBook: createPriceBook(),
+    usageStore,
+    historyStore,
     workletUrl: 'https://example.test/pcm-capture-worklet.js',
     demoContent: () => mockContentFor('en'),
     onEvent: (event, summary) => seen.events.push({ event, summary }),
@@ -104,7 +106,31 @@ test('a demo session plays through the runner and ends as one record', () => {
   assert.equal(record.connectionMode, 'mock');
   assert.equal(record.turns.length, 8);
   assert.equal(record.cost, runner.cost());
+  assert.deepEqual(
+    record.costParts.map(({ part, model }) => [part, model]),
+    [
+      ['transcription', 'gpt-transcribe'],
+      ['voice', 'gpt-realtime-2.1'],
+    ],
+  );
+  assert.equal(
+    record.costParts.reduce((total, { dollars }) => total + dollars, 0),
+    record.cost,
+  );
+  start();
+  assert.deepEqual([runner.cost(), runner.costParts()], [null, []], 'the next session starts from nothing');
+  runner.stop();
   assert.equal(clock.pendingCount(), 0);
+});
+
+test('a demo is never written to the usage ledger, because nothing was spent', () => {
+  const opened = [];
+  const { clock, runner, start } = runnerFor('openai-realtime', { usageStore: { openSession: (session) => opened.push(session) } });
+  start();
+  clock.advance(WHOLE_DIALOGUE_MS);
+  runner.stop();
+  assert.ok(runner.cost() > 0);
+  assert.deepEqual(opened, []);
 });
 
 test('an engine that says goodbye stays in the closing state with its sound muted until the server answers', () => {
@@ -193,4 +219,45 @@ test('an engine that sends its sound as a stream does not start the pcm player o
   assert.deepEqual(sessionAudio.names(), ['beginLive']);
   runner.stop();
   assert.equal(runner.isActive(), false);
+});
+
+test('a running session is saved at most every five seconds, again when it ends, and always as the same record', () => {
+  const saved = [];
+  const { clock, seen, runner, start } = runnerFor('openai-realtime', { historyStore: { add: (record) => saved.push({ ...record, savedAt: clock.now() }) } });
+  start();
+  clock.advance(WHOLE_DIALOGUE_MS);
+  assert.ok(saved.length >= 2, 'a page that is closed without a word leaves what was said so far');
+  saved.slice(1).forEach(({ savedAt }, index) => assert.ok(savedAt - saved[index].savedAt >= 5000));
+  const savedWhileRunning = saved.length;
+  runner.stop();
+  assert.equal(saved.length, savedWhileRunning + 1);
+  assert.equal(new Set(saved.map(({ id }) => id)).size, 1);
+  assert.deepEqual(seen.records[0].turns, saved.at(-1).turns);
+  start();
+  runner.stop();
+  assert.equal(saved.length, savedWhileRunning + 1, 'an empty session is not saved');
+});
+
+test('an error is saved at once, and the record and the ledger call the session by the same name', async () => {
+  const saved = [];
+  const opened = [];
+  const usageStore = {
+    openSession: (session) => {
+      opened.push(session);
+      return { save: () => {} };
+    },
+  };
+  const { runner, start } = runnerFor('gemini-live', {
+    credential: async () => {
+      throw new Error('error.hostCredentials');
+    },
+    usageStore,
+    historyStore: { add: (record) => saved.push(record) },
+  });
+  start('live');
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(runner.isActive(), false);
+  assert.deepEqual(saved.at(-1).notes, ['error.hostCredentials']);
+  assert.equal(saved.at(-1).id, opened[0].sessionId);
+  assert.ok(saved.at(-1).id.startsWith(`${saved.at(-1).startedAt}.`));
 });

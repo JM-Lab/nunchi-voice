@@ -57,6 +57,24 @@ A bundler moves `nunchi-voice.js` away from its files, so copy `node_modules/nun
 </script>
 ```
 
+## Use your own prices
+
+The cost is counted with the prices in this release. To correct one, or to add a model that is not in the table, give a table of your own:
+
+```json
+{ "pricesDate": "2027-01-15", "prices": { "gpt-live-1.2": { "activePerMinute": 0.04, "standbyPerMinute": 0.02, "minimumBilledSeconds": 15 } } }
+```
+
+A model in it takes the place of the whole built-in entry, so write everything it has, here also the shortest time that is billed. The names of the rates are the ones in `MODEL_PRICES` in `src/data/engines.js`. `pricesDate` is any text you want to see beside the cost.
+
+| You use | Give the prices as |
+| --- | --- |
+| `npx nunchi-voice` | `npx nunchi-voice --prices my-prices.json`. With a mistake in the file the command says where it is and does not start. |
+| the whole page, from a copy of `dist/` on your site | `prices.json` beside `auto.js`. The build writes it with every built-in price, so change the numbers there. Replace it when you put up a new version, or its old prices win over the new ones. With the script tag from a CDN this file is not yours to change: copy `dist/`, or use `mountPlayground`. |
+| `mountPlayground` | `catalog: { prices, pricesDate }` at the start, and `setPrices({ prices, pricesDate })` later |
+
+The page reads the file when it opens and each time the person comes back to its window, so an edit counts without a reload. What a session has used so far keeps the price it was counted with, and only what comes after gets the new one; the metrics then show a line for each. A file that is gone or cannot be read changes nothing, a model with a mistake keeps its built-in price, and the browser console says which.
+
 ## Give the model your tools
 
 ```js
@@ -93,9 +111,9 @@ Besides `nunchi-voice/auto` (the tag above), the package has five entry points. 
 | Import | What it gives you |
 | --- | --- |
 | `nunchi-voice` | `mountPlayground`: the whole screen |
-| `nunchi-voice/engine` | `ADAPTERS`, `findAdapter`, `PLATFORMS`, `createSession`, `createLiveTransport`, `liveAudioDelivery`, `createDemoTransport`, `loadDemoVoice`, `createSampleTools`, `defaultSettings`, `sanitizeSettings`, `createMetrics`, `createSessionRecorder`, `MODEL_PRICES`, `PRICE_TABLE_DATE`: one client for every engine, no screen |
+| `nunchi-voice/engine` | `ADAPTERS`, `findAdapter`, `PLATFORMS`, `createSession`, `createLiveTransport`, `liveAudioDelivery`, `createDemoTransport`, `loadDemoVoice`, `createSampleTools`, `defaultSettings`, `sanitizeSettings`, `createMetrics`, `createSessionRecorder`, `createPriceBook`, `readPrices`, `priceUsage`, `MODEL_PRICES`, `PRICE_TABLE_DATE`: one client for every engine, no screen |
 | `nunchi-voice/audio` | `createSessionAudio`, `openMicrophone`, `microphoneConstraints`, `MICROPHONE_FIELDS`, `createPcmPlayer`, `startPcmCapture`, `createStreamMonitor`, `createLevelAnalyser`: playback, microphone and level meters |
-| `nunchi-voice/components` | `mountConversation`, `mountEventLog`, `mountMetrics`, `mountWaveform`: each screen part in its own Shadow DOM, with the same colors, text and themes as the playground |
+| `nunchi-voice/components` | `mountConversation`, `mountEventLog`, `mountMetrics`, `mountWaveform`: each screen part in its own Shadow DOM, with the same colors, text and themes as the playground. `mountUsage`: the [usage page](#show-what-was-used) |
 | `nunchi-voice/mcp-proxy` | MCP Proxy Web, `createMcpProxy`: offers the tools of MCP servers and of your page to a model as function tools. MCP servers also need `mcp-inspector-web` 0.1.6 or later, passed as `loadInspector`: an earlier one connects a server that a link to your page names (`?u=`) |
 
 ```js
@@ -108,6 +126,8 @@ mountConversation(document.getElementById('chat')).connect(session);
 mountEventLog(document.getElementById('log')).connect(session);
 session.start();
 ```
+
+To follow what a session costs, pass `priceBook: createPriceBook()` to `createSession` and listen to its `cost` event. It holds the built-in prices of every model that is billed, also the one that writes down your speech and the one behind GPT-Live, and takes your own as `createPriceBook({ prices, pricesDate })`, or later with its `set({ prices, pricesDate })`. `readPrices(given)` checks such a table and lists its `problems`, and `priceUsage(usage, price)` prices one amount of usage, for example of an old record with a corrected price. `session.cost()` gives the whole sum at any time: `dollars`, `isPartial` (some of what was used has no known price, so the real cost is higher than `dollars`; when nothing could be priced, `dollars` is `null` and `isPartial` is `false`), and `parts`, one line per model with its `usage`, the `price` it was counted with, `pricesId` and `pricesDate` of that price table, its `dollars`, and in `missing` the rates that were not known. `mountMetrics` shows the same lines. The older `prices` option knows the price of the voice model only.
 
 A real connection needs a microphone and somewhere to play the answer. An engine sends its voice either as a WebRTC stream or as PCM chunks inside events (`liveAudioDelivery(adapter)` says which), and this wiring covers both, so the same code runs every engine:
 
@@ -146,6 +166,28 @@ session.on('event', async (event) => {
 
 `getCredential` returns the same `{ apiKey }`, `{ token }` or `{ exchangeSdp }` as the `credentials` [option](#options). A session that fails or that the provider ends reaches `failed` or `closed` by itself, so that is the one place to tidy up. Every part has `destroy()`, and `connect()` again to follow a new session. Types ship with each entry.
 
+## Show what was used
+
+`mountUsage` draws what live sessions used in this browser: cost, tokens and time by date and model, a table with the cost per minute, a CSV file with one line for each billed model of a session, and a button that deletes it all. Below that it lists every session, also failed ones and the demo, which has no cost: filter them by date, model or error, search in their events, and open one to read its raw log. It follows a conversation in another tab while it runs.
+
+```js
+import { mountUsage } from 'nunchi-voice/components';
+
+const usage = mountUsage(document.getElementById('usage'), { storagePrefix: 'voice-lab' });
+```
+
+Give it the `storagePrefix` of your playground, and the same `localStorage` and `indexedDB` if you pass them there. It also takes `language`, `strings`, `theme` and `assetBaseUrl`, and has `destroy()` and a `title` in its language for the title of your page. Its part to style is `usage`. To link to it from the playground, pass the address of its page as `usageUrl`.
+
+To link single sessions both ways, or to keep the filters in the address of your page:
+
+| Option | |
+| --- | --- |
+| `recordUrl` | a function that takes `{ language, sessionId }` and returns the address of your playground page for that session. There, call `playground.openRecord(sessionId)`. |
+| `view` | what to open with: any of `{ period, date, model, onlyErrors, session }`. `period` is `today`, `week`, `month` or `all`, `date` is the local date of a column in the chart (`2026-12-31`, an hour such as `2026-12-31T09` for `today`, a month such as `2026-12` when `all` shows months), and `session` is the id of a session to open. |
+| `onViewChange` | called with all of these when the person changes one |
+
+A page made with the one tag has all of this already: the usage is at `?view=usage`, one session of it at `?view=usage&session=<id>`, and a saved conversation at `?record=<id>`.
+
 ## Layout
 
 It renders inside a Shadow DOM, so your page's CSS does not reach in and its CSS does not leak out. The layout follows the width of its box (container queries), not the screen, so a 700 px box gets the tabbed layout. Give the element a height.
@@ -157,12 +199,13 @@ It renders inside a Shadow DOM, so your page's CSS does not reach in and its CSS
 | `language` | the saved choice, then English | the language to open in: `'en'`, `'ko'`, or any language you add in `strings`. When given, it wins over the saved choice. |
 | `strings` | none | `{ [language]: { key: text } }` over the built-in text, see `src/i18n/en.js` for the keys. A new language falls back to English for keys you leave out; give it a `language.name`. The demo script and voice exist in English and Korean, and other languages play the English demo. For a text of the MCP server window, put `mcpWindow.` before its name in the [`ui` of MCP Inspector Web](https://github.com/JM-Lab/mcp-inspector-web/blob/main/src/strings.js), such as `'mcpWindow.tokenNote'`. |
 | `theme` | the system's | `'light'` or `'dark'` until the user picks one |
-| `storagePrefix` | `nunchi-voice` | keeps typed keys, preferences and history of two playgrounds apart |
+| `storagePrefix` | `nunchi-voice` | keeps typed keys, preferences, history and usage of two playgrounds apart |
 | `assetBaseUrl` | the folder of `nunchi-voice.js` | where `style.css`, the microphone worklet and the demo voice live |
 | `localStorage`, `sessionStorage` | the browser's | any object with `getItem`, `setItem`, `removeItem`, for choices and typed keys |
-| `indexedDB` | the browser's | where the session history goes, in a database named `<storagePrefix>-sessions`. `null` keeps it in memory until the page is left. When you pass your own `localStorage` and nothing here, the history stays in memory too, so no conversation is written where you did not ask for it. Take each record with `onSessionEnd` to keep it yourself. |
+| `indexedDB` | the browser's | where the session history goes (the latest 500, each with its last 3,000 events), in a database named `<storagePrefix>-sessions`, and what live sessions used, in `<storagePrefix>-usage`: the time, model, amounts, price and cost of each, never what was said. Both are written while a session runs, so they stay when the tab is closed, and the usage also stays when the session is deleted from the history. `null` keeps both in memory until the page is left. When you pass your own `localStorage` and nothing here, they stay in memory too, so no conversation is written where you did not ask for it. `features: { history: false }` keeps neither. Take each record with `onSessionEnd` to keep it yourself. |
+| `usageUrl` | none | the address of your page with [`mountUsage`](#show-what-was-used), or a function that takes `{ language, sessionId }` and returns that address. When given, a button in the top bar opens it in a new tab, and the history links to it. With a function, the cost of a saved session links to that session too (`sessionId` is `null` for the page itself). |
 | `credentials` | none | `{ [platformId]: value or function }`. A function is called at every live start with `{ platformId, adapterId, model, sessionRequest, signal }` (`signal` aborts when the person stops before the answer comes) and returns `{ apiKey }`, `{ token }`, or `{ exchangeSdp }`: a function that sends the browser's SDP offer to your server and returns the SDP answer (WebRTC engines). A platform listed here never asks for a key and nothing is stored. |
-| `catalog` | built-in | `{ platforms, models, prices, pricesDate }`: which platforms and in what order, the model list per platform (`'id'`, or `{ id, adapterId }` for a new name on a platform with two engines), and prices per model with the keys used in `MODEL_PRICES` in `src/data/engines.js` |
+| `catalog` | built-in | `{ platforms, models, prices, pricesDate }`: which platforms and in what order, the model list per platform (`'id'`, or `{ id, adapterId }` for a new name on a platform with two engines), and [your own prices](#use-your-own-prices) per model |
 | `fields` | built-in | `{ [adapterId or 'microphone']: { [fieldKey]: { options, default, min, max, step, hidden, locked } } }`. `hidden` still sends the value, `locked` shows it but neither the person nor a preset, `initial` or `applySettings` can change it (set its value with `default`), and `options` on a free text field (voice, transcription model) turns it into a closed list. |
 | `initial` | defaults | a settings snapshot to start from |
 | `presets` | none | `[{ id, name, common, engines, platformId?, model? }]`, listed after the built-in presets in a picker above the platform. `common` holds the shared settings (`instructions`, `language`, `prefixPaddingMs`, `silenceDurationMs`) and `engines` each engine's own (`{ 'gemini-live': { voice: 'Puck' } }`). Without `platformId` or `model` a preset keeps the engine that is chosen. Choosing a preset resets everything it leaves out to the defaults, so one without `instructions` empties the system prompt. The component never saves presets itself. |
@@ -176,17 +219,17 @@ It renders inside a Shadow DOM, so your page's CSS does not reach in and its CSS
 | `onSettingsChange` | none | called with a snapshot whenever the person changes a setting or picks a preset |
 | `onSavePreset` | none | shows a save button. The person names the preset and you get the current snapshot with its `name`; call `setPresets` to list it. |
 | `onDeletePreset` | none | shows a delete button on your presets (not the built-in ones) and hands you `{ id, name }` |
-| `onSessionEnd` | none | called with each finished session record that has at least one turn or note (no key, no audio; a tool call that the person allowed or declined has `approval`: `by` is `voice` or `button`, `decision` is `once`, `session`, `deny` or `none` (the question closed without a clear answer), and `words` holds what was said; values under names like `password` or `token` are replaced with `[REDACTED]`) |
+| `onSessionEnd` | none | called with each finished session record that has at least one turn, note or billed model (no key, no audio; `cost` is the estimate in dollars or `null`, and `costParts` holds the `parts` of `session.cost()` behind it; a tool call that the person allowed or declined has `approval`: `by` is `voice` or `button`, `decision` is `once`, `session`, `deny` or `none` (the question closed without a clear answer), and `words` holds what was said; values under names like `password` or `token` are replaced with `[REDACTED]`) |
 
 ## Methods
 
-`getSettings()` returns a snapshot `{ platformId, adapterId, model, common, engines, settings, microphone }`, the same shape as a preset and never with a key. `settings` is what the chosen engine will actually use: its defaults, then `common`, then its entry in `engines`. A snapshot with only a flat `settings` object is read too. `applySettings(snapshot)` applies a whole snapshot while no session runs (a setting it leaves out goes back to its default, while microphone values are merged into the current ones) and returns `false` during a session or for anything that is not an object. `setPresets(list)` replaces the preset list. `getToolSetup()` and `applyToolSetup(toolSetup)` read and change which tools are on; a session keeps the tools it started with. `destroy()` removes the playground, stops any session and drops its listeners; the element keeps an empty shadow root, so mount again into the same element or use a new one.
+`getSettings()` returns a snapshot `{ platformId, adapterId, model, common, engines, settings, microphone }`, the same shape as a preset and never with a key. `settings` is what the chosen engine will actually use: its defaults, then `common`, then its entry in `engines`. A snapshot with only a flat `settings` object is read too. `applySettings(snapshot)` applies a whole snapshot while no session runs (a setting it leaves out goes back to its default, while microphone values are merged into the current ones) and returns `false` during a session or for anything that is not an object. `openRecord(id)` shows a session of the history, by the `id` of its record, and resolves to `false` when it is not there or a session runs. `setPresets(list)` replaces the preset list. `setPrices({ prices, pricesDate })` replaces the prices you gave before, also during a session, and returns a list of what it could not use (empty when all is well); `setPrices(null)` goes back to the built-in ones. `getToolSetup()` and `applyToolSetup(toolSetup)` read and change which tools are on; a session keeps the tools it started with. `destroy()` removes the playground, stops any session and drops its listeners; the element keeps an empty shadow root, so mount again into the same element or use a new one.
 
 ## Colors, fonts and parts
 
 Colors and fonts are CSS variables you set on the element: `--nunchi-accent`, `--nunchi-accent-fill`, `--nunchi-accent-text`, `--nunchi-bg`, `--nunchi-panel`, `--nunchi-text`, `--nunchi-muted`, `--nunchi-line`, `--nunchi-user-bubble`, `--nunchi-model-bubble`, `--nunchi-user-color`, `--nunchi-model-color`, `--nunchi-warn`, `--nunchi-danger`, `--nunchi-danger-fill`, `--nunchi-shadow`, `--nunchi-radius`, `--nunchi-radius-small`, `--nunchi-font`, `--nunchi-font-size`, `--nunchi-mono-font`. Use `light-dark(light, dark)` for a value that should change with the theme.
 
-Parts can be styled from outside with `::part()`. The buttons are `session-toggle`, `try-demo`, `voice-open`, `connection-switch`, `history-toggle`, `about-toggle`, `theme-toggle` and `language-toggle`. The areas are `title`, `settings`, `conversation`, `metrics`, `event-log`, `history`, `voice-mode` and `key-dialog`.
+Parts can be styled from outside with `::part()`. The buttons are `session-toggle`, `try-demo`, `voice-open`, `connection-switch`, `history-toggle`, `usage-link`, `about-toggle`, `theme-toggle` and `language-toggle`. The areas are `title`, `settings`, `conversation`, `session-cost`, `metrics`, `event-log`, `history`, `voice-mode` and `key-dialog`.
 
 ## Keep the real key on your server
 
@@ -202,4 +245,4 @@ A typed key is kept in `sessionStorage` until the tab is closed. Scripts on your
 
 ## Content security policy
 
-Your page's content security policy must allow `connect-src https://api.openai.com https://generativelanguage.googleapis.com wss://generativelanguage.googleapis.com` plus the origin that hosts the files (the demo voice is fetched from there), and scripts and styles from that origin. To let people connect MCP servers, also allow the addresses of those servers: `https:` for any public one, and `http://localhost:* http://127.0.0.1:*` for the ones on their own computer. The registry search in the server window needs `https:` too. The window shows each server's icon from that server's own site: allow `img-src https:` for them, or initials are shown instead. With `features: { tools: false }` none of this is needed.
+Your page's content security policy must allow `connect-src https://api.openai.com https://generativelanguage.googleapis.com wss://generativelanguage.googleapis.com` plus the origin that hosts the files (the demo voice, and `prices.json` for the whole page, are fetched from there), and scripts and styles from that origin. To let people connect MCP servers, also allow the addresses of those servers: `https:` for any public one, and `http://localhost:* http://127.0.0.1:*` for the ones on their own computer. The registry search in the server window needs `https:` too. The window shows each server's icon from that server's own site: allow `img-src https:` for them, or initials are shown instead. With `features: { tools: false }` none of this is needed.

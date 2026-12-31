@@ -119,6 +119,7 @@ Object.assign(globalThis, {
     }
   },
   fetch: async (url, options) => {
+    if (String(url).endsWith('/prices.json')) return { ok: true, json: async () => ({ prices: {} }) };
     if (String(url).includes('/mock-voice/')) return { ok: false, status: 404 };
     fetchCalls.push({ url, ...options });
     return answerQueue.shift();
@@ -286,6 +287,7 @@ test('a stopped session is kept as one record that can be reopened, copied and d
     .dispatch('click');
   assert.deepEqual(logTypes(), []);
   historyPanel.querySelector('.record-open').dispatch('click');
+  await wait(0);
   assert.equal(historyPanel.hidden, true);
   assert.match(texts(byId('conversation-panel'), '.system-note')[0], /^Saved session: .*OpenAI Realtime \u00b7 gpt-realtime-2.1$/);
   assert.equal(texts(byId('conversation-panel'), '.bubble').length, record.turns.length);
@@ -614,7 +616,11 @@ test('injected credentials skip the key dialog and are asked for at each live st
   sockets.at(-1).listeners.message({ data: JSON.stringify({ setupComplete: {} }) });
   inHost('sessionToggle').dispatch('click');
   await wait(0);
-  assert.equal(indexedDB.names().includes('credential-test-sessions'), false, 'history can be turned off');
+  assert.equal(
+    indexedDB.names().some((name) => name.startsWith('credential-test-')),
+    false,
+    'without a history nothing of a session is kept',
+  );
   playground.destroy();
 });
 

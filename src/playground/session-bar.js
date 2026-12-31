@@ -1,4 +1,5 @@
 import { element } from '../ui/dom.js';
+import { costText } from '../ui/format.js';
 import { labelWithIcon } from '../ui/icons.js';
 
 const CONNECTION_ICONS = { live: 'bolt', mock: 'playCircle' };
@@ -20,6 +21,13 @@ export function createSessionBar({ parts, translate, demoShown, onToggleSession,
     parts.sessionToggle.dataset.needsKey = String(!sessionActive && needsKey);
     parts.sessionState.textContent = translate(`state.${sessionState}`);
     parts.sessionState.dataset.state = sessionState;
+  }
+
+  function renderCost({ sessionActive, cost, costParts }) {
+    const shownCost = sessionActive ? costText({ dollars: cost, parts: costParts }, translate) : null;
+    parts.sessionCost.hidden = shownCost === null;
+    parts.sessionCost.title = translate('metrics.cost');
+    parts.sessionCost.replaceChildren(element('span', { className: 'visually-hidden' }, `${translate('metrics.cost')} `), shownCost ?? '');
   }
 
   function renderMute(button, { muted, iconName, label }) {
@@ -69,5 +77,5 @@ export function createSessionBar({ parts, translate, demoShown, onToggleSession,
   parts.soundToggle.addEventListener('click', onToggleSound);
   parts.micToggle.addEventListener('click', onToggleMicrophone);
 
-  return { renderSession, renderMutes, renderConnection };
+  return { renderSession, renderCost, renderMutes, renderConnection };
 }

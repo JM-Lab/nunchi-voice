@@ -61,7 +61,7 @@ export type SessionEvent =
   | { type: 'tool.call'; callId: string; name: string; args: Record<string, unknown>; argsText?: string; origin: 'model' | 'delegate'; at: number }
   | { type: 'tool.cancel'; callIds: string[]; at: number }
   | { type: 'tool.result'; callId: string; name: string; output: unknown; isError: boolean; state: string; durationMs: number; at: number }
-  | { type: 'usage'; usage: Record<string, number>; at: number }
+  | { type: 'usage'; usage: Record<string, number>; part?: 'voice' | 'transcription' | 'delegate'; cumulative?: boolean; at: number }
   | { type: 'disconnected'; reason: string; code?: number | null; at: number }
   | { type: 'notice'; message: string; at: number }
   | { type: 'error'; message: string; at: number };
@@ -80,11 +80,30 @@ export interface Transport {
   setMicrophoneMuted?(muted: boolean): void;
 }
 
+export interface CostPart {
+  part: 'voice' | 'transcription' | 'delegate';
+  model: string;
+  pricesId: string;
+  pricesDate: string | null;
+  since: number;
+  price: Record<string, number> | null;
+  usage: Record<string, number>;
+  dollars: number | null;
+  missing: string[];
+}
+
+export interface CostReport {
+  dollars: number | null;
+  parts: CostPart[];
+  isPartial: boolean;
+}
+
 export interface Session {
   on(eventName: 'event', listener: (event: SessionEvent) => void): () => void;
   on(eventName: 'raw', listener: (entry: RawEntry) => void): () => void;
   on(eventName: 'audio', listener: (chunk: { pcmBase64: string; at: number }) => void): () => void;
   on(eventName: 'cost', listener: (cost: number | null) => void): () => void;
+  cost(): CostReport;
   start(): void;
   sendText(text: string): boolean;
   answerTool(callId: string, answer?: ToolAnswer): boolean;
@@ -129,10 +148,24 @@ export interface Platform {
   [member: string]: unknown;
 }
 
+export interface GivenPrices {
+  prices: Record<string, Record<string, number>>;
+  pricesDate?: string | null;
+}
+
+export interface PriceBook {
+  current(): { pricesId: string; pricesDate: string | null; prices: Record<string, Record<string, number>> };
+  set(given: GivenPrices | null): string[];
+}
+
 export const ADAPTERS: Adapter[];
 export const PLATFORMS: Platform[];
 export const MODEL_PRICES: Record<string, Record<string, number>>;
 export const PRICE_TABLE_DATE: string;
+
+export function createPriceBook(options?: Partial<GivenPrices>): PriceBook;
+export function readPrices(given: unknown): { prices: Record<string, Record<string, number>> | null; pricesDate: string | null; problems: string[] };
+export function priceUsage(usage: Record<string, number>, price: Record<string, number> | null): { dollars: number | null; missing: string[] };
 
 export function findAdapter(adapterId: string): Adapter;
 export function defaultSettings(fields: Field[]): Settings;
@@ -143,6 +176,7 @@ export function createSession(options: {
   transport: Transport;
   tools?: SessionTool[];
   prices?: Record<string, number> | null;
+  priceBook?: Pick<PriceBook, 'current'> | null;
 }): Session;
 export function createLiveTransport(adapter: Adapter, options: LiveTransportOptions): Transport;
 export function liveAudioDelivery(adapter: Adapter): 'stream' | 'pcm';
@@ -151,6 +185,7 @@ export function loadDemoVoice(language?: string, options?: { assetBaseUrl?: stri
 export function createMetrics(): Metrics;
 export function createSampleTools(options?: { now?(): Date; random?(): number }): SampleTool[];
 export function createSessionRecorder(options: {
+  id?: string;
   startedAt: string;
   connectionMode: 'live' | 'mock';
   platformId: string;
@@ -162,5 +197,5 @@ export function createSessionRecorder(options: {
   recordApproval(callId: string, approval: { by: 'voice' | 'button'; decision: 'once' | 'session' | 'deny' | 'none'; words?: string }): void;
   recordRaw(entry: RawEntry): void;
   isEmpty(): boolean;
-  finish(result: { summary: MetricsSummary; cost: number | null }): Record<string, unknown>;
+  finish(result: { summary: MetricsSummary; cost: number | null; costParts?: CostPart[] }): Record<string, unknown>;
 };

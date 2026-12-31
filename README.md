@@ -74,11 +74,24 @@ One tap clears the screen and leaves a flame and rings that move with the real a
 
 ### Inspect: numbers and every raw event
 
-Connection time, reply delay, interruptions, session length and a cost estimate, above a timed log of every message sent and received. Filter the log, open any message as full JSON, and copy it.
+Connection time, reply delay, interruptions, session length, tokens and a cost estimate, above a timed log of every message sent and received. Filter the log, open any message as full JSON, and copy it.
 
 <p align="center">
 <picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/JM-Lab/nunchi-voice/HEAD/docs/images/inspect-dark.png"><img alt="The metrics of a session above the raw event log, with one event opened to show its JSON" src="docs/images/inspect-light.png" width="420"></picture>
 </p>
+
+### Cost: as you talk, and over time
+
+The cost counts up beside the model name while you talk, each time the API reports what was used. It covers every model a session is billed for, also the one that writes down your speech. What has no known price is named and left out, never guessed.
+
+The chart button opens the **usage page**: cost, tokens and time by date and model, for today, the last 7 or 30 days, or everything. Below them is every session with its raw log. Filter by date, model or error, search in the events, or save the numbers as CSV.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/JM-Lab/nunchi-voice/HEAD/docs/images/usage-dark.png">
+  <img alt="The usage page for the last 7 days: the totals, a chart of cost, tokens and time for each date with a color for each model, a table by model with the cost per minute, and the list of sessions, one of them with its error" src="docs/images/usage-light.png" width="100%">
+</picture>
+
+These are estimates from paid-tier prices, for what you used in this browser. On Gemini's free tier you pay nothing. A price changed, or you have your own? [Use your own prices](docs/embedding.md#use-your-own-prices).
 
 ### Tools: your MCP servers, by voice
 
@@ -126,7 +139,7 @@ All three engines have been checked in Safari on the iPhone simulator, with spee
 
 ### History in your browser
 
-The latest 30 sessions are kept with their conversation, settings, metrics and events. Reopen one, or copy it as JSON. Audio is never saved.
+The latest 500 sessions are kept with their conversation, settings, metrics and events, from the first reply on, so a closed tab loses little. Reopen one, or copy it as JSON. Audio is never saved.
 
 <details>
 <summary>See the history</summary>
@@ -193,16 +206,16 @@ It draws inside its own box and leaves the rest of your page alone. To keep the 
 
 | Engine | Models | Price |
 | --- | --- | --- |
-| **Google Gemini Live** (default) | `gemini-4-live`, `gemini-live-1`, `gemini-3.8-live`, `gemini-3.8-live-extended-thinking` | **Free tier** with a Google AI Studio key (`gemini-live-1`: 20 sessions a day) |
-| **OpenAI Realtime** | `gpt-realtime-2.1`, `gpt-realtime-2.1-mini` | Paid |
-| **OpenAI GPT-Live** | `gpt-live-1.2`, `gpt-live-1.1`, `gpt-live-1` | Paid |
+| **Google Gemini Live** (default) | `gemini-4-live`, `gemini-live-1`, `gemini-3.8-live`, `gemini-3.8-live-extended-thinking` | **Free tier** with a Google AI Studio key (`gemini-live-1`: 20 sessions a day). [Prices](https://aistudio.google.com/docs/pricing) |
+| **OpenAI Realtime** | `gpt-realtime-2.1`, `gpt-realtime-2.1-mini` | Paid. [Prices](https://developers.openai.com/api/docs/pricing) |
+| **OpenAI GPT-Live** | `gpt-live-1.2`, `gpt-live-1.1`, `gpt-live-1` | Paid. [Prices](https://developers.openai.com/api/docs/pricing) |
 
 All three have been checked with real keys in Chrome, with speech and typed text. GPT-Live does not report when you stop speaking, so its reply delay is measured for typed messages only. Tool calls, a local MCP server and allowing a tool by voice have been checked with real keys on all three too. More in the [engine notes](docs/development.md#engine-notes).
 
 ## Your API key
 
 - **It goes only to the provider.** There is no server of ours in between.
-- **It stays in the browser tab**, in `sessionStorage`, and is gone when you close the tab. Records of your sessions stay in this browser.
+- **It stays in the browser tab**, in `sessionStorage`, and is gone when you close the tab. Records of your sessions, and what they cost, stay in this browser.
 - **Secret values are hidden.** In the event log and in kept records, a value under a name like `password`, `token` or `apiKey` becomes `[REDACTED]`, and so does the same value of six characters or more where it turns up again. It can miss one, and a secret under any other name is kept as it is, so read a log before you share it. The tool card in the conversation shows what the tool got and gave.
 - **It is used to open the session, not to run it.** With Gemini Live and OpenAI Realtime it gets a short-lived token. With GPT-Live it creates the session.
 - **It never appears in the history, the event log or the data a host page receives.**

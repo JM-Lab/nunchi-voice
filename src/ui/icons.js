@@ -41,6 +41,7 @@ const ICONS = {
   pencil: { paths: ['M4.5 19.5l1-4.5L16.5 4l3.5 3.5L9 18.5z', 'M14 6.5l3.5 3.5'] },
   check: { paths: ['M5 12.5l4.5 4.5L19 7.5'] },
   close: { paths: ['M6.5 6.5l11 11', 'M17.5 6.5l-11 11'] },
+  chart: { paths: ['M4 20h16', 'M7 16.5v-5', 'M12 16.5v-11', 'M17 16.5v-8'] },
   clock: { paths: [CIRCLE, 'M12 7.5V12l3 2'] },
   panels: { paths: ['M4 5.5h16v13H4z', 'M9.5 5.5v13', 'M14.5 5.5v13'] },
   captions: { paths: ['M3.5 6h17v12h-17z', 'M10.5 10.2a2.2 2.2 0 1 0 0 3.6', 'M16.5 10.2a2.2 2.2 0 1 0 0 3.6'] },

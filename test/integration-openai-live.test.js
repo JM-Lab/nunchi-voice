@@ -70,6 +70,9 @@ test('a typed key creates the session with the offer inside, and the conversatio
   assert.equal(page.metric(METRIC.contextRatio), '25%');
   assert.equal(page.metric(METRIC.cost), '$0.0250', 'thirty seconds at five cents a minute');
   assert.equal(page.metric(METRIC.botTurns), '1');
+  assert.equal(page.part('session-cost').textContent, 'Cost estimate $0.0250', 'the running cost is beside the model');
+  const [running] = await page.storedUsage();
+  assert.deepEqual([running.model, running.usage.seconds, running.dollars], ['gpt-live-1.2', 30, 0.025], 'the ledger does not wait for the end');
 
   page.pressSession();
   assert.equal(page.sessionState(), 'closing');
@@ -82,8 +85,12 @@ test('a typed key creates the session with the offer inside, and the conversatio
   assert.equal(page.isRunning(), false);
   assert.equal(peer.closed, true);
   assert.equal(page.metric(METRIC.cost), '$0.0350', 'the final usage is counted');
+  assert.equal(page.part('session-cost').hidden, true);
   assert.deepEqual(page.notes(), [], 'a close the user asked for is not a disconnect');
   const [record] = await page.storedRecords();
+  const [spent, ...others] = await page.storedUsage();
+  assert.deepEqual([spent.startedAt, spent.dollars, others.length], [record.startedAt, record.cost, 0]);
+  assert.equal(JSON.stringify(spent).includes('store open'), false, 'the ledger holds no words of the conversation');
   assert.equal(record.adapterId, 'openai-live');
   assert.deepEqual(
     record.turns.map((turn) => [turn.role, turn.text]),
@@ -94,6 +101,15 @@ test('a typed key creates the session with the offer inside, and the conversatio
     ],
   );
   assert.deepEqual(secretsIn(await page.everythingKept()), []);
+});
+
+test('a session that was billed without a word is saved with its cost', async () => {
+  const { page, channel } = await startLive();
+  channel.deliver({ type: 'session.usage.updated', usage: { seconds: 30, paused_seconds: 0 } });
+  page.pressSession();
+  serverCloses(channel, 'close_requested', { seconds: 30, paused_seconds: 0 });
+  const [record] = await page.storedRecords();
+  assert.deepEqual([record.turns, record.notes, record.cost], [[], [], 0.025]);
 });
 
 test('the offer waits until the browser has gathered its network paths, and carries them', async () => {
@@ -169,6 +185,14 @@ test('standby settings go into the request, and the screen follows pause and wak
   page.pressSession();
 });
 
+test('the prices of the host are the ones a session is counted with', async () => {
+  const { page, channel } = await startLive({ catalog: { prices: { [LIVE_MODEL]: { activePerMinute: 2 } } } });
+  channel.deliver({ type: 'session.usage.updated', usage: { seconds: 30 } });
+  assert.equal(page.metric(METRIC.cost), '$1.0000');
+  page.pressSession();
+  page.pressSession();
+});
+
 test('a task the model hands to a backend is declined, said on the screen, and the session goes on', async () => {
   const { page, channel } = await startLive();
   channel.deliver({ type: 'session.delegation.created', delegation: { id: 'dlg_1', target: 'client', instructions: 'Look up the order.' } });
@@ -206,6 +230,8 @@ test('an error event shows its message, and a refused key is one readable error'
   channel.deliver({ type: 'error', error: { type: 'invalid_request_error', message: 'Unknown event type.' } });
   assert.deepEqual(page.notes(), ['Error: Unknown event type.']);
   assert.equal(page.sessionState(), 'ready');
+  const [savedAtOnce] = await page.storedRecords();
+  assert.deepEqual(savedAtOnce.notes, ['Unknown event type.'], 'an error is kept before the session ends');
   page.pressSession();
   page.pressSession();
   const refused = mountLive();

@@ -1,5 +1,4 @@
 import { GEMINI_LIVE_DATA, LANGUAGE_CODES } from '../data/engines.js';
-import { addTokenUsage, tokenCost } from '../lib/prices.js';
 import { createGeminiMockScript } from './mock/gemini-script.js';
 import {
   addBotText,
@@ -231,8 +230,13 @@ function tokensByModality(details) {
   return counts;
 }
 
+function tokensOutside(counts, total) {
+  return Math.max(0, (total ?? 0) - counts.audio - counts.text);
+}
+
 function usageEvents(usageMetadata) {
   const input = tokensByModality(usageMetadata.promptTokensDetails);
+  const cached = tokensByModality(usageMetadata.cacheTokensDetails);
   const output = tokensByModality(usageMetadata.responseTokensDetails);
   return [
     {
@@ -240,8 +244,12 @@ function usageEvents(usageMetadata) {
       usage: {
         inputAudioTokens: input.audio,
         inputTextTokens: input.text,
+        inputOtherTokens: tokensOutside(input, usageMetadata.promptTokenCount) + (usageMetadata.toolUsePromptTokenCount ?? 0),
+        cachedAudioTokens: cached.audio,
+        cachedTextTokens: cached.text,
         outputAudioTokens: output.audio,
         outputTextTokens: output.text + (usageMetadata.thoughtsTokenCount ?? 0),
+        outputOtherTokens: tokensOutside(output, usageMetadata.responseTokenCount),
       },
     },
   ];
@@ -287,7 +295,5 @@ export const geminiLiveAdapter = {
   normalize,
   noteMicrophoneStart,
   audioChunk,
-  accumulateUsage: addTokenUsage,
-  estimateCost: tokenCost,
   createMockScript: createGeminiMockScript,
 };

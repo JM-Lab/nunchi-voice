@@ -1,0 +1,197 @@
+import { OTHER_MODELS } from '../lib/usage-summary.js';
+import { element } from './dom.js';
+import { countText, dollarsText } from './format.js';
+import { durationText } from './history-panel.js';
+
+const HOUR_SECONDS = 3600;
+const MINUTE_SECONDS = 60;
+const ROUND_STEPS = [1, 2, 2.5, 5, 10];
+const MOST_LABELS = { hour: 4, day: 6, month: 4 };
+const TICK_SHARES = [0, 0.5, 1];
+const ARROW_STEPS = { ArrowLeft: -1, ArrowRight: 1 };
+const AXIS_DATES = { hour: { hour: 'numeric' }, day: { month: 'numeric', day: 'numeric' }, month: { year: 'numeric', month: 'short' } };
+const FULL_DATES = {
+  hour: { month: 'long', day: 'numeric', hour: 'numeric' },
+  day: { month: 'long', day: 'numeric', weekday: 'long' },
+  month: { year: 'numeric', month: 'long' },
+};
+const TIME_UNITS = [
+  { seconds: HOUR_SECONDS, labelKey: 'usage.axisHours' },
+  { seconds: MINUTE_SECONDS, labelKey: 'usage.axisMinutes' },
+  { seconds: 1, labelKey: 'usage.axisSeconds' },
+];
+const axisDollars = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', minimumFractionDigits: 0, maximumSignificantDigits: 3 });
+const axisTokens = new Intl.NumberFormat('en-US', { notation: 'compact', maximumSignificantDigits: 3 });
+
+export function timeText(seconds, translate) {
+  if (seconds === null) return null;
+  if (seconds < HOUR_SECONDS) return durationText(seconds * 1000, translate);
+  const minutes = Math.floor(seconds / MINUTE_SECONDS);
+  return translate('usage.hours', { hours: Math.floor(minutes / MINUTE_SECONDS), minutes: minutes % MINUTE_SECONDS });
+}
+
+export function tokensText(tokens) {
+  return tokens === null ? null : countText(tokens);
+}
+
+const MEASURES = [
+  {
+    name: 'dollars',
+    labelKey: 'metrics.cost',
+    text: (totals, translate) => dollarsText(totals, translate),
+    scale: () => ({ per: 1, tickText: axisDollars.format }),
+  },
+  { name: 'tokens', labelKey: 'usage.tokens', text: ({ tokens }) => tokensText(tokens), scale: () => ({ per: 1, tickText: axisTokens.format }) },
+  {
+    name: 'seconds',
+    labelKey: 'usage.time',
+    text: ({ seconds }, translate) => timeText(seconds, translate),
+    scale: (highest, translate) => {
+      const unit = TIME_UNITS.find(({ seconds }) => highest >= seconds) ?? TIME_UNITS.at(-1);
+      return { per: unit.seconds, tickText: (count) => translate(unit.labelKey, { count }) };
+    },
+  },
+];
+
+export function roundTop(value) {
+  const power = 10 ** Math.floor(Math.log10(value));
+  return ROUND_STEPS.find((step) => step * power >= value) * power;
+}
+
+function shownMeasures(buckets, translate) {
+  return MEASURES.map((measure) => ({ ...measure, highest: Math.max(...buckets.map((bucket) => bucket[measure.name] ?? 0)) }))
+    .filter(({ highest }) => highest > 0)
+    .map((measure) => {
+      const { per, tickText } = measure.scale(measure.highest, translate);
+      const top = roundTop(measure.highest / per);
+      return { ...measure, top: top * per, ticks: TICK_SHARES.map((share) => ({ share, text: tickText(share * top) })) };
+    });
+}
+
+function percent(share) {
+  return `${share * 100}%`;
+}
+
+function swatch(color) {
+  return element('span', { className: `usage-swatch model-color-${color}`, 'aria-hidden': 'true' });
+}
+
+export function modelName({ color, model }) {
+  return [swatch(color), model];
+}
+
+function scales(measures, translate) {
+  return element(
+    'div',
+    { className: 'usage-scales', 'aria-hidden': 'true' },
+    measures.map(({ name, labelKey, ticks }) =>
+      element('div', { className: `usage-plot ${name}` }, [
+        element('span', { className: 'usage-plot-title' }, translate(labelKey)),
+        ...ticks.map(({ share, text }) => element('span', { className: 'usage-tick', style: `bottom: ${percent(share)}` }, element('span', {}, text))),
+      ]),
+    ),
+  );
+}
+
+function stack({ name, top }, bucket) {
+  const segments = bucket.models.filter((model) => model[name] > 0);
+  return element(
+    'span',
+    { className: `usage-plot ${name}` },
+    element(
+      'span',
+      { className: 'usage-stack' },
+      segments.map((model) => element('span', { className: `usage-segment model-color-${model.color}`, style: `height: ${percent(model[name] / top)}` })),
+    ),
+  );
+}
+
+export function dateText({ start }, unit, translate, formats = FULL_DATES) {
+  return new Intl.DateTimeFormat(translate.language, formats[unit]).format(start);
+}
+
+export function usageChart({ summary, translate, periodText, pointedAt, onPoint, selectedDate, onDate }) {
+  const { unit, buckets, totals, models } = summary;
+  const measures = shownMeasures(buckets, translate);
+  const indexOfDate = (key) => buckets.findIndex((bucket) => bucket.key === key);
+  const selectedIndex = indexOfDate(selectedDate);
+  const labelEvery = Math.ceil(buckets.length / MOST_LABELS[unit]);
+  const firstLabel = unit === 'hour' ? 0 : (buckets.length - 1) % labelEvery;
+  const readout = element('div', { className: 'usage-readout' });
+  const summaryOf = (bucket) => measures.map(({ labelKey, text }) => `${translate(labelKey)} ${text(bucket, translate) ?? translate('metrics.empty')}`);
+  const columns = buckets.map((bucket, index) =>
+    element(
+      'button',
+      {
+        type: 'button',
+        className: 'usage-bucket',
+        dataset: { control: `bucket ${bucket.key}` },
+        'aria-pressed': String(index === selectedIndex),
+        'aria-label': `${dateText(bucket, unit, translate)}: ${summaryOf(bucket).join(', ')}`,
+        onPointerenter: () => point(index),
+        onFocus: () => point(index),
+        onClick: () => {
+          point(index);
+          onDate(bucket.key);
+        },
+        onBlur: () => point(selectedIndex),
+        onKeydown: (event) => {
+          if (event.key in ARROW_STEPS) columns[index + ARROW_STEPS[event.key]]?.focus();
+        },
+      },
+      [
+        ...measures.map((measure) => stack(measure, bucket)),
+        element('span', { className: 'usage-bucket-date' }, index % labelEvery === firstLabel ? dateText(bucket, unit, translate, AXIS_DATES) : ''),
+      ],
+    ),
+  );
+
+  function renderReadout(pointed) {
+    const shown = pointed ?? totals;
+    const shownModels = pointed ? pointed.models : models;
+    const legendRow = ({ color, model }) => {
+      const cost = dollarsText(shownModels.find((candidate) => candidate.color === color) ?? {}, translate) ?? translate('metrics.empty');
+      const name = color === OTHER_MODELS ? translate('usage.otherModels') : model;
+      return element('li', {}, [
+        element('span', { className: 'usage-model' }, modelName({ color, model: name })),
+        element('span', { className: 'usage-value' }, cost),
+      ]);
+    };
+    readout.replaceChildren(
+      element('h3', {}, pointed ? dateText(pointed, unit, translate) : periodText),
+      element(
+        'dl',
+        { className: 'metrics' },
+        measures.flatMap(({ labelKey, text }) => [
+          element('dt', {}, translate(labelKey)),
+          element('dd', {}, text(shown, translate) ?? translate('metrics.empty')),
+        ]),
+      ),
+      element('ul', { className: 'usage-legend' }, models.map(legendRow)),
+    );
+  }
+
+  function point(index) {
+    columns.forEach((column, position) => {
+      column.classList.toggle('pointed', position === index);
+      column.tabIndex = position === (index < 0 ? columns.length - 1 : index) ? 0 : -1;
+    });
+    renderReadout(buckets[index]);
+    onPoint(buckets[index]?.key ?? null);
+  }
+
+  function pointAtRest() {
+    const focusedIndex = columns.indexOf(readout.getRootNode().activeElement);
+    point(focusedIndex < 0 ? selectedIndex : focusedIndex);
+  }
+
+  point(indexOfDate(pointedAt ?? selectedDate));
+
+  return element('div', { className: 'usage-overview' }, [
+    element('div', { className: 'usage-chart', role: 'group', 'aria-label': translate('usage.chart') }, [
+      scales(measures, translate),
+      element('div', { className: 'usage-buckets', onPointerleave: pointAtRest }, columns),
+    ]),
+    readout,
+  ]);
+}

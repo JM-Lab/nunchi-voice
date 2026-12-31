@@ -19,7 +19,7 @@ export function readFeatures(candidate) {
   return Object.fromEntries(Object.entries(FEATURE_DEFAULTS).map(([name, fallback]) => [name, typeof source[name] === 'boolean' ? source[name] : fallback]));
 }
 
-export function readOptions(options, defaultAssetBaseUrl) {
+export function readScreenOptions(options, defaultAssetBaseUrl) {
   return {
     language: options.language ?? null,
     strings: options.strings ?? {},
@@ -27,6 +27,13 @@ export function readOptions(options, defaultAssetBaseUrl) {
     storagePrefix: options.storagePrefix ?? APP_NAME,
     assetBaseUrl: options.assetBaseUrl ?? defaultAssetBaseUrl,
     hostStorage: { localStorage: options.localStorage, sessionStorage: options.sessionStorage, indexedDB: options.indexedDB },
+  };
+}
+
+export function readOptions(options, defaultAssetBaseUrl) {
+  return {
+    ...readScreenOptions(options, defaultAssetBaseUrl),
+    usageUrl: options.usageUrl ?? null,
     catalog: options.catalog ?? {},
     fields: options.fields ?? {},
     initial: options.initial ?? null,

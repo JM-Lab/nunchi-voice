@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { ADAPTERS } from '../src/adapters/index.js';
 import { mockContentFor, mockLanguageFor } from '../src/i18n/mock-content.js';
+import { defaultSettings } from '../src/lib/fields.js';
 import { SUPPORTED_LANGUAGES, availableLanguages, createTranslator, dictionaryKeys, pickLanguage } from '../src/i18n/index.js';
 
 test('every language has the same keys', () => {
@@ -28,7 +29,7 @@ test('korean screen texts keep one polite tone, and only the prompts sent to a m
   );
 });
 
-test('every adapter field and group has a label', () => {
+test('every adapter field, group and part of the bill has a label', () => {
   const translate = createTranslator('en');
   for (const adapter of ADAPTERS) {
     assert.ok(translate.has(adapter.labelKey), adapter.labelKey);
@@ -36,6 +37,7 @@ test('every adapter field and group has a label', () => {
       assert.ok(translate.has(`field.${field.key}`), field.key);
       assert.ok(translate.has(`group.${field.group}`), field.group);
     }
+    for (const part of Object.keys(adapter.billedModels?.(defaultSettings(adapter.fields), []) ?? {})) assert.ok(translate.has(`cost.${part}`), part);
   }
 });
 

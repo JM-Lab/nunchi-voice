@@ -226,6 +226,7 @@ class FakeElement extends FakeNode {
         .slice(1)
         .split('.')
         .every((name) => this.classList.contains(name));
+    if (selector.startsWith('[data-')) return selector.slice('[data-'.length, -1) in this.dataset;
     return this.tagName === selector.toUpperCase();
   }
 
@@ -244,6 +245,11 @@ export function installFakeDom() {
   const fakeDocument = {
     body,
     addEventListener: (eventName, listener) => documentListeners.set(eventName, [...(documentListeners.get(eventName) ?? []), listener]),
+    removeEventListener: (eventName, listener) =>
+      documentListeners.set(
+        eventName,
+        (documentListeners.get(eventName) ?? []).filter((known) => known !== listener),
+      ),
     documentElement: new FakeElement('html'),
     title: '',
     createElement: (tagName) => new FakeElement(tagName),

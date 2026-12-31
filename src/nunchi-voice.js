@@ -6,6 +6,7 @@ import { availableLanguages, createTranslator, pickLanguage } from './i18n/index
 import { mockContentFor, mockLanguageFor } from './i18n/mock-content.js';
 import { createCatalog } from './lib/catalog.js';
 import { COMMON_SETTING_KEYS } from './lib/common-settings.js';
+import { readPrices } from './lib/cost.js';
 import { idleHintKey, linksToKeyPage, offersDemo } from './lib/idle-hint.js';
 import { NARROW_WIDTH } from './lib/layout.js';
 import { CLIENT_INFO } from './lib/meta.js';
@@ -60,7 +61,12 @@ function mountOnce({ root, config, storage, onLanguageChange, carried }) {
   const formatDate = (isoDate) => dateFormatter.format(new Date(isoDate));
   const target = root.attachShadow ? (root.shadowRoot ?? root.attachShadow({ mode: 'open' })) : root;
   const parts = createShell(target, { idFor, stylesheetUrl: target === root ? null : new URL('style.css', config.assetBaseUrl).href });
-  const catalog = createCatalog({ overrides: config.catalog, builtInPlatforms: PLATFORMS, adapterIds: ADAPTERS.map((adapter) => adapter.id) });
+  const catalog = createCatalog({
+    overrides: config.catalog,
+    builtInPlatforms: PLATFORMS,
+    adapterIds: ADAPTERS.map((adapter) => adapter.id),
+    priceBook: carried?.priceBook,
+  });
   const setup = createSetup({
     builtInAdapters: ADAPTERS,
     catalog,
@@ -91,6 +97,10 @@ function mountOnce({ root, config, storage, onLanguageChange, carried }) {
 
   const engineLabel = (adapterId) => translate(setup.findAdapter(adapterId).labelKey);
   const modelLine = () => [translate(setup.platform().labelKey), translate(setup.adapter().labelKey), setup.settings().model].join(MIDDLE_DOT);
+  const usageUrlFor = (sessionId = null) => {
+    if (typeof config.usageUrl === 'function') return config.usageUrl({ language, sessionId });
+    return sessionId ? null : config.usageUrl;
+  };
   const isNarrow = () => parts.scope.clientWidth < NARROW_WIDTH;
   const focusOn = (name) => () => parts.scope.querySelector(`#${idFor(name)}`);
   const onLiveApi = () => view.connectionMode === 'live';
@@ -160,7 +170,9 @@ function mountOnce({ root, config, storage, onLanguageChange, carried }) {
   const runner = createSessionRunner({
     sessionAudio,
     credentials,
-    pricesFor: catalog.pricesFor,
+    priceBook: catalog.priceBook,
+    usageStore: features.history ? storage.usage : null,
+    historyStore: features.history ? historyStore : null,
     workletUrl: new URL('pcm-capture-worklet.js', config.assetBaseUrl).href,
     demoContent: () => ({ ...mockContentFor(language), voice: view.demoVoice }),
     onEvent: showSessionEvent,
@@ -179,6 +191,7 @@ function mountOnce({ root, config, storage, onLanguageChange, carried }) {
     hostTheme: config.theme,
     aboutShown: features.about,
     freeKeyUrl: catalog.freeKeyUrl,
+    usageUrl: usageUrlFor(),
     onLanguageChange,
     onThemeChange: (theme) => tools?.servers.setTheme(theme),
     listening,
@@ -191,6 +204,7 @@ function mountOnce({ root, config, storage, onLanguageChange, carried }) {
     formatDate,
     engineLabel,
     isSessionActive: runner.isActive,
+    usageUrl: usageUrlFor(),
     onOpenRecord: openRecord,
   });
   const sessionBar = createSessionBar({
@@ -414,16 +428,25 @@ function mountOnce({ root, config, storage, onLanguageChange, carried }) {
     renderSettings();
   }
 
+  function setPrices(given) {
+    const problems = catalog.priceBook.set(given);
+    renderMetrics();
+    return problems;
+  }
+
   function carry() {
-    return { presetId: presets.chosenId(), openGroups: [...view.openGroups], openSources: [...view.openSources] };
+    return { presetId: presets.chosenId(), openGroups: [...view.openGroups], openSources: [...view.openSources], priceBook: catalog.priceBook };
   }
 
   function renderMetrics() {
+    sessionBar.renderCost({ sessionActive: runner.isActive(), cost: runner.cost(), costParts: runner.costParts() });
     const viewed = view.viewedRecord;
     renderMetricsPanel(parts.metrics, {
       summary: viewed ? viewed.summary : runner.summary(),
       cost: viewed ? viewed.cost : runner.cost(),
-      pricesDate: catalog.pricesDate,
+      costParts: viewed ? (viewed.costParts ?? []) : runner.costParts(),
+      priceTable: viewed ? null : catalog.priceBook.current(),
+      usageUrl: viewed ? usageUrlFor(viewed.id) : null,
       translate,
     });
   }
@@ -520,10 +543,10 @@ function mountOnce({ root, config, storage, onLanguageChange, carried }) {
 
   function showSessionEnd(record) {
     tools?.endSession();
-    if (record && features.history) historyStore.add(record);
     if (record) callHost(config.onSessionEnd, record);
     view.applyMessage = null;
     renderSessionControls();
+    renderMetrics();
     renderConnectionMode();
     renderAudioToggles();
     refreshTextInput();
@@ -546,16 +569,24 @@ function mountOnce({ root, config, storage, onLanguageChange, carried }) {
     renderMetrics();
   }
 
-  function openRecord(record) {
-    if (runner.isActive()) return;
+  async function openRecord(recordId) {
+    const record = await historyStore.read(recordId);
+    if (runner.isActive()) return false;
+    if (!record) {
+      leaveRecordView();
+      conversation.reset();
+      conversation.showNotice(translate('history.missing'));
+      return false;
+    }
     const heading = translate('history.opened', { date: formatDate(record.startedAt), engine: recordEngineText(record, engineLabel) });
     view.viewedRecord = record;
     conversation.showRecord({ heading, turns: record.turns, notes: record.notes });
     eventLog.reset();
-    for (const entry of record.events) eventLog.append(entry);
+    eventLog.add(record.events);
     renderMetrics();
     history.setOpen(false);
     frame.selectTab('conversation');
+    return true;
   }
 
   function refuseStart(noticeKey, names) {
@@ -659,7 +690,9 @@ function mountOnce({ root, config, storage, onLanguageChange, carried }) {
     destroy,
     getSettings: setup.snapshot,
     applySettings,
+    openRecord,
     setPresets,
+    setPrices,
     getToolSetup: () => tools?.getSetup() ?? null,
     applyToolSetup: (toolSetup) => tools?.applySetup(toolSetup),
     carry,
@@ -687,17 +720,22 @@ export function mountPlayground(root, options = {}) {
     });
   };
   mount(null);
+  const { problems } = readPrices({ prices: config.catalog.prices ?? {}, pricesDate: config.catalog.pricesDate });
+  for (const problem of problems) console.warn(`catalog.prices: ${problem}`);
   return {
     destroy: () => {
       mounted.destroy();
       storage.history.close();
+      storage.usage.close();
     },
     getSettings: () => mounted.getSettings(),
     applySettings: (snapshot) => mounted.applySettings(snapshot),
+    openRecord: (recordId) => mounted.openRecord(recordId),
     setPresets: (presets) => {
       config.presets = presets;
       mounted.setPresets(presets);
     },
+    setPrices: (given) => mounted.setPrices(given),
     getToolSetup: () => mounted.getToolSetup(),
     applyToolSetup: (toolSetup) => mounted.applyToolSetup(toolSetup),
   };

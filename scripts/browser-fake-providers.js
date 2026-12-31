@@ -112,7 +112,12 @@ function installFakeProviders(acceptedKey, clientSecret, geminiToken) {
     hear(words) {
       provider.send({ type: 'input_audio_buffer.speech_started', item_id: 'item_heard' });
       provider.send({ type: 'input_audio_buffer.speech_stopped', item_id: 'item_heard' });
-      provider.send({ type: 'conversation.item.input_audio_transcription.completed', item_id: 'item_heard', transcript: words });
+      provider.send({
+        type: 'conversation.item.input_audio_transcription.completed',
+        item_id: 'item_heard',
+        transcript: words,
+        usage: { type: 'duration', seconds: 2 },
+      });
     },
     answer(words) {
       answerCount += 1;
@@ -149,7 +154,8 @@ function installFakeProviders(acceptedKey, clientSecret, geminiToken) {
       provider.send({ type: 'session.delegation.created', delegation });
       sendBackend({ type: 'response.created', response: { id: delegation.response_id, status: 'in_progress' } });
       functionCallItems().forEach((item, index) => sendBackend({ type: 'response.output_item.done', output_index: index, item }));
-      sendBackend({ type: 'response.completed', response: { id: delegation.response_id, status: 'completed', output: [] } });
+      const usage = { input_tokens: 400, input_tokens_details: { cached_tokens: 0 }, output_tokens: 20, total_tokens: 420 };
+      sendBackend({ type: 'response.completed', response: { id: delegation.response_id, status: 'completed', output: [], usage } });
     },
     audioHeard: packetsHeard,
     hear: (words) => provider.send({ type: 'session.input_transcript.delta', delta: words, start_ms: 7400, end_ms: 7600 }),

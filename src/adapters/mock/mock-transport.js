@@ -16,7 +16,7 @@ export function createMockTransport({ script, clock = systemClock }) {
     if (entry.turn) begunTurns.add(entry.turn);
     if (entry.isAnswer) begunAnswers.add(entry.turn);
     if (entry.mediaTrackAudio) handlers?.onAudio(entry.mediaTrackAudio);
-    handlers?.onMessage(entry.message);
+    handlers?.onMessage(entry.messageNow?.() ?? entry.message);
   }
 
   function schedule(entries) {

@@ -34,18 +34,32 @@ test('choices, keys and records each go to the storage of the browser that fits 
   assert.deepEqual(localStorage.keys(), ['lab.theme']);
   assert.deepEqual(sessionStorage.keys(), ['lab.key.openai']);
   assert.deepEqual(indexedDB.names(), ['lab-sessions']);
-  assert.deepEqual(recordsIn(indexedDB, 'lab'), [RECORD]);
+  assert.deepEqual(recordsIn(indexedDB, 'lab'), [{ ...RECORD, eventCount: 0 }]);
 });
 
 test('a host that brings its own local storage gets no conversations written to the browser unless it says where', async (context) => {
   const { indexedDB } = useBrowserStorage(context, browserStorages());
   const inMemory = openPlaygroundStorage({ prefix: 'lab', hostStorage: { localStorage: createMemoryStorage() } });
   await inMemory.history.add(RECORD);
-  assert.deepEqual(await inMemory.history.list(), [RECORD]);
+  assert.deepEqual(await inMemory.history.read(RECORD.id), { ...RECORD, eventCount: 0 });
   assert.deepEqual(indexedDB.names(), []);
   const chosen = openPlaygroundStorage({ prefix: 'lab', hostStorage: { localStorage: createMemoryStorage(), indexedDB } });
   await chosen.history.add(RECORD);
   assert.deepEqual(indexedDB.names(), ['lab-sessions']);
+});
+
+test('usage goes to a database of its own, and stays in memory for a host that brings its own local storage', async (context) => {
+  const { indexedDB } = useBrowserStorage(context, browserStorages());
+  const spend = async (hostStorage) => {
+    const { usage } = openPlaygroundStorage({ prefix: 'lab', hostStorage });
+    usage.openSession({ startedAt: RECORD.startedAt }).save({ parts: [{ part: 'voice', since: 0, usage: { seconds: 5 } }], sessionSeconds: 5 });
+    await usage.close();
+  };
+  await spend({ localStorage: createMemoryStorage() });
+  assert.deepEqual(indexedDB.names(), []);
+  await spend({});
+  assert.deepEqual(indexedDB.names(), ['lab-usage']);
+  assert.equal(indexedDB.rowsOf('lab-usage', 'usage').length, 1);
 });
 
 test('the database is opened by the first use of the history and closed with it', async (context) => {

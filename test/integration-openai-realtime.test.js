@@ -83,12 +83,15 @@ test('a typed key mints a client secret, connects over webrtc and holds a whole 
     'the reply delay is on the bubble',
   );
 
+  await settle(30);
   page.pressSession();
   assert.equal(page.sessionState(), 'closed');
   assert.equal(page.sessionButton(), 'Start');
   assert.equal(peer.closed, true);
   assert.equal(browser.microphones.at(-1).stopped, true, 'the microphone is let go');
   const [record] = await page.storedRecords();
+  const [spent] = await page.storedUsage();
+  assert.equal(Math.round(spent.sessionSeconds * 1000), record.durationMs, 'the ledger holds the whole session, also after the last usage');
   assert.equal(record.adapterId, 'openai-realtime');
   assert.equal(record.connectionMode, 'live');
   assert.deepEqual(

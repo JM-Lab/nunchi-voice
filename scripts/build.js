@@ -2,6 +2,7 @@ import { build, context } from 'esbuild';
 import { cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { dirname, join, resolve } from 'node:path';
+import { MODEL_PRICES, PRICE_TABLE_DATE } from '../src/data/engines.js';
 import { bundledLicenses } from './bundled-licenses.js';
 
 const ROOT_DIRECTORY = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -55,6 +56,7 @@ if (!customOutputDirectory) await rm(outputDirectory, { recursive: true, force: 
 await mkdir(outputDirectory, { recursive: true });
 for (const staticFile of STATIC_FILES) await cp(join(SOURCE_DIRECTORY, staticFile), join(outputDirectory, staticFile), { recursive: true });
 await cp(INSPECTOR_STYLESHEET, join(outputDirectory, 'mcp-inspector.css'));
+await writeFile(join(outputDirectory, 'prices.json'), `${JSON.stringify({ pricesDate: PRICE_TABLE_DATE, prices: MODEL_PRICES }, null, 2)}\n`);
 
 if (process.argv.includes('--watch')) {
   const watcher = await context(options);

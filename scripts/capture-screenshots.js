@@ -7,7 +7,8 @@ import { openPage, sleep } from './chrome.js';
 import { FAKE_PROVIDERS_SCRIPT } from './browser-fake-providers.js';
 import { captureHeroAnimation } from './hero-animation.js';
 import { ORDER_TOOLS, createLocalMcpServer } from './local-mcp-server.js';
-import { stateIs } from './playground-page.js';
+import { asCode, count, stateIs } from './playground-page.js';
+import { sampleUsage, savedSession, writeUsage } from './sample-usage.js';
 import { SUB_PATH } from './serve.js';
 
 const IMAGE_DIRECTORY = fileURLToPath(new URL('../docs/images/', import.meta.url));
@@ -19,6 +20,9 @@ const SETUP_CLIP_HEIGHT = 580;
 const INSPECT_CLIP_HEIGHT = 608;
 const TOOLS_VIEW = { width: 1280, height: 960, scale: 1.5 };
 const SERVERS_VIEW = { width: 1280, height: 900, scale: 1.5 };
+const USAGE_VIEW = { width: 1280, height: 1180, scale: 1.5 };
+const USAGE_DAYS = 14;
+const SAMPLE_REASON = 'HTTP 429: You exceeded your current quota.';
 const ASK_MARGIN = 12;
 const LOCAL_MCP_PORT = 3001;
 const CANCEL_TOOL = { ...ORDER_TOOLS[0], name: 'cancel_order', description: 'Cancels an order.', annotations: { readOnlyHint: false } };
@@ -33,7 +37,7 @@ const OPEN_VOICE_MODE = "inApp('.voice-open').click()";
 const TURN_ON_CAPTIONS =
   "[...inApp('[part=\"voice-mode\"]').querySelectorAll('button')].find((button) => button.getAttribute('aria-pressed') === 'false')?.click()";
 const OPEN_HISTORY = 'inApp(\'[part="history-toggle"]\').click()';
-const COST_SHOWN = "allInApp('.metrics dd').at(-1).textContent.startsWith('$')";
+const COST_SHOWN = "allInApp('.metrics dd.cost-part').length === 2";
 
 const bubbles = (selector, minimum) => `allInApp(${JSON.stringify(selector)}).length >= ${minimum}`;
 const openTab = (tab) => `inApp('[part="tabs"] [data-tab="${tab}"]').click()`;
@@ -195,6 +199,21 @@ async function capturePhone(theme, baseUrl) {
   });
 }
 
+async function captureUsage(theme, baseUrl) {
+  await withPage(USAGE_VIEW, theme, baseUrl, async (page) => {
+    const rows = sampleUsage({ now: Date.now(), days: USAGE_DAYS });
+    const records = rows
+      .filter(({ part }) => part === 'voice')
+      .map((row, index) => savedSession(row, { eventCount: Math.round(row.sessionSeconds / 4), notes: index === 1 ? [SAMPLE_REASON] : [] }));
+    await page.evaluate(writeUsage(rows));
+    await page.evaluate(`localStorage.setItem('nunchi-voice.history', ${asCode(JSON.stringify(records))})`);
+    await page.goto(`${baseUrl}?view=usage&lang=en`, { waitForApp: false });
+    await page.installAppHelpers();
+    await page.waitFor(`${count('.session')} > 0`);
+    save(`usage-${theme}.png`, await page.screenshot());
+  });
+}
+
 mkdirSync(IMAGE_DIRECTORY, { recursive: true });
 const server = createStaticServer({ subPath: SUB_PATH });
 await new Promise((resolveListening) => server.listen(0, '127.0.0.1', resolveListening));
@@ -202,7 +221,10 @@ const localServer = createLocalMcpServer({ tools: [...ORDER_TOOLS, CANCEL_TOOL] 
 await new Promise((resolveListening) => localServer.listen(LOCAL_MCP_PORT, 'localhost', resolveListening));
 const baseUrl = `http://127.0.0.1:${server.address().port}${SUB_PATH}/`;
 try {
-  for (const group of [{ animation: captureHero }, { desktop: captureDesktop, phone: capturePhone, tools: captureTools, servers: captureServers }]) {
+  for (const group of [
+    { animation: captureHero },
+    { desktop: captureDesktop, phone: capturePhone, tools: captureTools, servers: captureServers, usage: captureUsage },
+  ]) {
     const captures = Object.entries(group).filter(([name]) => !ONLY || ONLY.split(',').includes(name));
     await Promise.all(captures.flatMap(([, capture]) => THEMES.map((theme) => capture(theme, baseUrl))));
   }

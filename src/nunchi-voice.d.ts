@@ -1,7 +1,7 @@
-import type { Credential, CredentialRequest } from './engine.js';
+import type { Credential, CredentialRequest, GivenPrices } from './engine.js';
 import type { GivenServer, PageTool, ProxySetup, ProxySetupInput } from './mcp-proxy.js';
 
-export type { Credential, CredentialRequest };
+export type { Credential, CredentialRequest, GivenPrices };
 
 export interface CommonSettings {
   instructions?: string;
@@ -65,6 +65,7 @@ export interface PlaygroundOptions {
   localStorage?: StorageLike;
   sessionStorage?: StorageLike;
   indexedDB?: IDBFactory | null;
+  usageUrl?: string | ((target: { language: string; sessionId: string | null }) => string) | null;
   credentials?: Record<string, CredentialSource>;
   catalog?: Catalog;
   fields?: Record<string, Record<string, FieldOverride>>;
@@ -97,7 +98,9 @@ export interface Playground {
   destroy(): void;
   getSettings(): SettingsSnapshot;
   applySettings(snapshot: SettingsInput): boolean;
+  openRecord(recordId: string): Promise<boolean>;
   setPresets(presets: Preset[]): void;
+  setPrices(given: GivenPrices | null): string[];
   getToolSetup(): ProxySetup | null;
   applyToolSetup(toolSetup: ProxySetupInput): void;
 }

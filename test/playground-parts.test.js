@@ -9,7 +9,7 @@ import { createPresetShelf } from '../src/playground/preset-shelf.js';
 import { CONNECTION_MODES, DEMO_ICON, createSessionBar } from '../src/playground/session-bar.js';
 import { openPlaygroundStorage } from '../src/storage/playground-storage.js';
 import { createShell } from '../src/ui/shell.js';
-import { settle } from './helpers/fake-browser.js';
+import { settle, until } from './helpers/fake-browser.js';
 import { findByText, installFakeDom, texts } from './helpers/fake-dom.js';
 
 const dom = installFakeDom();
@@ -157,7 +157,7 @@ const savedRecord = (id, text) => ({
   cost: 0.0123,
 });
 
-function newDrawer({ shown = true, sessionActive = false } = {}) {
+function newDrawer({ shown = true, sessionActive = false, usageUrl = null } = {}) {
   const { parts } = newShell();
   const { history: historyStore } = openPlaygroundStorage({ prefix: 'drawer-test', hostStorage: { localStorage: memoryStorage() } });
   const opened = [];
@@ -169,7 +169,8 @@ function newDrawer({ shown = true, sessionActive = false } = {}) {
     formatDate: (isoDate) => isoDate.slice(0, 10),
     engineLabel: () => 'Gemini Live',
     isSessionActive: () => sessionActive,
-    onOpenRecord: (record) => opened.push(record.id),
+    usageUrl,
+    onOpenRecord: (recordId) => opened.push(recordId),
   });
   drawer.renderToggle();
   return { parts, historyStore, drawer, opened };
@@ -195,6 +196,20 @@ test('the history drawer opens from its button, lists saved sessions and closes 
   assert.equal(parts.history.hidden, true);
   assert.equal(parts.historyToggle.getAttribute('aria-expanded'), 'false');
   assert.equal(newDrawer({ shown: false }).parts.historyToggle.hidden, true);
+});
+
+test('the drawer lists the latest thirty and links to all of them when there is a page for that', async () => {
+  const { parts, historyStore, drawer } = newDrawer({ usageUrl: '?view=usage' });
+  for (let i = 0; i < 32; i++) historyStore.add({ ...savedRecord(`session-${String(i).padStart(2, '0')}`, `words ${i}`) });
+  drawer.setOpen(true);
+  await until(() => parts.history.querySelectorAll('.record').length > 0, { what: 'the list' });
+  assert.equal(parts.history.querySelectorAll('.record').length, 30);
+  assert.match(parts.history.querySelector('.record').textContent, /words 31/);
+  assert.equal(parts.history.querySelector('a').getAttribute('href'), '?view=usage');
+  const without = newDrawer();
+  without.drawer.setOpen(true);
+  await settle();
+  assert.equal(without.parts.history.querySelector('a'), null);
 });
 
 test('one session is deleted at once, and deleting all asks first', async () => {
@@ -240,12 +255,20 @@ test('copying puts the record on the clipboard as json, and a missing clipboard 
   assert.ok(texts(parts.history, 'p').includes('Stop the running session to open a saved one.'));
   const copied = [];
   const original = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
-  context.after(() => Object.defineProperty(globalThis, 'navigator', original));
+  globalThis.ClipboardItem = class FakeClipboardItem {
+    constructor(contents) {
+      Object.assign(this, contents);
+    }
+  };
+  context.after(() => {
+    delete globalThis.ClipboardItem;
+    Object.defineProperty(globalThis, 'navigator', original);
+  });
   Object.defineProperty(globalThis, 'navigator', {
     value: {
       clipboard: {
-        writeText: async (text) => {
-          copied.push(text);
+        write: async ([item]) => {
+          copied.push(await (await item['text/plain']).text());
           throw new Error('denied');
         },
       },
@@ -254,8 +277,8 @@ test('copying puts the record on the clipboard as json, and a missing clipboard 
   });
   const copyButton = parts.history.querySelectorAll('button').find((button) => button.title === 'Copy as JSON');
   copyButton.dispatch('click');
-  await new Promise((resolve) => setImmediate(resolve));
-  assert.equal(JSON.parse(copied[0]).id, 'first');
+  await until(() => copied.length === 1, { what: 'the copy' });
+  assert.deepEqual([JSON.parse(copied[0]).id, JSON.parse(copied[0]).events], ['first', []]);
   Object.defineProperty(globalThis, 'navigator', { value: {}, configurable: true });
   copyButton.dispatch('click');
 });

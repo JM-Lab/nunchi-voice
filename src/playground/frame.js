@@ -17,6 +17,7 @@ export function createFrame({
   hostTheme,
   aboutShown,
   freeKeyUrl,
+  usageUrl,
   onLanguageChange,
   onThemeChange,
   listening,
@@ -65,6 +66,14 @@ export function createFrame({
     parts.languageToggle.hidden = languages.length < 2;
   }
 
+  function renderUsageLink() {
+    parts.usageLink.hidden = !usageUrl;
+    if (!usageUrl) return;
+    parts.usageLink.href = usageUrl;
+    parts.usageLink.title = translate('usage.open');
+    parts.usageLink.replaceChildren(...labelWithIcon('chart', translate('usage.open'), { textHidden: true }));
+  }
+
   function renderTabs() {
     parts.tabs.replaceChildren(
       ...Object.entries(TAB_ICONS).map(([tab, iconName]) =>
@@ -88,6 +97,7 @@ export function createFrame({
     parts.aboutToggle.replaceChildren(...labelWithIcon('info', translate('about.toggle'), { textHidden: true }));
     parts.aboutToggle.title = translate('about.toggle');
     parts.aboutToggle.hidden = !aboutShown;
+    renderUsageLink();
     renderLanguageToggle();
     renderTabs();
     renderAboutPanel(parts.about, { translate, repositoryUrl: REPOSITORY_URL, licenseName: LICENSE_NAME, freeKeyUrl, onClose: () => setAboutOpen(false) });

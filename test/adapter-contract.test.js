@@ -2,11 +2,12 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { ADAPTERS, PLATFORMS, findAdapter } from '../src/adapters/index.js';
 import { createMockTransportFor } from '../src/adapters/mock/index.js';
-import { MODEL_PRICES } from '../src/data/engines.js';
+import { MODELS, MODEL_PRICES } from '../src/data/engines.js';
 import { PLATFORM_DETAILS } from '../src/data/platforms.js';
 import { SUPPORTED_LANGUAGES, createTranslator } from '../src/i18n/index.js';
 import { mockContentFor } from '../src/i18n/mock-content.js';
 import { COMMON_SETTING_KEYS } from '../src/lib/common-settings.js';
+import { createPriceBook, priceUsage, readPrices } from '../src/lib/cost.js';
 import { defaultSettings, sanitizeSettings } from '../src/lib/fields.js';
 import { createMetrics } from '../src/lib/metrics.js';
 import { createSampleTools } from '../src/lib/sample-tools.js';
@@ -57,7 +58,7 @@ function playDemo(adapter, language, tools = []) {
     settings,
     clock,
     tools,
-    prices: MODEL_PRICES[settings.model] ?? null,
+    priceBook: createPriceBook(),
     transport: createMockTransportFor(adapter, content, clock),
   });
   const metrics = createMetrics();
@@ -139,17 +140,36 @@ test('every field is one the settings panel can draw, with a label, an explanati
   });
 });
 
-test('the model field is first in line for prices: a listed model has a price or no estimate at all', () => {
+test('every engine starts on the first of its models, and every model says its price or that none is published', () => {
+  assert.equal(new Set(MODELS.map(({ id }) => id)).size, MODELS.length, 'one entry per model');
+  for (const { id, price } of MODELS) {
+    assert.ok(price === null || Object.values(price).every((rate) => Number.isFinite(rate) && rate >= 0), id);
+    assert.deepEqual(MODEL_PRICES[id] ?? null, price, id);
+  }
   eachAdapter((adapter, defaults) => {
     const modelField = adapter.fields.find((field) => field.key === 'model');
-    assert.equal(modelField.default, modelField.options[0], `${adapter.id} starts on its first model`);
+    const modelIds = MODELS.filter(({ engine }) => engine === adapter.id).map(({ id }) => id);
+    assert.deepEqual(modelField.options, modelIds, adapter.id);
+    assert.equal(modelField.default, modelIds[0], `${adapter.id} starts on its first model`);
     assert.equal(modelField.liveUpdate, false, `${adapter.id} model`);
     assert.equal(defaults.model, modelField.default);
-    assert.equal(adapter.estimateCost(adapter.accumulateUsage({}, {}), null), null, `${adapter.id} without a price`);
-    for (const model of modelField.options) {
-      const estimate = adapter.estimateCost(adapter.accumulateUsage({}, {}), MODEL_PRICES[model] ?? null);
-      assert.ok(estimate === null || Number.isFinite(estimate), `${adapter.id} ${model}`);
-    }
+  });
+});
+
+test('every amount an engine reports in its demo has a rate in the price of the model it is billed to', () => {
+  eachAdapter((adapter, defaults) => {
+    const played = playDemo(adapter, 'en', SAMPLE_TOOLS);
+    answerFirstCall(played, { output: { sky: 'clear' } });
+    played.clock.advance(WHOLE_DIALOGUE_MS);
+    const reports = played.events.filter((event) => event.type === 'usage');
+    const billedModels = adapter.billedModels?.(defaults, SAMPLE_TOOLS) ?? { voice: defaults.model };
+    assert.equal(billedModels.voice, defaults.model, adapter.id);
+    assert.deepEqual([...new Set(reports.map(({ part = 'voice' }) => part))].sort(), Object.keys(billedModels).sort(), `${adapter.id} parts`);
+    const modelsOf = (part) =>
+      part === 'voice' ? MODELS.filter(({ engine, price }) => engine === adapter.id && price).map(({ id }) => id) : [billedModels[part]];
+    for (const { part = 'voice', usage } of reports)
+      for (const model of modelsOf(part)) assert.deepEqual(priceUsage(usage, MODEL_PRICES[model]).missing, [], `${adapter.id} ${part} ${model}`);
+    assert.ok(played.costs.at(-1) > 0, `${adapter.id} costs something`);
   });
 });
 
@@ -401,7 +421,7 @@ test('the demo of every engine calls the sample tool, waits for its answer and s
       assert.equal(played.events.filter((event) => event.type === 'error').length, 0, `${name} no errors`);
       assert.equal(played.events.filter((event) => event.type === 'tool.call').length, 1, `${name} one call`);
       assert.equal(played.metrics.summary().interruptions, 1, `${name} one interruption`);
-      const seconds = played.events.filter((event) => event.type === 'usage').map((event) => event.usage.seconds ?? 0);
+      const seconds = played.events.filter((event) => event.type === 'usage' && event.cumulative).map((event) => event.usage.seconds);
       assert.deepEqual(
         seconds,
         [...seconds].sort((first, second) => first - second),
@@ -458,4 +478,8 @@ test('the demo of every engine ignores a message it has no answer for', () => {
 test('an engine id nobody knows falls back to the first engine, so a stale saved choice still opens', () => {
   assert.equal(findAdapter('engine-from-an-older-version'), ADAPTERS[0]);
   assert.equal(findAdapter(undefined), ADAPTERS[0]);
+});
+
+test('every built-in price is one that a price file could hold', () => {
+  assert.deepEqual(readPrices({ prices: MODEL_PRICES }).problems, []);
 });

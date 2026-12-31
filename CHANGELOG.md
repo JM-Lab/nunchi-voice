@@ -4,8 +4,22 @@ The format follows [Keep a Changelog](https://keepachangelog.com). Versions foll
 
 ## 0.1.3
 
+### Added
+
+- **The cost while you talk**: the line above the conversation shows what the session has cost so far, beside the model name, on a phone too. It changes each time the API reports what was used. The metrics add the input and output tokens.
+- **A usage page**: the new chart button opens it in a tab of its own. It shows cost, tokens and time by date and model, for today, the last 7 or 30 days, or everything, with the cost per minute of each model, and saves the numbers as CSV. It counts live sessions in this browser from this version on, also when a tab is closed in the middle of a conversation.
+- **Every session with its log**: the usage page lists the sessions, also failed ones and the demo. Filter them by date, model or error, search in their events, and open one to read its raw log. A saved session has an address of its own: `?record=<id>` for the conversation, `?view=usage&session=<id>` for the log.
+- **Your own prices**: `npx nunchi-voice --prices my-prices.json`, or the `prices.json` beside `auto.js` in your own copy of `dist/`. An edit counts when you come back to the page, and what was used before keeps its old price. See [Use your own prices](docs/embedding.md#use-your-own-prices).
+- **Host options**: `mountUsage` from `nunchi-voice/components` puts the usage page into yours, and the option `usageUrl` links to it. The playground has two new methods: `openRecord` opens a saved session, and `setPrices` changes the prices. `nunchi-voice/engine` has `createPriceBook`, `readPrices` and `priceUsage`, and a session has `cost()`, which says what the cost is made of. See [Show what was used](docs/embedding.md#show-what-was-used).
+
 ### Changed
 
+- **The cost estimate counts every model a session is billed for**: on OpenAI Realtime also the one that writes down your speech, and on GPT-Live the one that takes over reasoning and tool calls. With more than one, each has a line of its own. Estimates can be higher than before for the same conversation. `gemini-3.8-live-extended-thinking`, which showed no cost before, has a price now, and what `gemini-live-1` reads from its cache counts at the lower price.
+- **What has no known price is named, not counted as nothing**: the total then says "or more". This happens on Gemini Live, which counts some tokens without saying what kind they are. When you give a model a price for audio but none for text, its text is now left out this way too.
+- **The latest 500 sessions are kept, each with its last 3,000 events**, instead of 30 with 300, and they are saved while they run. The history lists the latest 30, and the usage page all of them.
+- **What `onSessionEnd` gets is larger**: up to 3,000 events, and `costParts`, which says what the `cost` is made of. A session that was billed but has no words comes too. The `id` is now the start time, a dot and 32 random letters and digits, so take the time from `startedAt`.
+- **An embedded playground also keeps what live sessions used**: time, model, amounts, price and cost, never what was said, in an IndexedDB database named `<storagePrefix>-usage`. It stays when a session is deleted from the history. `features: { history: false }` keeps neither.
+- **Adapters no longer price usage**: `accumulateUsage` and `estimateCost` are gone. Use `priceUsage`, or `cost()` of a session. In `strings`, `metrics.priceTable` takes the place of `metrics.costNote`.
 - **The session history is kept in IndexedDB**, no longer in `localStorage`. The records you have move over by themselves the first time the page opens.
 - **A page that passes its own `localStorage` keeps the history in memory** until it says where with the new `indexedDB` option, so no conversation is written where the page did not ask for it.
 

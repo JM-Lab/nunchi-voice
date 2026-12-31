@@ -7,6 +7,7 @@ import { createLiveTransport as createTransportWithOptions, liveAudioDelivery } 
 export { ADAPTERS, PLATFORMS, findAdapter } from './adapters/index.js';
 export { MODEL_PRICES, PRICE_TABLE_DATE } from './data/engines.js';
 export { defaultSettings, sanitizeSettings } from './lib/fields.js';
+export { createPriceBook, priceUsage, readPrices } from './lib/cost.js';
 export { createMetrics } from './lib/metrics.js';
 export { createSampleTools } from './lib/sample-tools.js';
 export { createSessionRecorder } from './lib/session-record.js';

@@ -73,6 +73,10 @@ export function mountForTest(browser, mountPlayground, { inShadowRoot = false, .
       await settle();
       return recordsIn(indexedDB);
     },
+    storedUsage: async () => {
+      await settle();
+      return indexedDB.rowsOf('nunchi-voice-usage', 'usage');
+    },
     everythingKept: async () => {
       await settle();
       return `${localStorage.dump()} ${indexedDB.dump()} ${JSON.stringify(fromHost)} ${JSON.stringify(texts(part('event-log'), 'li'))} ${JSON.stringify(texts(conversation(), '.system-note'))}`;

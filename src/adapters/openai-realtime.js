@@ -1,5 +1,4 @@
 import { LANGUAGE_CODES, OPENAI_REALTIME_DATA } from '../data/engines.js';
-import { addTokenUsage, tokenCost } from '../lib/prices.js';
 import { createRealtimeMockScript } from './mock/realtime-script.js';
 import {
   askForTextResponse,
@@ -237,6 +236,14 @@ function usageFromResponse(response) {
   };
 }
 
+function transcriptionUsageEvents(usage) {
+  if (!usage) return [];
+  if (usage.type === 'duration') return [{ type: 'usage', part: 'transcription', usage: { seconds: usage.seconds } }];
+  const { audio_tokens: inputAudioTokens = 0, text_tokens: inputTextTokens = 0 } = usage.input_token_details ?? {};
+  const inputOtherTokens = Math.max(0, (usage.input_tokens ?? 0) - inputAudioTokens - inputTextTokens);
+  return [{ type: 'usage', part: 'transcription', usage: { inputAudioTokens, inputTextTokens, inputOtherTokens, outputTextTokens: usage.output_tokens ?? 0 } }];
+}
+
 function failureEvents(error) {
   return [{ type: 'error', message: error?.message || 'error.unknown' }];
 }
@@ -319,7 +326,7 @@ function normalize(message, state) {
     case 'conversation.item.input_audio_transcription.delta':
       return [{ type: 'user.partial', turnId: message.item_id, delta: message.delta }];
     case 'conversation.item.input_audio_transcription.completed':
-      return [{ type: 'user.final', turnId: message.item_id, text: message.transcript }];
+      return [{ type: 'user.final', turnId: message.item_id, text: message.transcript }, ...transcriptionUsageEvents(message.usage)];
     case 'conversation.item.input_audio_transcription.failed':
       return failureEvents(message.error);
     case 'response.output_audio.delta':
@@ -372,10 +379,9 @@ export const openaiRealtimeAdapter = {
   toolSupport: () => ({ calls: true, chooser: 'voice' }),
   toolAnswerMessages,
   replyMessages,
+  billedModels: (settings) => ({ voice: settings.model, transcription: settings.transcriptionModel }),
   createState,
   normalize,
   audioChunk,
-  accumulateUsage: addTokenUsage,
-  estimateCost: tokenCost,
   createMockScript: createRealtimeMockScript,
 };

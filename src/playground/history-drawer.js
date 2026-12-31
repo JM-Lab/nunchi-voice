@@ -2,8 +2,13 @@ import { MAX_HISTORY_RECORDS } from '../storage/history-store.js';
 import { renderHistoryPanel } from '../ui/history-panel.js';
 import { labelWithIcon } from '../ui/icons.js';
 
-export function createHistoryDrawer({ parts, translate, historyStore, shown, formatDate, engineLabel, isSessionActive, onOpenRecord }) {
+export function createHistoryDrawer({ parts, translate, historyStore, shown, formatDate, engineLabel, isSessionActive, usageUrl, onOpenRecord }) {
   let confirmingClear = false;
+
+  function copyRecord(recordId) {
+    const json = historyStore.read(recordId).then((record) => new Blob([JSON.stringify(record, null, 2)], { type: 'text/plain' }));
+    navigator.clipboard?.write([new ClipboardItem({ 'text/plain': json })]).catch(() => {});
+  }
 
   function confirmClear(confirming) {
     confirmingClear = confirming;
@@ -21,8 +26,9 @@ export function createHistoryDrawer({ parts, translate, historyStore, shown, for
       confirmingClear,
       formatDate,
       engineLabel,
-      onOpen: onOpenRecord,
-      onCopy: (record) => navigator.clipboard?.writeText(JSON.stringify(record, null, 2)).catch(() => {}),
+      usageUrl,
+      onOpen: (record) => onOpenRecord(record.id),
+      onCopy: (record) => copyRecord(record.id),
       onDelete: (record) => {
         historyStore.remove(record.id);
         render();

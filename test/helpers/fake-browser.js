@@ -163,7 +163,7 @@ class FakePeerConnection {
 
 function jsonResponse(status, body) {
   const text = typeof body === 'string' ? body : JSON.stringify(body);
-  return { ok: status >= 200 && status < 300, status, text: async () => text, arrayBuffer: async () => new ArrayBuffer(8) };
+  return { ok: status >= 200 && status < 300, status, text: async () => text, json: async () => JSON.parse(text), arrayBuffer: async () => new ArrayBuffer(8) };
 }
 
 export function installFakeBrowser() {

@@ -4,8 +4,9 @@ import { geminiLiveAdapter } from '../src/adapters/gemini-live.js';
 import { createMockTransportFor } from '../src/adapters/mock/index.js';
 import { openaiLiveAdapter } from '../src/adapters/openai-live.js';
 import { openaiRealtimeAdapter } from '../src/adapters/openai-realtime.js';
-import { MODEL_PRICES } from '../src/data/engines.js';
+import { MODEL_PRICES, OPENAI_REALTIME_DATA } from '../src/data/engines.js';
 import { mockContentFor } from '../src/i18n/mock-content.js';
+import { createPriceBook } from '../src/lib/cost.js';
 import { defaultSettings } from '../src/lib/fields.js';
 import { createMetrics } from '../src/lib/metrics.js';
 import { createSession } from '../src/lib/session.js';
@@ -90,7 +91,7 @@ test('typed text gets a spoken reply on realtime and on gpt-live', () => {
   assert.ok(live.metrics.summary().latencyByTurn['bot-5'] > 0, 'the reply delay counts from the typed message');
 });
 
-function sessionOnFakeTransport(adapter) {
+function sessionOnFakeTransport(adapter, options = {}) {
   const clock = createManualClock();
   const sent = [];
   const fixture = { clock, sent, handlers: null, closeCount: 0, micMuted: null, events: [], costs: [] };
@@ -108,7 +109,8 @@ function sessionOnFakeTransport(adapter) {
     capabilities: { serverTruncates: true },
   };
   const settings = defaultSettings(adapter.fields);
-  fixture.session = createSession({ adapter, settings, transport, prices: MODEL_PRICES[settings.model], clock });
+  fixture.settings = settings;
+  fixture.session = createSession({ adapter, settings, transport, prices: MODEL_PRICES[settings.model], clock, ...options });
   fixture.session.on('event', (event) => fixture.events.push(event));
   fixture.session.on('cost', (cost) => fixture.costs.push(cost));
   fixture.session.start();
@@ -219,6 +221,123 @@ test('a task the model hands to the client is answered at once and noted for the
   fixture.session.close();
   fixture.handlers.onMessage({ type: 'session.delegation.created', delegation: { id: 'item_8', type: 'delegation', target: 'client' } });
   assert.equal(fixture.sent.filter((message) => message.type === 'session.commentary.append').length, 1, 'no replies once the session is ending');
+});
+
+test('with a price book the cost holds the model that writes down the speech, also after it was changed', () => {
+  const heard = {
+    type: 'conversation.item.input_audio_transcription.completed',
+    item_id: 'item_1',
+    transcript: 'hi',
+    usage: { type: 'duration', seconds: 60 },
+  };
+  const fixture = sessionOnFakeTransport(openaiRealtimeAdapter, { priceBook: createPriceBook() });
+  fixture.handlers.onMessage(heard);
+  fixture.session.applySettings({ ...fixture.settings, transcriptionModel: 'whisper-1' });
+  fixture.handlers.onMessage(heard);
+  fixture.session.applySettings({ ...fixture.settings, transcriptionModel: 'someone-elses-model' });
+  fixture.handlers.onMessage(heard);
+  assert.deepEqual(
+    fixture.costs.map((dollars) => dollars.toFixed(4)),
+    ['0.0045', '0.0105', '0.0105'],
+  );
+  const { dollars, parts, isPartial } = fixture.session.cost();
+  assert.equal(dollars, fixture.costs.at(-1), 'the report holds what the event told');
+  assert.equal(isPartial, true);
+  assert.deepEqual(
+    parts.map(({ model, usage, missing }) => [model, usage.seconds, missing]),
+    [
+      ['gpt-transcribe', 60, []],
+      ['whisper-1', 60, []],
+      ['someone-elses-model', 60, ['activePerMinute']],
+    ],
+  );
+  const voiceOnly = sessionOnFakeTransport(openaiRealtimeAdapter);
+  voiceOnly.handlers.onMessage(heard);
+  assert.deepEqual(voiceOnly.costs, [null], 'the price of the voice model says nothing about another model');
+});
+
+test('with a price book the cost holds the model behind a gpt-live voice, the default one or the one that was chosen', () => {
+  const completed = {
+    type: 'response.event',
+    delegation_id: 'd1',
+    event: { type: 'response.completed', response: { id: 'r1', usage: { input_tokens: 1_000_000, output_tokens: 1_000_000 } } },
+  };
+  const tools = [{ name: 'look', description: 'Look.', inputSchema: { type: 'object' } }];
+  const costWith = (delegationModel) => {
+    const settings = { ...defaultSettings(openaiLiveAdapter.fields), delegationModel };
+    const fixture = sessionOnFakeTransport(openaiLiveAdapter, {
+      priceBook: createPriceBook({ prices: { mine: { textInputPerMillion: 2, textOutputPerMillion: 3 } } }),
+      settings,
+      tools,
+    });
+    fixture.handlers.onMessage(completed);
+    fixture.handlers.onMessage({ type: 'session.usage.updated', usage: { seconds: 60 } });
+    return fixture.costs.map((dollars) => dollars?.toFixed(4) ?? null);
+  };
+  assert.deepEqual(costWith(''), ['0.6000', '0.6500']);
+  assert.deepEqual(costWith(' mine '), ['5.0000', '5.0500']);
+  assert.deepEqual(costWith('unknown'), [null, '0.0500']);
+});
+
+test('the realtime demo reports the usage of each transcription model the way that model is priced', () => {
+  for (const transcriptionModel of OPENAI_REALTIME_DATA.transcriptionModels) {
+    const clock = createManualClock();
+    const settings = { ...defaultSettings(openaiRealtimeAdapter.fields), transcriptionModel };
+    const transport = createMockTransportFor(openaiRealtimeAdapter, mockContentFor('en'), clock);
+    const session = createSession({ adapter: openaiRealtimeAdapter, settings, transport, priceBook: createPriceBook(), clock });
+    session.start();
+    clock.advance(WHOLE_DIALOGUE_MS);
+    const { parts, isPartial } = session.cost();
+    assert.equal(isPartial, false, transcriptionModel);
+    assert.ok(parts.find(({ part }) => part === 'transcription').dollars > 0, transcriptionModel);
+    session.close();
+  }
+});
+
+test('prices that change while a session runs count only what comes after', () => {
+  const priceBook = createPriceBook({ prices: { 'gpt-live-1.2': { activePerMinute: 6 } }, pricesDate: '2027-01-01' });
+  const clock = createManualClock();
+  const settings = defaultSettings(openaiLiveAdapter.fields);
+  const transport = createMockTransportFor(openaiLiveAdapter, mockContentFor('en'), clock);
+  const session = createSession({ adapter: openaiLiveAdapter, settings, transport, priceBook, clock });
+  const voiceLines = () => session.cost().parts.filter(({ part }) => part === 'voice');
+  session.start();
+  clock.advance(20_000);
+  const [before] = voiceLines();
+  assert.ok(before.usage.seconds > 0);
+  priceBook.set({ prices: { 'gpt-live-1.2': { activePerMinute: 6 } }, pricesDate: '2027-01-02' });
+  priceBook.set({ prices: { 'gpt-live-1.2': { activePerMinute: 60 } }, pricesDate: '2027-02-01' });
+  clock.advance(WHOLE_DIALOGUE_MS);
+  session.close();
+  const [first, second, ...others] = voiceLines();
+  assert.deepEqual(first, before);
+  assert.deepEqual([second.pricesDate, second.price], ['2027-02-01', { activePerMinute: 60 }]);
+  assert.ok(second.usage.seconds > 0);
+  assert.equal(second.dollars, second.usage.seconds);
+  assert.deepEqual(others, []);
+});
+
+test('the realtime demo follows a transcription model that changes while it runs', () => {
+  for (const [first, second] of [
+    ['gpt-transcribe', 'gpt-4o-transcribe'],
+    ['gpt-4o-transcribe', 'gpt-transcribe'],
+  ]) {
+    const clock = createManualClock();
+    const settings = { ...defaultSettings(openaiRealtimeAdapter.fields), transcriptionModel: first };
+    const transport = createMockTransportFor(openaiRealtimeAdapter, mockContentFor('en'), clock);
+    const session = createSession({ adapter: openaiRealtimeAdapter, settings, transport, priceBook: createPriceBook(), clock });
+    session.start();
+    clock.advance(8000);
+    session.applySettings({ ...settings, transcriptionModel: second });
+    clock.advance(WHOLE_DIALOGUE_MS);
+    const { parts, isPartial } = session.cost();
+    assert.deepEqual(
+      parts.filter(({ part }) => part === 'transcription').map(({ model }) => model),
+      [first, second],
+    );
+    assert.equal(isPartial, false);
+    session.close();
+  }
 });
 
 test('engines with no goodbye end at once', () => {

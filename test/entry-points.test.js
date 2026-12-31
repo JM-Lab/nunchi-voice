@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createMockTransportFor } from '../src/adapters/mock/index.js';
 import { mockContentFor } from '../src/i18n/mock-content.js';
-import { ADAPTERS, MODEL_PRICES, PLATFORMS, createDemoTransport, createSession, defaultSettings, findAdapter } from '../src/engine.js';
+import { ADAPTERS, MODEL_PRICES, PLATFORMS, createDemoTransport, createPriceBook, createSession, defaultSettings, findAdapter } from '../src/engine.js';
 import { mountConversation, mountEventLog, mountMetrics, mountWaveform } from '../src/components.js';
 import { installFakeDom, texts } from './helpers/fake-dom.js';
 import { createManualClock } from './helpers/manual-clock.js';
@@ -18,12 +18,12 @@ Object.assign(globalThis, {
   cancelAnimationFrame: (frameId) => clearTimeout(frameId),
 });
 
-function demoSession(adapterId = 'gemini-live') {
+function demoSession(adapterId = 'gemini-live', pricing = null) {
   const clock = createManualClock();
   const adapter = findAdapter(adapterId);
   const settings = defaultSettings(adapter.fields);
   const transport = createMockTransportFor(adapter, mockContentFor('en'), clock);
-  const session = createSession({ adapter, settings, transport, prices: MODEL_PRICES[settings.model], clock });
+  const session = createSession({ adapter, settings, transport, prices: MODEL_PRICES[settings.model], clock, ...pricing });
   return { clock, session };
 }
 
@@ -79,6 +79,28 @@ test('the conversation, event log and metrics parts follow a session they are co
   conversation.destroy();
   metrics.destroy();
   assert.equal(logHost.children.length, 0, 'destroy empties the host element');
+});
+
+test('the metrics part shows the cost lines of the session it follows, and dates prices that came without a date', () => {
+  const host = dom.container('div');
+  const metrics = mountMetrics(host, { pricesDate: '2027-02-03' });
+  assert.deepEqual(texts(host, 'p'), [], 'there is nothing to explain yet');
+  const follow = (pricing) => {
+    const { clock, session } = demoSession('openai-realtime', pricing);
+    metrics.connect(session);
+    session.start();
+    clock.advance(WHOLE_DIALOGUE_MS);
+    session.close();
+    return texts(host, 'p').join(' ');
+  };
+  const { pricesId, pricesDate } = createPriceBook().current();
+  assert.ok(follow({ priceBook: createPriceBook() }).endsWith(`Price table ${pricesDate} (${pricesId}).`));
+  const [voiceName, , transcriptionName] = texts(host, '.cost-part');
+  assert.deepEqual([voiceName, transcriptionName], ['Voice gpt-realtime-2.1', 'Transcription gpt-transcribe']);
+  const voiceOnly = follow(null);
+  assert.match(voiceOnly, /^Left out because its price is not known: Transcription gpt-transcribe\. /);
+  assert.match(voiceOnly, /Price table 2027-02-03 \(\w+\)\.$/);
+  metrics.destroy();
 });
 
 test('a waveform part is the view the session audio draws into, for the model or the microphone', () => {

@@ -81,9 +81,10 @@ test('only the engines of the chosen platforms count as in use', () => {
 test('an injected price wins over the built-in table and an unknown model has none', () => {
   const custom = { audioInputPerMillion: 1, textInputPerMillion: 1, audioOutputPerMillion: 2, textOutputPerMillion: 2 };
   const catalog = catalogWith({ prices: { 'gemini-3.8-live': custom }, pricesDate: '2027-01-01' });
-  assert.equal(catalog.pricesFor('gemini-3.8-live'), custom);
-  assert.equal(catalog.pricesFor('gpt-realtime-2.1'), MODEL_PRICES['gpt-realtime-2.1']);
-  assert.equal(catalog.pricesFor('made-up-model'), null);
-  assert.equal(catalog.pricesDate, '2027-01-01');
-  assert.equal(catalogWith().pricesDate, PRICE_TABLE_DATE);
+  const { prices, pricesDate } = catalog.priceBook.current();
+  assert.deepEqual(prices['gemini-3.8-live'], custom);
+  assert.deepEqual(prices['gpt-realtime-2.1'], MODEL_PRICES['gpt-realtime-2.1']);
+  assert.equal(prices['made-up-model'], undefined);
+  assert.equal(pricesDate, '2027-01-01');
+  assert.equal(catalogWith().priceBook.current().pricesDate, PRICE_TABLE_DATE);
 });

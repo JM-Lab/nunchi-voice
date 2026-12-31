@@ -107,6 +107,37 @@ test('a typed key buys a one-use token, the socket opens with it, and a spoken t
   assert.equal(kept.includes(SILENT_PCM), false, 'sound is not kept in the record or the log');
 });
 
+test('tokens the server counts without naming their kind leave the cost open, on the screen, in the list and in the opened record', async () => {
+  const { page, socket } = await startGemini();
+  callerSpeaks(socket, 'Hello?');
+  modelAnswers(socket, 'Hi.');
+  socket.deliver({ usageMetadata: { promptTokenCount: 3889, promptTokensDetails: [{ modality: 'TEXT', tokenCount: 943 }] } });
+  const leftOut = 'Left out because its price is not known: 2,946 input tokens of an unknown kind.';
+  const costNote = () => page.part('metrics').querySelector('.hint').textContent;
+  assert.equal(page.metric(METRIC.cost), '$0.0007 or more');
+  assert.equal(costNote(), leftOut);
+  page.pressSession();
+  const [record] = await page.storedRecords();
+  assert.deepEqual(
+    record.costParts.map(({ usage, missing }) => [usage.inputOtherTokens, missing]),
+    [[2946, ['otherInputPerMillion']]],
+  );
+  assert.deepEqual(page.fromHost.ended[0].costParts, record.costParts);
+
+  page.pressSession();
+  await settle(5);
+  assert.equal(page.metric(METRIC.cost), '-', 'a new session starts from nothing');
+  page.pressSession();
+  page.part('history-toggle').dispatch('click');
+  await settle();
+  const saved = page.part('history').querySelector('.record-open');
+  assert.match(saved.textContent, /\$0\.0007 or more/);
+  saved.dispatch('click');
+  await settle();
+  assert.equal(page.metric(METRIC.cost), '$0.0007 or more');
+  assert.equal(costNote(), leftOut);
+});
+
 test('typed text goes as realtime text, and muting the microphone tells the server the stream paused', async () => {
   const { page, socket, microphoneTap } = await startGemini();
   page.say('Hello there');

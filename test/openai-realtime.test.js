@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildRealtimeSessionConfig, openaiRealtimeAdapter } from '../src/adapters/openai-realtime.js';
-import { MODEL_PRICES } from '../src/data/engines.js';
+import { MODEL_PRICES, OPENAI_REALTIME_DATA } from '../src/data/engines.js';
 import { defaultSettings } from '../src/lib/fields.js';
 import { createMetrics } from '../src/lib/metrics.js';
 
@@ -214,30 +214,44 @@ test('the transcript events fill the bubbles, with typed output as text', () => 
   assert.equal(openaiRealtimeAdapter.audioChunk({ type: 'response.done' }), null);
 });
 
-test('cost counts audio and text tokens at the model price, cached input at its lower price', () => {
-  const totals = openaiRealtimeAdapter.accumulateUsage({ inputAudioTokens: 500_000 }, { inputAudioTokens: 500_000, outputAudioTokens: 1_000_000 });
-  assert.equal(openaiRealtimeAdapter.estimateCost(totals, MODEL_PRICES[DEFAULTS.model]), 32 + 64);
-  assert.equal(openaiRealtimeAdapter.estimateCost(totals, { audioInputPerMillion: 1, audioOutputPerMillion: 2 }), 1 + 2, 'an injected price wins');
-  assert.equal(openaiRealtimeAdapter.estimateCost(totals, null), null);
+test('usage is reported per modality, with the cached part of the input', () => {
   const usage = {
-    input_token_details: {
-      audio_tokens: 1_000_000,
-      text_tokens: 1_000_000,
-      cached_tokens: 1_000_000,
-      cached_tokens_details: { audio_tokens: 500_000, text_tokens: 500_000 },
-    },
-    output_token_details: { audio_tokens: 1_000_000, text_tokens: 1_000_000 },
+    input_token_details: { audio_tokens: 900, text_tokens: 700, cached_tokens: 600, cached_tokens_details: { audio_tokens: 400, text_tokens: 200 } },
+    output_token_details: { audio_tokens: 500, text_tokens: 300 },
   };
   const [event] = openaiRealtimeAdapter.normalize(
     { type: 'response.done', response: { id: 'resp_1', status: 'completed', usage } },
     openaiRealtimeAdapter.createState(),
   );
-  const mixed = openaiRealtimeAdapter.accumulateUsage({}, event.usage);
-  const mini = MODEL_PRICES['gpt-realtime-2.1-mini'];
-  const expected = 0.5 * 10 + 0.5 * 0.3 + 0.5 * 0.6 + 0.5 * 0.06 + 20 + 2.4;
-  assert.ok(Math.abs(openaiRealtimeAdapter.estimateCost(mixed, mini) - expected) < 1e-9);
-  const audioOnly = openaiRealtimeAdapter.estimateCost(mixed, { audioInputPerMillion: 10, audioOutputPerMillion: 20 });
-  assert.equal(audioOnly, 10 + 20, 'without text or cached prices, text is free and cached audio costs the full price');
+  assert.deepEqual(event, {
+    type: 'usage',
+    usage: { inputAudioTokens: 900, inputTextTokens: 700, cachedAudioTokens: 400, cachedTextTokens: 200, outputAudioTokens: 500, outputTextTokens: 300 },
+  });
+});
+
+test('every model that can write down the speech has a price', () => {
+  for (const model of OPENAI_REALTIME_DATA.transcriptionModels) assert.ok(MODEL_PRICES[model], model);
+});
+
+test('a transcript brings the usage of the model that wrote it, in seconds or in tokens', () => {
+  const usageOf = (usage) =>
+    openaiRealtimeAdapter
+      .normalize(
+        { type: 'conversation.item.input_audio_transcription.completed', item_id: 'item_1', transcript: 'hello', usage },
+        openaiRealtimeAdapter.createState(),
+      )
+      .slice(1);
+  assert.deepEqual(usageOf({ type: 'duration', seconds: 3.2 }), [{ type: 'usage', part: 'transcription', usage: { seconds: 3.2 } }]);
+  const tokens = { type: 'tokens', total_tokens: 22, input_tokens: 13, output_tokens: 9 };
+  assert.deepEqual(usageOf({ ...tokens, input_token_details: { text_tokens: 2, audio_tokens: 11 } }), [
+    { type: 'usage', part: 'transcription', usage: { inputAudioTokens: 11, inputTextTokens: 2, inputOtherTokens: 0, outputTextTokens: 9 } },
+  ]);
+  assert.deepEqual(
+    usageOf(tokens),
+    [{ type: 'usage', part: 'transcription', usage: { inputAudioTokens: 0, inputTextTokens: 0, inputOtherTokens: 13, outputTextTokens: 9 } }],
+    'tokens of an unnamed kind are kept apart',
+  );
+  assert.deepEqual(usageOf(null), []);
 });
 
 test('the browser mints a client secret with the key and sends the offer with the secret', async () => {

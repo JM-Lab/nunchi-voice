@@ -40,14 +40,18 @@ async function openInTurn(target) {
   }
 }
 
+function resultOf(request) {
+  return new Promise((resolve, reject) => {
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+}
+
 function databaseTables(database, tableNames) {
+  const tableToRead = (tableName) => database.transaction(tableName).objectStore(tableName);
   return {
-    readAll: (tableName) =>
-      new Promise((resolve, reject) => {
-        const request = database.transaction(tableName).objectStore(tableName).getAll();
-        request.onsuccess = () => resolve(request.result);
-        request.onerror = () => reject(request.error);
-      }),
+    read: async (tableName, id) => resultOf(tableToRead(tableName).get(id)),
+    readAll: async (tableName) => resultOf(tableToRead(tableName).getAll()),
     write: (change) =>
       new Promise((resolve, reject) => {
         const transaction = database.transaction(tableNames, 'readwrite');
@@ -90,6 +94,14 @@ export function createBrowserDatabase({ indexedDB, name, version, tableNames }) 
     }
   }
 
+  async function read(tableName, id) {
+    try {
+      return (await (await currentTables()).read(tableName, id)) ?? null;
+    } catch {
+      return null;
+    }
+  }
+
   async function readAll(tableName) {
     try {
       return await (await currentTables()).readAll(tableName);
@@ -118,5 +130,5 @@ export function createBrowserDatabase({ indexedDB, name, version, tableNames }) 
     (await closing?.catch(() => null))?.close();
   }
 
-  return { readAll, write, isPersistent, close };
+  return { read, readAll, write, isPersistent, close };
 }

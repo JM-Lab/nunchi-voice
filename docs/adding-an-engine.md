@@ -4,7 +4,7 @@ The screen, the session, the history, the presets and the metrics know no compan
 
 | What you add | What you touch |
 | --- | --- |
-| A new model of an engine that exists | Two places in `src/data/engines.js` |
+| A new model of an engine that exists | One entry in `src/data/engines.js` |
 | A new engine over a connection that exists | An adapter, a demo script, data and text |
 | A new engine with its own connection | The same, plus one transport file |
 
@@ -12,8 +12,8 @@ The shared code (`src/lib/`, `src/ui/`, `src/nunchi-voice.js`) never names an en
 
 ## 1. A new model
 
-1. In `src/data/engines.js`, add its name to the engine's `models` list. The first one is the default.
-2. In the same file, add its price to `MODEL_PRICES` and set `PRICE_TABLE_DATE` to the day you checked. If no price is published, leave it out: the cost stays empty rather than guessed.
+1. In `src/data/engines.js`, add one entry to `MODELS`: its `id`, its `engine` (the adapter's `id`) and its `price`. The order is the order on screen, and the first model of an engine is its default.
+2. Take the price from the official price page, [Google](https://aistudio.google.com/docs/pricing) or [OpenAI](https://developers.openai.com/api/docs/pricing), and set `PRICE_TABLE_DATE` to the day you checked. The names of the rates are in the table at the top of `src/lib/cost.js`. If no price is published, write `price: null`: the cost stays empty rather than guessed. A model that only adds to the bill, such as one that writes down speech or works behind the voice, gets an entry without `engine`: it is priced but not listed.
 3. Add it to the table in `README.md`. A Gemini model with a thinking level also goes in `thinkingModels`.
 4. Some tests hold the model list and the prices (`test/live-check.test.js`, `test/<engine>.test.js`): update them too.
 
@@ -37,7 +37,6 @@ An adapter exports one value. This is all the shared code reads.
 | `textMessages(text, state)` | Messages for typed text (when `textInput` is true). If the server does not say what cut an answer, note in `state` that text was typed over it (`noteTypedText` in `turns.js`). If the server refuses a new answer while it makes one, cancel that one here and ask for the new one in `replyMessages`, as OpenAI Realtime does |
 | `interruptMessages({ itemId, playedMs })` | Messages to send when an answer is cut (`interrupted`). An empty list if the server truncates by itself |
 | `createState()`, `normalize(message, state, at)` | Turns a server message into a list of normalized events. An unknown message gives an empty list |
-| `accumulateUsage`, `estimateCost` | Adds up usage and prices it. For token pricing, use `addTokenUsage` and `tokenCost` from `src/lib/prices.js` |
 | `createMockScript(mockContent)` | The demo script (2.2) |
 
 Only when needed:
@@ -49,6 +48,7 @@ Only when needed:
 | `noteMicrophoneStart(state, at)` | Told when the microphone opened, for a server that does not report the start of speech |
 | `farewellMessages()` | What to say before hanging up. With it, the session waits in `closing` for the adapter's `closed`, up to 3 seconds |
 | `replyMessages(message, state)` | An immediate reply to a server message |
+| `billedModels(settings, tools)` | The model behind each `part` of the usage, when more than the voice model is billed: `{ voice, transcription }` or `{ voice, delegate }` |
 | `toolSupport(settings)`, `toolAnswerMessages(answer, state)` | Tool calls (2.1.1) |
 | `webrtc` | Signaling for the `openai-webrtc` transport: `exchangeSdp(context)` and `waitForIceGathering` |
 
@@ -60,6 +60,7 @@ Rules for the events:
 - When the server does not report the end of speech and you guess it from the transcript, mark that `vad.start` and `vad.stop` with `inferred: true`. The metrics do not measure reply delay from a guess: a transcript arrives later than the speech, so the number would come out close to 0, as it did with GPT-Live on the real server.
 - Send `audio.out.start` and `audio.out.end` when the sound really starts and stops. Text that arrives first is not the start of sound, and "all audio generated" is not its end. With OpenAI Realtime the text comes about 0.2 seconds early, and generation ends seconds before playback does. Gemini Live and GPT-Live send no such signal, so `turns.js` goes by the first audio or words.
 - Send `interrupted` just before `audio.out.end` when the server cut the answer, not whenever speech starts over it: a person can choose that the model keeps talking. It drops the sound still waiting to play and marks the answer in the conversation. GPT-Live does not report a cut, so its adapter takes words spoken over an answer as one, and the `session.thinking.appended` that follows text typed over it. The real model may say a few more words of the old answer after that, and nothing in the events marks where they end.
+- `usage` carries amounts only, under the names in the table at the top of `src/lib/cost.js` (`inputAudioTokens`, `seconds` and so on). That module multiplies them by the rates of the model, so an adapter holds no formula. Each event is added to the ones before it. When the server reports the total of the session so far, as GPT-Live does, add `cumulative: true` to the event. Usage of another model than the voice carries its `part` (`transcription` or `delegate`), and `billedModels` says which model that is. Tokens the server counts without saying their kind go in `inputOtherTokens` and `outputOtherTokens`. No model has a rate for them, so they stay out of the cost, and the screen names them and marks the total with "or more". A new `part` needs its name on the screen (`cost.<part>` in `src/i18n/`), and a new rate the words for when it is missing (`leftOut.<rate>`). A provider that bills by a new unit needs one more line in that table.
 - `usage` may carry `contextRatio` (0 to 1), and the metrics then show how full the context is.
 - The `reason` of `disconnected` is `idle` (a long silence), `expired` (a time limit), `content` (a content limit) or `other`. To give a new reason its own sentence, add `disconnect.<reason>` in `src/i18n/` and one line to the table in `src/ui/conversation-panel.js`.
 - Audio that arrives in messages (`audioChunk`) is taken as 24 kHz PCM16 (`OUTPUT_SAMPLE_RATE` in `src/data/engines.js`, `src/audio/pcm-player.js`). For an engine with another rate, first let the adapter decide it.
@@ -84,7 +85,7 @@ It plays the conversation in `src/i18n/mock-content.js` in the shape of the mess
 ### 2.3 Registration and data
 
 1. Add it to `ADAPTERS` in `src/adapters/index.js`.
-2. Put its models, voices and prices in `src/data/engines.js`. Model names and prices never go into the code.
+2. Put its models with their prices (`MODELS`) and its voices in `src/data/engines.js`. Model names and prices never go into the code.
 3. For a new company, add a platform to `src/data/platforms.js`: the shape of its key, where to get one, and whether it has a free tier.
 4. In `src/i18n/en.js` and `ko.js`, add the engine's name, any new group (`group.<name>`), and for each new field its label (`field.<name>`) and one line on what it does (`help.<name>`).
 5. If a built-in preset should differ on this engine, add it under `engines` in `src/data/presets.js`. This is optional.

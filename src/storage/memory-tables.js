@@ -3,6 +3,7 @@ export function createMemoryTables(tableNames) {
   const byId = (first, second) => (first.id < second.id ? -1 : 1);
 
   return {
+    read: async (tableName, id) => tables.get(tableName).get(id),
     readAll: async (tableName) => [...tables.get(tableName).values()].sort(byId),
     write: async (change) => {
       change({

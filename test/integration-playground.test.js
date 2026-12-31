@@ -1,10 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mockVoiceClipNames } from '../src/adapters/mock/voice-clips.js';
+import { PRICE_TABLE_DATE } from '../src/data/engines.js';
 import { createTranslator } from '../src/i18n/index.js';
 import { mockContentFor } from '../src/i18n/mock-content.js';
 import { createMemoryStorage, installFakeBrowser, settle, until } from './helpers/fake-browser.js';
-import { GOOGLE_KEY, OPENAI_KEY, mountForTest } from './helpers/playground-harness.js';
+import { GOOGLE_KEY, METRIC, OPENAI_KEY, mountForTest } from './helpers/playground-harness.js';
 
 const browser = installFakeBrowser();
 const { mountPlayground } = await import('../src/nunchi-voice.js');
@@ -62,6 +63,62 @@ test('a session kept in memory only is still in the history after the language c
   page.part('history-toggle').dispatch('click');
   await settle();
   assert.equal(page.part('history').querySelectorAll('.record').length, 1);
+});
+
+test('the page names the price table it counts with, but not beside a saved total from before the cost lines', async (context) => {
+  const page = mountForTest(browser, mountPlayground, { initial: { platformId: 'openai' } });
+  context.after(() => page.playground.destroy());
+  const costNotes = () =>
+    page
+      .part('metrics')
+      .querySelectorAll('.hint')
+      .map((note) => note.textContent.trim());
+  assert.match(costNotes().join(), /^Price table \d{4}-\d\d-\d\d \(\w+\)\.$/);
+  page.chooseDemo();
+  page.pressSession();
+  await until(() => page.sessionState() === 'ready', { what: 'the demo to connect' });
+  page.say('Hello');
+  await until(() => page.metric(METRIC.cost).startsWith('$'), { what: 'the demo to cost something' });
+  page.pressSession();
+  await until(() => !page.isRunning(), { what: 'the demo to end' });
+  await settle();
+  const [{ costParts, ...earlierRecord }] = page.fromHost.ended;
+  assert.ok(costParts.length > 0);
+  const localStorage = createMemoryStorage();
+  localStorage.setItem('nunchi-voice.history', JSON.stringify([earlierRecord]));
+  const laterPage = mountForTest(browser, mountPlayground, { localStorage });
+  context.after(() => laterPage.playground.destroy());
+  laterPage.part('history-toggle').dispatch('click');
+  await settle(5);
+  laterPage.part('history').querySelector('.record-open').dispatch('click');
+  await settle();
+  assert.match(laterPage.metric(METRIC.cost), /^\$0\.\d{4}$/);
+  assert.equal(laterPage.part('metrics').querySelector('.hint'), null);
+});
+
+test('a host changes the prices of a mounted page, and they stay when the language changes', (context) => {
+  const page = mountForTest(browser, mountPlayground, { catalog: { prices: { mine: { activePerMinute: 1 } }, pricesDate: '2027-01-15' } });
+  context.after(() => page.playground.destroy());
+  const priceTable = () => page.part('metrics').querySelector('.price-table').textContent;
+  assert.match(priceTable(), /2027-01-15/);
+  assert.deepEqual(page.playground.setPrices({ prices: { mine: { activePerMinute: 2 } }, pricesDate: '2027-02-01' }), []);
+  assert.match(priceTable(), /2027-02-01/);
+  assert.deepEqual(page.playground.setPrices({ prices: 'none' }), ['"prices" is missing or is not an object']);
+  assert.match(priceTable(), /2027-02-01/, 'the prices in use stay');
+  page.part('language-toggle').dispatch('click');
+  assert.match(priceTable(), /2027-02-01/);
+  page.playground.setPrices(null);
+  assert.ok(priceTable().includes(PRICE_TABLE_DATE));
+});
+
+test('a price the host got wrong at the start is named in the console', (context) => {
+  const warnings = context.mock.method(console, 'warn', () => {});
+  const page = mountForTest(browser, mountPlayground, { catalog: { prices: { 'whisper-1': { perMinute: 1 } } } });
+  context.after(() => page.playground.destroy());
+  assert.deepEqual(
+    warnings.mock.calls.map(({ arguments: words }) => words),
+    [['catalog.prices: whisper-1: there is no rate called perMinute']],
+  );
 });
 
 test('microphone processing choices are remembered and used when the microphone opens', async () => {
@@ -189,6 +246,7 @@ test('a start the page has to refuse closes the saved session that was open, in 
   page.part('history-toggle').dispatch('click');
   await settle();
   page.part('history').querySelector('.record-open').dispatch('click');
+  await settle();
   assert.match(page.notes()[0], /^Saved session: /);
   assert.ok(page.logTypes().length > 0, 'the saved events are listed');
   page.pressSession();

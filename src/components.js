@@ -1,11 +1,14 @@
-import { PRICE_TABLE_DATE } from './data/engines.js';
 import { availableLanguages, createTranslator, pickLanguage } from './i18n/index.js';
 import { createMetrics } from './lib/metrics.js';
 import { THEMES } from './lib/layout.js';
+import { readScreenOptions } from './playground/options.js';
+import { createUsageScreen } from './playground/usage-screen.js';
+import { openPlaygroundStorage } from './storage/playground-storage.js';
 import { createConversationPanel } from './ui/conversation-panel.js';
 import { element } from './ui/dom.js';
 import { createEventLogPanel } from './ui/event-log-panel.js';
 import { renderMetricsPanel } from './ui/metrics-panel.js';
+import { saveFile } from './ui/save-file.js';
 import { createWaveform } from './ui/waveform.js';
 
 const ASSET_BASE_URL = new URL('./', import.meta.url).href;
@@ -93,21 +96,22 @@ export function mountEventLog(root, options = {}) {
 
 export function mountMetrics(root, options = {}) {
   const mounted = mountPart(root, options, 'panel debug', 'metrics');
-  const pricesDate = options.pricesDate ?? PRICE_TABLE_DATE;
   let metrics = createMetrics();
-  let cost = null;
-  const render = () => renderMetricsPanel(mounted.body, { summary: metrics.summary(), cost, pricesDate, translate: mounted.translate });
+  let cost = { dollars: null, parts: [] };
+  const datedParts = () => cost.parts.map((line) => ({ ...line, pricesDate: line.pricesDate ?? options.pricesDate }));
+  const render = () =>
+    renderMetricsPanel(mounted.body, { summary: metrics.summary(), cost: cost.dollars, costParts: datedParts(), translate: mounted.translate });
 
   function connect(session) {
     mounted.release();
     metrics = createMetrics();
-    cost = null;
+    cost = session.cost();
     mounted.follow(session, 'event', (event) => {
       metrics.record(event);
       render();
     });
-    mounted.follow(session, 'cost', (nextCost) => {
-      cost = nextCost;
+    mounted.follow(session, 'cost', () => {
+      cost = session.cost();
       render();
     });
     render();
@@ -128,6 +132,33 @@ export function mountWaveform(root, options = {}) {
     detach: waveform.detach,
     destroy() {
       waveform.detach();
+      mounted.destroy();
+    },
+  };
+}
+
+export function mountUsage(root, options = {}) {
+  const config = readScreenOptions(options, ASSET_BASE_URL);
+  const { preferences, usage: usageStore, history: historyStore } = openPlaygroundStorage({ prefix: config.storagePrefix, hostStorage: config.hostStorage });
+  const languages = availableLanguages(config.strings);
+  const language = pickLanguage([config.language, preferences.read('language', languages)], languages);
+  const mounted = mountPart(root, { ...config, language, theme: preferences.read('theme', THEMES) ?? config.theme }, 'usage', 'usage');
+  mounted.body.lang = language;
+  const screen = createUsageScreen(mounted.body, {
+    translate: mounted.translate,
+    usageStore,
+    historyStore,
+    saveFile,
+    recordUrl: (sessionId) => options.recordUrl?.({ language, sessionId }) ?? null,
+    view: options.view,
+    onViewChange: options.onViewChange,
+  });
+  return {
+    title: mounted.translate('usage.title'),
+    destroy() {
+      screen.close();
+      usageStore.close();
+      historyStore.close();
       mounted.destroy();
     },
   };

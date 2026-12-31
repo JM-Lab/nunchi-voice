@@ -38,6 +38,7 @@ class FakeConnection {
           put: (row) => rows.set(row.id, structuredClone(row)),
           delete: (id) => rows.delete(id),
           clear: () => rows.clear(),
+          get: (id) => new FakeRequest().succeed(structuredClone(rows.get(id))),
           getAll: () => new FakeRequest().succeed([...rows.keys()].sort().map((id) => structuredClone(rows.get(id)))),
         };
       },
