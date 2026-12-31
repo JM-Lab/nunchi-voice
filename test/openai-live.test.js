@@ -100,7 +100,7 @@ test('the key creates the session with the offer and the answer comes from trans
 
 test('typed text goes in as silent context that asks for a spoken reply', () => {
   assert.equal(openaiLiveAdapter.capabilities.textInput, true);
-  assert.deepEqual(openaiLiveAdapter.textMessages('I said "hi"'), [
+  assert.deepEqual(openaiLiveAdapter.textMessages('I said "hi"', openaiLiveAdapter.createState()), [
     {
       type: 'session.thinking.append',
       delegation_id: null,
@@ -228,6 +228,20 @@ test('new speech while the model talks is an interruption that ends the answer',
   assert.deepEqual(tickTypes(2500), ['user.final']);
   types(output(' there was', 2500, 3000), 3000);
   assert.deepEqual(types(input('wait', 3100, 3300), 3300), ['vad.start', 'interrupted', 'audio.out.end', 'bot.final', 'user.partial']);
+});
+
+test('typed text ends the answer it was typed over once the server has taken it in, and the next words are a new answer', () => {
+  const { state, normalize, types } = startedAdapter();
+  const takenIn = (startMs) => ({ type: 'session.thinking.appended', start_ms: startMs, end_ms: startMs + 200 });
+  types(output(' winding stairs', 17600, 17800), 21242);
+  assert.deepEqual(types(takenIn(17800), 21300), [], 'nothing was typed over this answer');
+  openaiLiveAdapter.textMessages('Reply with one word', state);
+  assert.deepEqual(types(output(' with a', 18000, 18200), 21610), ['bot.partial'], 'words already on their way stay with the old answer');
+  assert.deepEqual(types(takenIn(18400), 22019), ['interrupted', 'audio.out.end', 'bot.final']);
+  assert.deepEqual(normalize(output(' pong', 18800, 19000), 22449), [
+    { type: 'audio.out.start', turnId: 'bot-2' },
+    { type: 'bot.partial', turnId: 'bot-2', delta: ' pong' },
+  ]);
 });
 
 test('words spoken before the answer but written down late do not count as an interruption', () => {

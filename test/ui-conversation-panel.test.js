@@ -58,6 +58,13 @@ test('partial words build a faded bubble that the final text replaces', () => {
   assert.ok(bubble.classList.contains('user'));
 });
 
+test('a caller turn that ends without a word leaves no bubble', () => {
+  const { container, panel } = setup();
+  panel.handle({ type: 'vad.start', turnId: 'u1' }, EMPTY_SUMMARY);
+  panel.handle({ type: 'user.final', turnId: 'u1', text: '' }, EMPTY_SUMMARY);
+  assert.equal(container.querySelectorAll('.bubble').length, 0);
+});
+
 test('a cancelled answer keeps the words it already said', () => {
   const { container, panel } = setup();
   panel.handle({ type: 'bot.partial', turnId: 'r1', delta: 'It usually' }, EMPTY_SUMMARY);

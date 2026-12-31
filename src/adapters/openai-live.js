@@ -21,10 +21,12 @@ import {
   cutBotTurn,
   finalizeUserTurn,
   markUserTurnAnswered,
+  noteTypedText,
   openBotTurn,
   openUserTurn,
   resumeUserTurn,
   userTurnIsOpen,
+  wasTypedOver,
 } from './turns.js';
 
 const TURN_IDLE_CLOSE_MS = 1500;
@@ -121,7 +123,8 @@ async function exchangeSdp({ http, credential, request, offerSdp }) {
   return created.transport.sdp;
 }
 
-function textMessages(text) {
+function textMessages(text, state) {
+  noteTypedText(state);
   return [{ type: 'session.thinking.append', delegation_id: null, content: `The caller typed ${JSON.stringify(text)}. Reply aloud now.` }];
 }
 
@@ -248,6 +251,8 @@ function normalize(message, state, at) {
       return inputDeltaEvents(message, state, at);
     case 'session.output_transcript.delta':
       return outputDeltaEvents(message, state, at);
+    case 'session.thinking.appended':
+      return wasTypedOver(state) ? cutBotTurn(state) : [];
     case 'session.usage.updated':
       return usageEvents(message);
     case 'session.delegation.created':

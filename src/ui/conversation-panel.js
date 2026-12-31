@@ -137,7 +137,7 @@ export function createConversationPanel(container, { translate, onSendText, onVo
   function handle(event, summary) {
     handleTool(event);
     if (event.type === 'user.partial') appendDelta(event.turnId, 'user', event.delta);
-    if (event.type === 'user.final') finalize(event.turnId, 'user', event.text);
+    if (event.type === 'user.final' && (event.text || bubbles.has(event.turnId))) finalize(event.turnId, 'user', event.text);
     if (event.type === 'bot.partial') appendDelta(event.turnId, 'bot', event.delta);
     if (event.type === 'bot.final' && (event.text || bubbles.has(event.turnId))) finalize(event.turnId, 'bot', event.text);
     if (event.type === 'audio.out.start') {

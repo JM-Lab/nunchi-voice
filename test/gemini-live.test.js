@@ -105,6 +105,19 @@ test('an interruption starts the next user turn before closing the reply, and th
   assert.deepEqual(normalize({ serverContent: { inputTranscription: { text: 'Sorry' } } }, 1700), [{ type: 'user.partial', turnId: 'user-2', delta: 'Sorry' }]);
 });
 
+test('an answer cut by typed text opens no caller turn, and speech over the next answer still does', () => {
+  const state = geminiLiveAdapter.createState();
+  const normalize = (message, at) => geminiLiveAdapter.normalize(message, state, at);
+  normalize({ serverContent: { outputTranscription: { text: 'For forty years, Thomas' } } }, 900);
+  geminiLiveAdapter.textMessages('Reply with one word', state);
+  normalize({ serverContent: { outputTranscription: { text: ' kept his watch' } } }, 1450);
+  assert.deepEqual(types(normalize({ serverContent: { interrupted: true } }, 1500)), ['interrupted', 'audio.out.end', 'bot.final']);
+  assert.deepEqual(types(normalize({ serverContent: { turnComplete: true } }, 1510)), []);
+  normalize({ serverContent: { outputTranscription: { text: 'Pong, and' } } }, 1900);
+  assert.deepEqual(types(normalize({ serverContent: { interrupted: true } }, 2300)), ['vad.start', 'interrupted', 'audio.out.end', 'bot.final']);
+  assert.deepEqual(types(normalize({ serverContent: { inputTranscription: { text: 'Wait' } } }, 2500)), ['user.partial'], 'late words join the turn');
+});
+
 test('words transcribed while the model talks close with the answer and leave the next speech start alone', () => {
   const normalize = normalizer();
   normalize({ serverContent: { inputTranscription: { text: 'Hi' } } }, 100);
@@ -184,7 +197,7 @@ test('usage adds up per modality and cost uses the model price', () => {
 });
 
 test('typed text goes in as realtime input', () => {
-  assert.deepEqual(geminiLiveAdapter.textMessages('hello'), [{ realtimeInput: { text: 'hello' } }]);
+  assert.deepEqual(geminiLiveAdapter.textMessages('hello', geminiLiveAdapter.createState()), [{ realtimeInput: { text: 'hello' } }]);
 });
 
 test('the thinking level field follows the thinking models in the data file', () => {

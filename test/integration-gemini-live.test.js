@@ -141,6 +141,21 @@ test('speech over an answer cuts it and marks it interrupted', async () => {
   page.pressSession();
 });
 
+test('text typed over an answer cuts it, and no empty bubble is left', async () => {
+  const { page, socket } = await startGemini();
+  callerSpeaks(socket, 'Tell me a story');
+  modelAnswers(socket, 'Once upon a time');
+  page.say('Just say pong');
+  socket.deliver({ serverContent: { interrupted: true } });
+  socket.deliver({ serverContent: { turnComplete: true } });
+  modelAnswers(socket, 'Pong.');
+  modelFinishes(socket);
+  assert.deepEqual(page.bubbleTexts('bot'), ['Once upon a time', 'Pong.']);
+  assert.deepEqual(page.bubbleTexts('user'), ['Tell me a story', 'Just say pong']);
+  assert.equal(page.metric(METRIC.interruptions), '1');
+  page.pressSession();
+});
+
 test('an answer that goes on under speech keeps its sound and is not marked', async () => {
   const { page, socket } = await startGemini();
   callerSpeaks(socket, 'Tell me a story');

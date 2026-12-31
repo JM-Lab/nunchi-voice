@@ -149,7 +149,7 @@ export function createSession({ adapter, settings, transport, tools = [], prices
   function sendText(text) {
     if (!adapter.capabilities.textInput || closed || closing || failed || !text.trim()) return false;
     typedTurnCount += 1;
-    for (const message of adapter.textMessages(text)) send(message);
+    for (const message of adapter.textMessages(text, adapterState)) send(message);
     handleEvent({ type: 'user.final', turnId: `typed-${typedTurnCount}`, text, typed: true, at: elapsedMs() });
     return true;
   }

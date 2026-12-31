@@ -177,7 +177,7 @@ test('messages built by an engine are lists of plain objects', () => {
   eachAdapter((adapter, defaults) => {
     const lists = [
       adapter.updateMessages(defaults),
-      adapter.capabilities.textInput ? adapter.textMessages('hello') : [],
+      adapter.capabilities.textInput ? adapter.textMessages('hello', adapter.createState()) : [],
       adapter.interruptMessages({ itemId: 'item_1', playedMs: 120 }),
       adapter.farewellMessages?.() ?? [],
       adapter.replyMessages?.({}, adapter.createState()) ?? [],
@@ -187,7 +187,8 @@ test('messages built by an engine are lists of plain objects', () => {
       assert.ok(Array.isArray(list), adapter.id);
       for (const message of list) assert.deepEqual(JSON.parse(JSON.stringify(message)), message, adapter.id);
     }
-    if (adapter.capabilities.textInput) assert.ok(JSON.stringify(adapter.textMessages('hello')).includes('hello'), `${adapter.id} sends the typed text`);
+    if (adapter.capabilities.textInput)
+      assert.ok(JSON.stringify(adapter.textMessages('hello', adapter.createState())).includes('hello'), `${adapter.id} sends the typed text`);
     if (!adapter.capabilities.liveSettings) assert.deepEqual(adapter.updateMessages(defaults), [], `${adapter.id} has nothing to send for a running session`);
   });
 });

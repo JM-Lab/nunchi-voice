@@ -8,11 +8,13 @@ import {
   createTurns,
   cutBotTurn,
   finalizeUserTurn,
+  noteTypedText,
   openBotTurn,
   openUserTurn,
   stopUserTurn,
   userIsSpeaking,
   userTurnIsOpen,
+  wasTypedOver,
 } from './turns.js';
 
 const SENSITIVITY_OPTIONS = ['default', 'high', 'low'];
@@ -111,7 +113,8 @@ function openRequest(settings, { tools } = {}) {
   return { setup: buildGeminiSetup(settings, tools) };
 }
 
-function textMessages(text) {
+function textMessages(text, state) {
+  noteTypedText(state);
   return [{ realtimeInput: { text } }];
 }
 
@@ -178,9 +181,13 @@ function workEvents(interactionStatus, state) {
   return [];
 }
 
+function interruptedEvents(state, at) {
+  return userIsSpeaking(state) || wasTypedOver(state) ? cutBotTurn(state) : bargeIn(state, at);
+}
+
 function serverContentEvents(serverContent, state, at) {
   const events = [];
-  if (serverContent.interrupted) events.push(...(userIsSpeaking(state) ? cutBotTurn(state) : bargeIn(state, at)));
+  if (serverContent.interrupted) events.push(...interruptedEvents(state, at));
   if (serverContent.inputTranscription?.text) events.push(...inputTranscriptEvents(serverContent.inputTranscription.text, state, at));
   if (audioParts(serverContent).length) events.push(...openBotTurn(state));
   if (serverContent.outputTranscription?.text) events.push(...outputTranscriptEvents(serverContent.outputTranscription.text, state, at));
