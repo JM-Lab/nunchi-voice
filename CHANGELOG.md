@@ -2,6 +2,14 @@
 
 The format follows [Keep a Changelog](https://keepachangelog.com). Versions follow [semver](https://semver.org). While the version starts with 0, a minor release may change options or exports.
 
+## 0.1.3
+
+### Fixed
+
+- **Text typed over an answer in the demo no longer mixes two answers**: the answer stops where it was and is marked as interrupted, your message gets an answer of its own, and the rest of the demo conversation follows. Two answers no longer sound at once either.
+- **GPT-Live answers typed text in a bubble of its own**: on the real server, the answer to text typed over another one was added to the bubble of the first. The model may finish its phrase first, and those few words then open the new bubble.
+- **No empty "You" bubble**: typing over an answer of Gemini Live left one behind, and so could a sound that nobody could write down.
+
 ## 0.1.2 (2026-12-31)
 
 ### Changed

@@ -34,6 +34,11 @@ export function startingAt(entries, startMs) {
   return entries.map((entry) => ({ ...entry, delayMs: entry.delayMs - startMs }));
 }
 
+export function turnEntries({ kept = [], answer = [], cutEntries = [] }) {
+  const turn = { cutEntries };
+  return [...kept.map((entry) => ({ ...entry, turn })), ...answer.map((entry) => ({ ...entry, turn, isAnswer: true }))];
+}
+
 export function cutWordCount(text) {
   return Math.max(1, Math.floor(wordPieces(text).length / 2));
 }

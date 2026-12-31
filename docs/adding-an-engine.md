@@ -79,7 +79,7 @@ When to let the model go on is the part that goes wrong. If one response makes t
 
 ### 2.2 The demo script (`src/adapters/mock/<engine>-script.js`)
 
-It plays the conversation in `src/i18n/mock-content.js` in the shape of the messages the engine really sends. The demo and the tests run this script through the same session code. An engine that takes typed text answers it in `reply`. With `farewellMessages`, also return the last event that answers the farewell. When the request declares the tool named in `toolScene`, the script starts with that scene: it makes the call, waits for the answer, speaks the result (or `failedBot` after an error) and carries on with the conversation.
+It plays the conversation in `src/i18n/mock-content.js` in the shape of the messages the engine really sends. The demo and the tests run this script through the same session code. An engine that takes typed text answers it in `reply`. Wrap each exchange in `turnEntries` (`timeline.js`), with the messages the server sends when an answer is cut: text typed over an answer then cuts it, and the rest of the conversation waits until the typed text is answered. With `farewellMessages`, also return the last event that answers the farewell. When the request declares the tool named in `toolScene`, the script starts with that scene: it makes the call, waits for the answer, speaks the result (or `failedBot` after an error) and carries on with the conversation.
 
 ### 2.3 Registration and data
 

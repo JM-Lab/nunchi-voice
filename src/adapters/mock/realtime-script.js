@@ -1,7 +1,8 @@
-import { MOCK_TURN_GAP_MS, cutWordCount, groupPieces, latencyForTurn, speakingMs, spokenWords, startingAt, wordPieces } from './timeline.js';
+import { MOCK_TURN_GAP_MS, cutWordCount, groupPieces, latencyForTurn, speakingMs, spokenWords, startingAt, turnEntries, wordPieces } from './timeline.js';
 
 const FIRST_TURN_AT_MS = 1400;
 const TOOL_CALL_AFTER_MS = 480;
+const CUT_AFTER_MS = 80;
 
 function userTurnEntries(text, startMs, itemId) {
   const pieces = groupPieces(wordPieces(text), 2);
@@ -18,6 +19,11 @@ function userTurnEntries(text, startMs, itemId) {
     { delayMs: stopMs + 260, message: { type: 'conversation.item.input_audio_transcription.completed', item_id: itemId, content_index: 0, transcript: text } },
   );
   return { entries, stopMs, inputTokens: Math.round(durationMs / 100) };
+}
+
+function cancelledEntry({ delayMs, responseId, reason, usage }) {
+  const response = { id: responseId, status: 'cancelled', status_details: { type: 'cancelled', reason }, usage };
+  return { delayMs, message: { type: 'response.done', response } };
 }
 
 function responseEntries({ text, voice, startMs, latencyMs, responseId, itemId, inputTokens, cutAfterWords = null }) {
@@ -37,17 +43,17 @@ function responseEntries({ text, voice, startMs, latencyMs, responseId, itemId, 
     input_token_details: { audio_tokens: inputTokens, text_tokens: 120 },
     output_token_details: { audio_tokens: Math.round(spoken.durationMs / 50), text_tokens: spoken.words.length * 2 },
   };
+  const cutEntries = [cancelledEntry({ delayMs: CUT_AFTER_MS, responseId, reason: 'client_cancelled', usage })];
   if (cutAfterWords !== null) {
-    const cancelled = { id: responseId, status: 'cancelled', status_details: { type: 'cancelled', reason: 'turn_detected' }, usage };
-    entries.push({ delayMs: endMs + 10, message: { type: 'response.done', response: cancelled } });
-    return { entries, endMs };
+    entries.push(cancelledEntry({ delayMs: endMs + 10, responseId, reason: 'turn_detected', usage }));
+    return { entries, endMs, cutEntries };
   }
   entries.push(
     { delayMs: endMs, message: { type: 'response.output_audio.done', ...ids } },
     { delayMs: endMs + 10, message: { type: 'response.output_audio_transcript.done', ...ids, transcript: text } },
     { delayMs: endMs + 30, message: { type: 'response.done', response: { id: responseId, status: 'completed', usage } } },
   );
-  return { entries, endMs };
+  return { entries, endMs, cutEntries };
 }
 
 function callEntries({ toolScene, startMs, responseId, inputTokens }) {
@@ -107,7 +113,7 @@ export function createRealtimeMockScript({ dialogue, typedReply, toolScene, voic
         cutAfterWords,
         ...nextResponseIds(),
       });
-      entries.push(...user.entries, ...bot.entries);
+      entries.push(...turnEntries({ kept: user.entries, answer: bot.entries, cutEntries: bot.cutEntries }));
       cursorMs = turn.bargeIn ? bot.endMs : bot.endMs + MOCK_TURN_GAP_MS;
     });
     return entries;
@@ -117,7 +123,7 @@ export function createRealtimeMockScript({ dialogue, typedReply, toolScene, voic
     const user = userTurnEntries(toolScene.user, FIRST_TURN_AT_MS, 'item_user_tool');
     const call = callEntries({ toolScene, startMs: user.stopMs, responseId: nextResponseIds().responseId, inputTokens: user.inputTokens });
     resumeAtMs = call.callAtMs;
-    return [...user.entries, ...call.entries];
+    return [...turnEntries({ kept: user.entries }), ...turnEntries({ kept: call.entries })];
   }
 
   function toolReplyEntries() {
@@ -126,7 +132,8 @@ export function createRealtimeMockScript({ dialogue, typedReply, toolScene, voic
     const bot = responseEntries({ text, voice, startMs, latencyMs: latencyForTurn(0), inputTokens: 0, ...nextResponseIds() });
     toolAnswer = null;
     resumeAtMs = null;
-    return startingAt([...bot.entries, ...dialogueEntries(bot.endMs + MOCK_TURN_GAP_MS)], startMs);
+    const spokenResult = turnEntries({ answer: bot.entries, cutEntries: bot.cutEntries });
+    return startingAt([...spokenResult, ...dialogueEntries(bot.endMs + MOCK_TURN_GAP_MS)], startMs);
   }
 
   function opening(request) {
@@ -156,7 +163,8 @@ export function createRealtimeMockScript({ dialogue, typedReply, toolScene, voic
     }
     if (message.type === 'response.create' && toolAnswer) return toolReplyEntries();
     if (message.type === 'response.create') {
-      return responseEntries({ text: typedReply, voice, startMs: 0, latencyMs: latencyForTurn(responseCount), inputTokens: 0, ...nextResponseIds() }).entries;
+      const bot = responseEntries({ text: typedReply, voice, startMs: 0, latencyMs: latencyForTurn(responseCount), inputTokens: 0, ...nextResponseIds() });
+      return turnEntries({ answer: bot.entries, cutEntries: bot.cutEntries });
     }
     return [];
   }

@@ -1,4 +1,4 @@
-import { MOCK_TURN_GAP_MS, cutWordCount, latencyForTurn, speakingMs, spokenWords, startingAt } from './timeline.js';
+import { MOCK_TURN_GAP_MS, cutWordCount, latencyForTurn, speakingMs, spokenWords, startingAt, turnEntries } from './timeline.js';
 import { OUTPUT_SAMPLE_RATE } from '../../data/engines.js';
 
 const SETUP_COMPLETE_AT_MS = 480;
@@ -6,6 +6,7 @@ const FIRST_TURN_AT_MS = 1400;
 const VOICE_ACTIVITY_DELAY_MS = 200;
 const SERVER_SILENCE_MS = 800;
 const TOOL_CALL_AFTER_MS = 420;
+const CUT_AFTER_MS = 80;
 const AUDIO_MIME_TYPE = `audio/pcm;rate=${OUTPUT_SAMPLE_RATE}`;
 const INPUT_AUDIO_TOKENS_PER_SECOND = 28;
 const OUTPUT_AUDIO_TOKENS_PER_SECOND = 25;
@@ -55,6 +56,15 @@ function usageMessage(inputMs, outputMs, systemTokens) {
   };
 }
 
+function cutEntriesAt(cutMs) {
+  return [
+    { delayMs: cutMs, message: { serverContent: { interrupted: true } } },
+    { delayMs: cutMs + 10, message: { serverContent: { turnComplete: true } } },
+  ];
+}
+
+const CUT_BY_TEXT = cutEntriesAt(CUT_AFTER_MS);
+
 function replyEntries(text, voice, startMs, latencyMs, inputMs) {
   const outputStartMs = startMs + latencyMs;
   const output = outputEntries(text, voice, outputStartMs, Infinity);
@@ -90,22 +100,21 @@ export function createGeminiMockScript({ dialogue, typedReply, toolScene, voice 
     dialogue.forEach((turn, index) => {
       const input = inputEntries(turn.user, cursorMs);
       const latencyMs = latencyForTurn(index);
-      entries.push(...input.entries);
       if (!turn.bargeIn) {
         const reply = replyEntries(turn.bot, voice, input.stopMs, latencyMs, input.durationMs);
-        entries.push(...reply.entries);
+        entries.push(...turnEntries({ kept: input.entries, answer: reply.entries, cutEntries: CUT_BY_TEXT }));
         cursorMs = reply.endMs + MOCK_TURN_GAP_MS;
         return;
       }
       const outputStartMs = input.stopMs + latencyMs;
       const output = outputEntries(turn.bot, voice, outputStartMs, cutWordCount(turn.bot));
       const cutMs = outputStartMs + output.durationMs;
-      entries.push(
+      const answer = [
         ...output.entries,
-        { delayMs: cutMs + 10, message: { serverContent: { interrupted: true } } },
-        { delayMs: cutMs + 20, message: { serverContent: { turnComplete: true } } },
+        ...cutEntriesAt(cutMs + 10),
         { delayMs: cutMs + 30, message: usageMessage(input.durationMs, cutMs - outputStartMs, 40) },
-      );
+      ];
+      entries.push(...turnEntries({ kept: input.entries, answer, cutEntries: CUT_BY_TEXT }));
       cursorMs = cutMs - VOICE_ACTIVITY_DELAY_MS;
     });
     return entries;
@@ -115,14 +124,15 @@ export function createGeminiMockScript({ dialogue, typedReply, toolScene, voice 
     const input = inputEntries(toolScene.user, FIRST_TURN_AT_MS);
     const call = callEntries(toolScene, input.stopMs + VOICE_ACTIVITY_DELAY_MS);
     resumeAtMs = call.callAtMs;
-    return [...input.entries, ...call.entries];
+    return [...turnEntries({ kept: input.entries }), ...turnEntries({ kept: call.entries })];
   }
 
   function toolReplyEntries({ response }) {
     const startMs = resumeAtMs;
     const answer = replyEntries('error' in response ? toolScene.failedBot : toolScene.bot, voice, startMs, latencyForTurn(0), 0);
     resumeAtMs = null;
-    return startingAt([...answer.entries, ...dialogueEntries(answer.endMs + MOCK_TURN_GAP_MS)], startMs);
+    const spokenResult = turnEntries({ answer: answer.entries, cutEntries: CUT_BY_TEXT });
+    return startingAt([...spokenResult, ...dialogueEntries(answer.endMs + MOCK_TURN_GAP_MS)], startMs);
   }
 
   function opening(request) {
@@ -135,7 +145,7 @@ export function createGeminiMockScript({ dialogue, typedReply, toolScene, voice 
     if (message.toolResponse && resumeAtMs !== null) return toolReplyEntries(message.toolResponse.functionResponses[0]);
     if (typeof message.realtimeInput?.text !== 'string') return [];
     typedCount += 1;
-    return replyEntries(typedReply, voice, 0, latencyForTurn(typedCount), 0).entries;
+    return turnEntries({ answer: replyEntries(typedReply, voice, 0, latencyForTurn(typedCount), 0).entries, cutEntries: CUT_BY_TEXT });
   }
 
   return { opening, reply };

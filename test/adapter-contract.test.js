@@ -278,6 +278,61 @@ test('typed text in the demo gets an answer on every engine that takes text', ()
   });
 });
 
+function shownTexts(events) {
+  const shown = new Map();
+  for (const { type, turnId, delta } of events) if (type.endsWith('.partial')) shown.set(turnId, (shown.get(turnId) ?? '') + delta);
+  return shown;
+}
+
+test('text typed over an answer in the demo cuts it, gets an answer of its own, and the talk goes on', () => {
+  for (const language of SUPPORTED_LANGUAGES) {
+    eachAdapter((adapter) => {
+      if (!adapter.capabilities.textInput) return;
+      const name = `${adapter.id} ${language}`;
+      const played = playDemo(adapter, language);
+      const { dialogue, typedReply } = played.content;
+      const firstAnswer = () => played.events.find((event) => event.type === 'audio.out.start');
+      while (!firstAnswer() && played.clock.now() < WHOLE_DIALOGUE_MS) played.clock.advance(100);
+      played.clock.advance(1000);
+      const cutTurnId = firstAnswer().turnId;
+      played.session.sendText('hello');
+      played.clock.advance(WHOLE_DIALOGUE_MS);
+      const shown = shownTexts(played.events);
+      const cutText = shown.get(cutTurnId);
+      assert.ok(dialogue[0].bot.startsWith(cutText) && cutText.length < dialogue[0].bot.length, `${name} the answer stops where it was: "${cutText}"`);
+      const interruptedIds = played.events.filter((event) => event.type === 'interrupted').map((event) => event.turnId);
+      assert.equal(interruptedIds[0], cutTurnId, `${name} the answer is marked as cut`);
+      assert.equal(interruptedIds.length, 2, `${name} only the scripted interruption follows`);
+      const answers = [...shown].filter(([turnId]) => played.events.some((event) => event.type === 'audio.out.start' && event.turnId === turnId));
+      const answerTexts = answers.map(([, text]) => text);
+      assert.equal(answerTexts[1], typedReply, name);
+      assert.deepEqual([answerTexts[3], answerTexts[4]], [dialogue[2].bot, dialogue[3].bot], `${name} later answers`);
+      assert.deepEqual(
+        played.textsOf('user.final').filter((text) => text !== 'hello'),
+        dialogue.map((turn) => turn.user),
+        `${name} caller lines`,
+      );
+    });
+  }
+});
+
+test('text typed while the demo caller talks is answered after the line, and the tool scene still follows', () => {
+  eachAdapter((adapter) => {
+    if (!adapter.capabilities.textInput) return;
+    const played = playDemo(adapter, 'en', SAMPLE_TOOLS);
+    const { toolScene, typedReply, dialogue } = played.content;
+    played.clock.advance(2500);
+    played.session.sendText('hello');
+    const callOf = () => played.events.find((event) => event.type === 'tool.call');
+    while (!callOf() && played.clock.now() < WHOLE_DIALOGUE_MS) played.clock.advance(100);
+    assert.deepEqual([...shownTexts(played.events).values()], [toolScene.user, typedReply], `${adapter.id} before the call`);
+    assert.equal(played.session.answerTool(callOf()?.callId, { output: { sky: 'clear' } }), true, adapter.id);
+    played.clock.advance(WHOLE_DIALOGUE_MS);
+    const shown = [...shownTexts(played.events).values()];
+    for (const line of [toolScene.bot, dialogue[0].bot, dialogue[3].bot]) assert.ok(shown.includes(line), `${adapter.id} "${line}"`);
+  });
+});
+
 test('stopping the demo ends every engine in the closed state and leaves nothing scheduled', () => {
   eachAdapter((adapter) => {
     for (const stopAtMs of [100, 3000, WHOLE_DIALOGUE_MS]) {
