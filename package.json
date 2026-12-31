@@ -1,6 +1,6 @@
 {
   "name": "nunchi-voice",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Voice AI. Bring your own key. What else? The inspector and playground for voice agents: talk to Gemini Live, OpenAI Realtime and GPT-Live in a browser tab and see every event. No server.",
   "keywords": [
     "voice-agent",
