@@ -33,6 +33,9 @@ const BUILD_SCRIPT = fileURLToPath(new URL('build.js', import.meta.url));
 const MADE_UP_KEY = 'nunchi-voice-live-check-made-up-key';
 const BRIEF_PROMPT = 'You are checking a voice connection. Answer in one short sentence.';
 const TYPED_REQUEST = 'Reply with exactly one word: pong';
+const TYPED_ANSWER = /\bpong\W*$/i;
+const LONG_REQUEST = 'This once, answer at length: tell a story of about two hundred words about a lighthouse keeper.';
+const WORDS_BEFORE_TYPING_OVER = 8;
 const TOOL_REQUEST = 'Use your tools to get the sample weather in Seoul and to roll one die. Then say the temperature and the roll in one short sentence.';
 const TOOLS_ASKED = ['get_sample_weather', 'roll_dice'];
 const SEOUL_TEMPERATURE = /21|twenty[- ]one/i;
@@ -66,6 +69,7 @@ const STARTED_OR_FAILED = `${stateIs('ready')} || ${stateIs('failed')}`;
 const FINISHED_ANSWERS = count('.bubble.bot:not(.partial)');
 const HEARD_WORDS = lastText('.bubble.user .text');
 const ANSWER_WORDS = lastText('.bubble.bot .text');
+const EMPTY_BUBBLES = "allInApp('.bubble').filter((bubble) => bubble.querySelector('.text').textContent.trim() === '').length";
 
 const result = (step, outcome, detail) => ({ step, outcome, detail });
 
@@ -143,6 +147,27 @@ async function typed({ page }) {
   return `answered "${await page.evaluate(ANSWER_WORDS)}"`;
 }
 
+async function typedOver({ page }) {
+  const answersBefore = await page.evaluate(count('.bubble.bot'));
+  await page.evaluate(sendTyped(LONG_REQUEST));
+  await page.waitFor(`${count('.bubble.bot')} > ${answersBefore} && (${ANSWER_WORDS}).trim().split(/\\s+/).length >= ${WORDS_BEFORE_TYPING_OVER}`, {
+    timeoutMs: ANSWER_TIMEOUT_MS,
+  });
+  await page.evaluate(sendTyped(TYPED_REQUEST));
+  await page
+    .waitFor(`${count('.bubble.bot')} > ${answersBefore + 1} && ${count('.bubble.partial')} === 0`, { timeoutMs: ANSWER_TIMEOUT_MS })
+    .catch(async () => {
+      throw new Error(`the typed message got no answer of its own: "${await page.evaluate(ANSWER_WORDS)}"`);
+    });
+  const answer = await page.evaluate(ANSWER_WORDS);
+  const longAnswer = await page.evaluate(`allInApp('.bubble.bot .text')[${answersBefore}].textContent`);
+  if (!TYPED_ANSWER.test(answer) || TYPED_ANSWER.test(longAnswer)) throw new Error(`the answers were mixed: "${longAnswer}" and "${answer}"`);
+  const emptyCount = await page.evaluate(EMPTY_BUBBLES);
+  if (emptyCount) throw new Error(`${emptyCount} empty bubbles were left in the conversation`);
+  const wasCut = await page.evaluate(`allInApp('.bubble.bot')[${answersBefore}].querySelector('.tag.warn') !== null`);
+  return `typed over an answer, which ${wasCut ? 'was cut' : 'went on'}, answered "${answer}" in a bubble of its own`;
+}
+
 async function tools({ page }) {
   await page.evaluate(sendTyped(TOOL_REQUEST));
   const finishedTools = async () => (await page.evaluate(TOOL_CARDS)).filter((card) => card.state === 'done').map((card) => card.name);
@@ -210,7 +235,7 @@ async function stop({ page, secrets }) {
 }
 
 function talkSteps({ withTools, orders }) {
-  return [connect, speech, typed, ...(withTools ? [tools] : []), ...(orders ? [spokenYes, spokenNo] : []), stop];
+  return [connect, speech, typed, typedOver, ...(withTools ? [tools] : []), ...(orders ? [spokenYes, spokenNo] : []), stop];
 }
 
 async function preparePage(page, { baseUrl, keyHost, platformIds, rehearse, toolSetup }) {
@@ -317,7 +342,7 @@ export async function runLiveCheck({
 function printReports(reports) {
   for (const report of reports) {
     console.log(`\n${report.engine}, ${report.model}`);
-    for (const { step, outcome, detail } of report.results) console.log(`  ${outcome.padEnd(6)}${step.padEnd(9)}${detail}`);
+    for (const { step, outcome, detail } of report.results) console.log(`  ${outcome.padEnd(6)}${step.padEnd(11)}${detail}`);
   }
   const outcomes = reports.flatMap((report) => report.results.map((entry) => entry.outcome));
   const countOf = (outcome) => outcomes.filter((candidate) => candidate === outcome).length;
