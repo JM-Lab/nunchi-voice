@@ -92,7 +92,7 @@ test('a typed key buys a one-use token, the socket opens with it, and a spoken t
   assert.equal(page.sessionState(), 'closed');
   assert.equal(socket.closed, true);
   assert.equal(browser.microphones.at(-1).stopped, true);
-  const [record] = page.storedRecords();
+  const [record] = await page.storedRecords();
   assert.equal(record.adapterId, 'gemini-live');
   assert.deepEqual(
     record.turns.map((turn) => [turn.role, turn.text]),
@@ -101,7 +101,7 @@ test('a typed key buys a one-use token, the socket opens with it, and a spoken t
       ['bot', 'Sunny and warm.'],
     ],
   );
-  const kept = page.everythingKept();
+  const kept = await page.everythingKept();
   assert.deepEqual(secretsIn(kept), []);
   assert.equal(kept.includes(ISSUED_TOKEN), false);
   assert.equal(kept.includes(SILENT_PCM), false, 'sound is not kept in the record or the log');
@@ -206,8 +206,8 @@ test('a connection the server is about to drop is picked up on a new socket, and
   assert.deepEqual(page.bubbleTexts('bot'), ['Seven, got it.', 'Seven.']);
   assert.equal(browser.microphoneTaps.length > 0 && browser.microphones.at(-1).stopped, false, 'the microphone stays open across the reconnect');
   page.pressSession();
-  assert.equal(page.storedRecords().length, 1, 'one session, one record');
-  assert.equal(page.storedRecords()[0].turns.length, 4);
+  assert.equal((await page.storedRecords()).length, 1, 'one session, one record');
+  assert.equal((await page.storedRecords())[0].turns.length, 4);
 });
 
 test('a connection closed for silence says so and ends the session, without an error', async () => {
@@ -219,7 +219,7 @@ test('a connection closed for silence says so and ends the session, without an e
   assert.equal(page.isRunning(), false);
   assert.equal(page.sessionButton(), 'Start');
   assert.equal(browser.microphones.at(-1).stopped, true);
-  assert.equal(page.storedRecords().length, 1);
+  assert.equal((await page.storedRecords()).length, 1);
 });
 
 test('a connection that drops with nothing to resume from is an error that ends the session', async () => {
@@ -238,7 +238,7 @@ test('a refused key is one readable error with the key taken out', async () => {
   await settle(5);
   assert.deepEqual(page.notes(), ['Error: HTTP 400: API key not valid: [REDACTED]']);
   assert.equal(page.sessionState(), 'failed');
-  assert.equal(page.everythingKept().includes('AIzaWrongKeyForThisTest000000000'), false);
+  assert.equal((await page.everythingKept()).includes('AIzaWrongKeyForThisTest000000000'), false);
   assert.equal(browser.microphones.at(-1).stopped, true);
 });
 
@@ -248,7 +248,7 @@ test('a token from the host skips the key and the token request', async () => {
   assert.equal(browser.requests.length, before);
   assert.ok(socket.url.includes(encodeURIComponent(ISSUED_TOKEN)));
   assert.equal(page.field('key-button'), null);
-  assert.equal(page.everythingKept().includes(ISSUED_TOKEN), false);
+  assert.equal((await page.everythingKept()).includes(ISSUED_TOKEN), false);
   page.pressSession();
 });
 

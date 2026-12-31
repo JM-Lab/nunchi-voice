@@ -6,8 +6,27 @@ const METER_SAMPLE_MS = 150;
 export const AUDIBLE_DECIBELS = -60;
 export const SESSION_IDLE = "inApp('[part=\"session-toggle\"]').dataset.active === 'false'";
 export const NOTES = "allInApp('.system-note').map((note) => note.textContent)";
-export const SAVED_RECORDS = "JSON.parse(localStorage.getItem('nunchi-voice.history') ?? '[]')";
-export const EVERYTHING_KEPT = 'JSON.stringify({ ...localStorage }) + inApp(\'[part="event-log"]\').textContent + inApp(\'[part="conversation"]\').textContent';
+export const savedRecordsOf = (prefix) => `(async () => {
+  const name = ${JSON.stringify(prefix)} + '-sessions';
+  if (!(await indexedDB.databases()).some((database) => database.name === name)) return [];
+  const resultOf = (request) => new Promise((resolve, reject) => {
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+  const database = await resultOf(indexedDB.open(name));
+  const readAll = (tableName) => resultOf(database.transaction(tableName).objectStore(tableName).getAll());
+  try {
+    const eventsById = new Map((await readAll('logs')).map(({ id, events }) => [id, events]));
+    return (await readAll('records')).reverse().map((record) => ({ ...record, events: eventsById.get(record.id) }));
+  } finally {
+    database.close();
+  }
+})()`;
+export const SAVED_RECORDS = savedRecordsOf('nunchi-voice');
+export const EVERYTHING_KEPT = `(async () => {
+  const kept = JSON.stringify([{ ...localStorage }, await ${SAVED_RECORDS}]);
+  return kept + inApp('[part="event-log"]').textContent + inApp('[part="conversation"]').textContent;
+})()`;
 
 const UNSAFE_IN_CODE = { '<': '\\u003C', '>': '\\u003E', '/': '\\u002F', '\u2028': '\\u2028', '\u2029': '\\u2029' };
 export const asCode = (value) => JSON.stringify(value).replace(/[<>/\u2028\u2029]/g, (character) => UNSAFE_IN_CODE[character]);

@@ -45,7 +45,23 @@ test('the first screen offers the demo, and one press plays it with the recorded
   assert.equal(browser.microphoneRequests.length, microphonesBefore, 'the demo never opens the microphone');
   page.pressSession();
   await until(() => !page.isRunning(), { what: 'the demo to end' });
-  assert.equal(page.storedRecords()[0].connectionMode, 'mock');
+  assert.equal((await page.storedRecords())[0].connectionMode, 'mock');
+});
+
+test('a session kept in memory only is still in the history after the language changes', async (context) => {
+  const page = mountForTest(browser, mountPlayground, { indexedDB: null, initial: { platformId: 'openai' } });
+  context.after(() => page.playground.destroy());
+  page.chooseDemo();
+  page.pressSession();
+  await until(() => page.sessionState() === 'ready', { what: 'the demo to connect' });
+  page.say('Hello');
+  await until(() => page.bubbles('bot') > 0, { what: 'the demo to answer' });
+  page.pressSession();
+  await until(() => !page.isRunning(), { what: 'the demo to end' });
+  page.part('language-toggle').dispatch('click');
+  page.part('history-toggle').dispatch('click');
+  await settle();
+  assert.equal(page.part('history').querySelectorAll('.record').length, 1);
 });
 
 test('microphone processing choices are remembered and used when the microphone opens', async () => {
@@ -171,6 +187,7 @@ test('a start the page has to refuse closes the saved session that was open, in 
   await until(() => !page.isRunning(), { what: 'the demo to end' });
   page.part('connection-switch').querySelectorAll('button')[0].dispatch('click');
   page.part('history-toggle').dispatch('click');
+  await settle();
   page.part('history').querySelector('.record-open').dispatch('click');
   assert.match(page.notes()[0], /^Saved session: /);
   assert.ok(page.logTypes().length > 0, 'the saved events are listed');

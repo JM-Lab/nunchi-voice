@@ -1,25 +1,31 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createSavedToolSetup } from '../src/saved-tool-setup.js';
+import { createSavedToolSetup } from '../src/storage/saved-tool-setup.js';
+import { createValueStore } from '../src/storage/value-store.js';
 import { createMemoryStorage } from './helpers/fake-browser.js';
+
+const openToolSetup = (storage) => createSavedToolSetup({ values: createValueStore({ storage, prefix: 'nunchi-voice' }) });
 
 test('the tool setup of the page comes back on the next visit', () => {
   const storage = createMemoryStorage();
-  assert.equal(createSavedToolSetup(() => storage).read(), null);
+  assert.equal(openToolSetup(storage).read(), null);
   const toolSetup = { servers: [], local: { sample: { enabled: true, approval: 'hint', tools: {} } }, callTimeoutMs: null };
-  createSavedToolSetup(() => storage).save(toolSetup);
-  assert.deepEqual(createSavedToolSetup(() => storage).read(), toolSetup);
+  openToolSetup(storage).save(toolSetup);
+  assert.deepEqual(openToolSetup(storage).read(), toolSetup);
 });
 
-test('storage that is broken, full or blocked leaves the page working with nothing saved', () => {
+test('storage that is broken or full leaves the page working with nothing saved', () => {
   const storage = createMemoryStorage();
   storage.setItem('nunchi-voice.saved-tools', '{broken');
-  assert.equal(createSavedToolSetup(() => storage).read(), null);
-  const blocked = createSavedToolSetup(() => {
-    throw new Error('storage is blocked');
+  assert.equal(openToolSetup(storage).read(), null);
+  const full = openToolSetup({
+    ...createMemoryStorage(),
+    setItem: () => {
+      throw new Error('QuotaExceededError');
+    },
   });
-  assert.equal(blocked.read(), null);
-  assert.doesNotThrow(() => blocked.save({}));
+  assert.equal(full.read(), null);
+  assert.doesNotThrow(() => full.save({}));
 });
 
 const serverSetup = (url, approval = 'hint') => ({ url, alias: 'shop', enabled: true, approval, tools: {} });
@@ -27,10 +33,10 @@ const sampleSetup = (enabled) => ({ sample: { enabled, approval: 'auto', tools: 
 
 function openTwoTabs(shownSetup, toolSetup = shownSetup) {
   const storage = createMemoryStorage();
-  if (toolSetup) createSavedToolSetup(() => storage).save(toolSetup);
-  const tabs = [createSavedToolSetup(() => storage), createSavedToolSetup(() => storage)];
+  if (toolSetup) openToolSetup(storage).save(toolSetup);
+  const tabs = [openToolSetup(storage), openToolSetup(storage)];
   for (const tab of tabs) tab.startFrom(shownSetup);
-  return { tabs, stored: () => createSavedToolSetup(() => storage).read() };
+  return { tabs, stored: () => openToolSetup(storage).read() };
 }
 
 test('a tab saves only what changed in it, and leaves the choices of another tab', () => {

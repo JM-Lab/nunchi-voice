@@ -105,6 +105,7 @@ async function captureDesktop(theme, baseUrl) {
     await page.evaluate(openEvent(OPENED_EVENT));
     save(`inspect-${theme}.png`, await page.screenshot('.panel.debug', INSPECT_CLIP_HEIGHT));
     await page.evaluate(OPEN_HISTORY);
+    await page.waitFor('Boolean(inApp(\'[part="history"] .record\'))');
     save(`history-${theme}.png`, await page.screenshot('[part="history"]', HISTORY_CLIP_HEIGHT));
     await page.evaluate(OPEN_HISTORY);
     save(`voice-${theme}.png`, await captureVoiceMode(page));

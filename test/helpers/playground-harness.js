@@ -1,5 +1,6 @@
 import { findByText, texts } from './fake-dom.js';
 import { createMemoryStorage, settle } from './fake-browser.js';
+import { createFakeIndexedDB, recordsIn } from './fake-indexed-db.js';
 
 export const OPENAI_KEY = 'sk-proj-integration-test-key-0123456789';
 export const GOOGLE_KEY = 'AIzaIntegrationTestKey0123456789abcdef';
@@ -9,6 +10,7 @@ export function mountForTest(browser, mountPlayground, { inShadowRoot = false, .
   const outer = inShadowRoot ? browser.dom.shadowHost() : browser.dom.container();
   const localStorage = options.localStorage ?? createMemoryStorage();
   const sessionStorage = options.sessionStorage ?? createMemoryStorage();
+  const { indexedDB = createFakeIndexedDB() } = options;
   const fromHost = { ended: [], changes: [] };
   const playground = mountPlayground(outer, {
     language: 'en',
@@ -17,6 +19,7 @@ export function mountForTest(browser, mountPlayground, { inShadowRoot = false, .
     ...options,
     localStorage,
     sessionStorage,
+    indexedDB,
   });
   const host = outer.shadowRoot ?? outer;
   const part = (name) => host.descendants().find((node) => node.getAttribute('part') === name) ?? null;
@@ -45,6 +48,7 @@ export function mountForTest(browser, mountPlayground, { inShadowRoot = false, .
     fromHost,
     localStorage,
     sessionStorage,
+    indexedDB,
     part,
     field,
     choose,
@@ -65,9 +69,14 @@ export function mountForTest(browser, mountPlayground, { inShadowRoot = false, .
     idleHint: () => conversation().querySelector('.empty')?.textContent ?? null,
     logTypes: () => texts(part('event-log'), '.log-type'),
     metric: (index) => texts(part('metrics'), 'dd')[index],
-    storedRecords: () => JSON.parse(localStorage.getItem('nunchi-voice.history') ?? '[]'),
-    everythingKept: () =>
-      `${localStorage.dump()} ${JSON.stringify(fromHost)} ${JSON.stringify(texts(part('event-log'), 'li'))} ${JSON.stringify(texts(conversation(), '.system-note'))}`,
+    storedRecords: async () => {
+      await settle();
+      return recordsIn(indexedDB);
+    },
+    everythingKept: async () => {
+      await settle();
+      return `${localStorage.dump()} ${indexedDB.dump()} ${JSON.stringify(fromHost)} ${JSON.stringify(texts(part('event-log'), 'li'))} ${JSON.stringify(texts(conversation(), '.system-note'))}`;
+    },
   };
 }
 

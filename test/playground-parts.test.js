@@ -2,15 +2,14 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { PLATFORMS } from '../src/adapters/index.js';
 import { createTranslator } from '../src/i18n/index.js';
-import { createHistoryStore } from '../src/lib/history-store.js';
-import { createKeyStore } from '../src/lib/key-store.js';
-import { createPreferences } from '../src/lib/preferences.js';
 import { createFrame } from '../src/playground/frame.js';
 import { createHistoryDrawer } from '../src/playground/history-drawer.js';
 import { createKeyFlow } from '../src/playground/key-flow.js';
 import { createPresetShelf } from '../src/playground/preset-shelf.js';
 import { CONNECTION_MODES, DEMO_ICON, createSessionBar } from '../src/playground/session-bar.js';
+import { openPlaygroundStorage } from '../src/storage/playground-storage.js';
 import { createShell } from '../src/ui/shell.js';
+import { settle } from './helpers/fake-browser.js';
 import { findByText, installFakeDom, texts } from './helpers/fake-dom.js';
 
 const dom = installFakeDom();
@@ -49,7 +48,7 @@ function useColorScheme(context, { dark }) {
 
 function newFrame({ languages = ['en', 'ko'], hostTheme = null, aboutShown = true, storage = memoryStorage() } = {}) {
   const { parts } = newShell();
-  const preferences = createPreferences({ store: storage, prefix: 'frame-test' });
+  const preferences = openPlaygroundStorage({ prefix: 'frame-test', hostStorage: { localStorage: storage, sessionStorage: memoryStorage() } }).preferences;
   const languageChanges = [];
   const themeChanges = [];
   const frame = createFrame({
@@ -160,7 +159,7 @@ const savedRecord = (id, text) => ({
 
 function newDrawer({ shown = true, sessionActive = false } = {}) {
   const { parts } = newShell();
-  const historyStore = createHistoryStore({ store: memoryStorage(), prefix: 'drawer-test' });
+  const { history: historyStore } = openPlaygroundStorage({ prefix: 'drawer-test', hostStorage: { localStorage: memoryStorage() } });
   const opened = [];
   const drawer = createHistoryDrawer({
     parts,
@@ -176,12 +175,13 @@ function newDrawer({ shown = true, sessionActive = false } = {}) {
   return { parts, historyStore, drawer, opened };
 }
 
-test('the history drawer opens from its button, lists saved sessions and closes itself', () => {
+test('the history drawer opens from its button, lists saved sessions and closes itself', async () => {
   const { parts, historyStore, opened } = newDrawer();
   assert.equal(parts.historyToggle.title, 'History');
   assert.equal(parts.historyToggle.hidden, false);
   historyStore.add(savedRecord('first', 'hello there'));
   parts.historyToggle.dispatch('click');
+  await settle();
   assert.equal(parts.history.hidden, false);
   assert.equal(parts.historyToggle.getAttribute('aria-expanded'), 'true');
   assert.equal(parts.history.querySelectorAll('.record').length, 1);
@@ -197,29 +197,37 @@ test('the history drawer opens from its button, lists saved sessions and closes 
   assert.equal(newDrawer({ shown: false }).parts.historyToggle.hidden, true);
 });
 
-test('one session is deleted at once, and deleting all asks first', () => {
+test('one session is deleted at once, and deleting all asks first', async () => {
   const { parts, historyStore, drawer } = newDrawer();
   historyStore.add(savedRecord('first', 'one'));
   historyStore.add(savedRecord('second', 'two'));
   historyStore.add(savedRecord('third', 'three'));
   drawer.setOpen(true);
+  await settle();
   parts.history
     .querySelectorAll('button')
     .find((button) => button.title === 'Delete')
     .dispatch('click');
+  await settle();
   assert.equal(parts.history.querySelectorAll('.record').length, 2);
   findByText(parts.history, 'button', 'Delete all').dispatch('click');
+  await settle();
   assert.equal(parts.history.querySelector('.confirm-row').getAttribute('role'), 'alert');
   findByText(parts.history, 'button', 'Cancel').dispatch('click');
+  await settle();
   assert.equal(parts.history.querySelector('.confirm-row'), null);
-  assert.equal(historyStore.list().length, 2);
+  assert.equal((await historyStore.list()).length, 2);
   findByText(parts.history, 'button', 'Delete all').dispatch('click');
+  await settle();
   drawer.setOpen(false);
   drawer.setOpen(true);
+  await settle();
   assert.equal(parts.history.querySelector('.confirm-row'), null, 'closing the drawer withdraws the question');
   findByText(parts.history, 'button', 'Delete all').dispatch('click');
+  await settle();
   parts.history.querySelector('.confirm-row').querySelectorAll('button')[0].dispatch('click');
-  assert.deepEqual(historyStore.list(), []);
+  await settle();
+  assert.deepEqual(await historyStore.list(), []);
   assert.equal(parts.history.querySelector('.empty').textContent, 'No saved sessions yet.');
 });
 
@@ -227,6 +235,7 @@ test('copying puts the record on the clipboard as json, and a missing clipboard 
   const { parts, historyStore, drawer } = newDrawer({ sessionActive: true });
   historyStore.add(savedRecord('first', 'copy me'));
   drawer.setOpen(true);
+  await settle();
   assert.equal(parts.history.querySelector('.record-open').disabled, true, 'a running session keeps saved ones closed');
   assert.ok(texts(parts.history, 'p').includes('Stop the running session to open a saved one.'));
   const copied = [];
@@ -328,7 +337,8 @@ test('the connection switch marks the chosen mode, locks during a session and hi
 
 function newKeyFlow({ refuseWrites = false } = {}) {
   const { parts, idFor } = newShell();
-  const keyStore = createKeyStore({ sessionStore: memoryStorage({ refuseWrites }), localStore: memoryStorage({ refuseWrites }), prefix: 'flow-test' });
+  const hostStorage = { localStorage: memoryStorage({ refuseWrites }), sessionStorage: memoryStorage({ refuseWrites }) };
+  const { keys: keyStore } = openPlaygroundStorage({ prefix: 'flow-test', hostStorage });
   const calls = [];
   const keyFlow = createKeyFlow({
     dialogElement: parts.keyDialog,

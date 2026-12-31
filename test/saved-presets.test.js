@@ -1,24 +1,27 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createSavedPresets } from '../src/saved-presets.js';
+import { createSavedPresets } from '../src/storage/saved-presets.js';
+import { usableStorage } from '../src/storage/usable-storage.js';
+import { createValueStore } from '../src/storage/value-store.js';
 import { createMemoryStorage } from './helpers/fake-browser.js';
 
 const SAVED_PRESETS_KEY = 'nunchi-voice.saved-presets';
 const PIRATE = { name: 'Pirate', common: { instructions: 'Speak like a pirate.' }, engines: { 'gemini-live': { voice: 'Kore' } } };
+const openPresets = (storage) => createSavedPresets({ values: createValueStore({ storage, prefix: 'nunchi-voice' }) });
 const stored = (storage) => JSON.parse(storage.getItem(SAVED_PRESETS_KEY));
 
 test('a saved preset is kept under its name, for every engine, and comes back on the next visit', () => {
   const storage = createMemoryStorage();
-  const presets = createSavedPresets(() => storage);
+  const presets = openPresets(storage);
   assert.deepEqual(presets.list(), []);
   assert.deepEqual(presets.save({ ...PIRATE, platformId: 'google' }), [{ id: 'saved.Pirate', ...PIRATE }]);
   assert.deepEqual(stored(storage), [{ id: 'saved.Pirate', ...PIRATE }], 'only the name and the two kinds of settings are kept');
-  assert.deepEqual(createSavedPresets(() => storage).list(), [{ id: 'saved.Pirate', ...PIRATE }]);
+  assert.deepEqual(openPresets(storage).list(), [{ id: 'saved.Pirate', ...PIRATE }]);
 });
 
 test('saving under a name that exists replaces that preset and moves it to the end', () => {
   const storage = createMemoryStorage();
-  const presets = createSavedPresets(() => storage);
+  const presets = openPresets(storage);
   presets.save(PIRATE);
   presets.save({ name: 'Calm', common: {}, engines: {} });
   const names = presets.save({ ...PIRATE, common: { instructions: 'Speak like a captain.' } }).map((preset) => preset.name);
@@ -32,7 +35,7 @@ test('saving under a name that exists replaces that preset and moves it to the e
 
 test('removing a preset takes only that one out, and a name nobody saved changes nothing', () => {
   const storage = createMemoryStorage();
-  const presets = createSavedPresets(() => storage);
+  const presets = openPresets(storage);
   presets.save(PIRATE);
   presets.save({ name: 'Calm', common: {}, engines: {} });
   assert.deepEqual(
@@ -53,7 +56,7 @@ test('saved presets that are not a readable list are ignored, and saving starts 
   for (const broken of ['{not json', '{"id":"saved.one","name":"one"}', 'null']) {
     const storage = createMemoryStorage();
     storage.setItem(SAVED_PRESETS_KEY, broken);
-    const presets = createSavedPresets(() => storage);
+    const presets = openPresets(storage);
     assert.deepEqual(presets.list(), [], broken);
     presets.save(PIRATE);
     assert.deepEqual(
@@ -72,7 +75,7 @@ test('a storage that cannot be written still keeps a preset for this visit', () 
       throw new Error('QuotaExceededError');
     },
   };
-  const presets = createSavedPresets(() => readOnly);
+  const presets = openPresets(readOnly);
   assert.deepEqual(
     presets.save(PIRATE).map((preset) => preset.name),
     ['Pirate'],
@@ -82,9 +85,10 @@ test('a storage that cannot be written still keeps a preset for this visit', () 
 });
 
 test('a browser that refuses to hand out its storage at all still gets a working page', () => {
-  const presets = createSavedPresets(() => {
+  const refused = usableStorage(() => {
     throw new Error('SecurityError');
   });
+  const presets = openPresets(refused);
   assert.deepEqual(presets.list(), []);
   assert.deepEqual(
     presets.save(PIRATE).map((preset) => preset.name),
@@ -94,7 +98,7 @@ test('a browser that refuses to hand out its storage at all still gets a working
 
 test('two tabs keep the presets of each other', () => {
   const storage = createMemoryStorage();
-  const [firstTab, secondTab] = [createSavedPresets(() => storage), createSavedPresets(() => storage)];
+  const [firstTab, secondTab] = [openPresets(storage), openPresets(storage)];
   firstTab.save(PIRATE);
   const namesOf = (presets) => presets.map(({ name }) => name);
   assert.deepEqual(namesOf(secondTab.save({ name: 'Calm', common: {}, engines: {} })), ['Pirate', 'Calm']);

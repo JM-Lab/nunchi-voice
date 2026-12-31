@@ -64,6 +64,7 @@ export interface PlaygroundOptions {
   assetBaseUrl?: string;
   localStorage?: StorageLike;
   sessionStorage?: StorageLike;
+  indexedDB?: IDBFactory | null;
   credentials?: Record<string, CredentialSource>;
   catalog?: Catalog;
   fields?: Record<string, Record<string, FieldOverride>>;

@@ -1,4 +1,4 @@
-const SAVED_TOOL_SETUP_KEY = 'nunchi-voice.saved-tools';
+const TOOL_SETUP = 'saved-tools';
 
 const isSame = (left, right) => JSON.stringify(left) === JSON.stringify(right);
 
@@ -24,26 +24,15 @@ function mergeToolSetups({ before, after, stored }) {
   };
 }
 
-export function createSavedToolSetup(openStorage) {
+export function createSavedToolSetup({ values }) {
   let setupOfThisTab = null;
-
-  function read() {
-    try {
-      return JSON.parse(openStorage().getItem(SAVED_TOOL_SETUP_KEY) ?? 'null');
-    } catch {
-      return null;
-    }
-  }
+  const read = () => values.readJson(TOOL_SETUP);
 
   function save(toolSetup) {
     const stored = read();
     const merged = stored ? mergeToolSetups({ before: setupOfThisTab, after: toolSetup, stored }) : toolSetup;
     setupOfThisTab = toolSetup;
-    try {
-      openStorage().setItem(SAVED_TOOL_SETUP_KEY, JSON.stringify(merged));
-    } catch {
-      return;
-    }
+    values.write(TOOL_SETUP, merged);
   }
 
   return {

@@ -1,4 +1,4 @@
-import { MAX_HISTORY_RECORDS } from '../lib/history-store.js';
+import { MAX_HISTORY_RECORDS } from '../storage/history-store.js';
 import { renderHistoryPanel } from '../ui/history-panel.js';
 import { labelWithIcon } from '../ui/icons.js';
 
@@ -10,10 +10,12 @@ export function createHistoryDrawer({ parts, translate, historyStore, shown, for
     render();
   }
 
-  function render() {
+  async function render() {
+    if (!shown) return;
+    const records = await historyStore.list();
     renderHistoryPanel(parts.history, {
       translate,
-      records: historyStore.list(),
+      records,
       maxRecords: MAX_HISTORY_RECORDS,
       sessionActive: isSessionActive(),
       confirmingClear,

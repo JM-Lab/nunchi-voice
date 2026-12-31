@@ -4,6 +4,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com). Versions foll
 
 ## 0.1.3
 
+### Changed
+
+- **The session history is kept in IndexedDB**, no longer in `localStorage`. The records you have move over by themselves the first time the page opens.
+- **A page that passes its own `localStorage` keeps the history in memory** until it says where with the new `indexedDB` option, so no conversation is written where the page did not ask for it.
+
 ### Fixed
 
 - **Text typed over an answer in the demo no longer mixes two answers**: the answer stops where it was and is marked as interrupted, your message gets an answer of its own, and the rest of the demo conversation follows. Two answers no longer sound at once either.

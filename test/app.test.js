@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { createFakeIndexedDB, recordsIn } from './helpers/fake-indexed-db.js';
 import { findByText, installFakeDom, texts } from './helpers/fake-dom.js';
 
 const dom = installFakeDom();
@@ -25,6 +26,11 @@ function createMemoryStorage() {
     removeItem: (name) => values.delete(name),
     clear: () => values.clear(),
   };
+}
+
+async function storedRecords() {
+  await new Promise((resolve) => setTimeout(resolve));
+  return recordsIn(indexedDB);
 }
 
 class FakeAudioNode {
@@ -98,6 +104,7 @@ Object.assign(globalThis, {
   addEventListener: (type, listener, options = {}) => pageListeners.push({ type, listener, signal: options.signal }),
   localStorage: createMemoryStorage(),
   sessionStorage: createMemoryStorage(),
+  indexedDB: createFakeIndexedDB(),
   location: { search: '', href: 'http://localhost/tools/nunchi-voice/' },
   window: { devicePixelRatio: 1 },
   requestAnimationFrame: () => 0,
@@ -259,9 +266,8 @@ test('a mock session plays, fills the log and the metrics, then stops cleanly', 
 });
 
 test('a stopped session is kept as one record that can be reopened, copied and deleted', async () => {
-  const stored = () => JSON.parse(localStorage.getItem('nunchi-voice.history') ?? '[]');
-  assert.equal(stored().length, 1);
-  const [record] = stored();
+  assert.equal((await storedRecords()).length, 1);
+  const [record] = await storedRecords();
   assert.equal(record.adapterId, 'openai-realtime');
   assert.equal(record.connectionMode, 'mock');
   assert.equal(record.turns[0].role, 'user');
@@ -290,13 +296,12 @@ test('a stopped session is kept as one record that can be reopened, copied and d
   assert.equal(historyPanel.hidden, true, 'escape closes the drawer');
   byId('history-toggle').dispatch('click');
   findByText(historyPanel, 'button', 'Delete').dispatch('click');
-  assert.equal(stored().length, 0);
+  assert.equal((await storedRecords()).length, 0);
   assert.deepEqual(texts(historyPanel, '.empty'), ['No saved sessions yet.']);
   findByText(historyPanel, 'button', 'Close').dispatch('click');
 });
 
 test('voice mode starts the session full screen with only the sound, and ending it keeps one record', async () => {
-  const stored = () => JSON.parse(localStorage.getItem('nunchi-voice.history') ?? '[]');
   const voice = byId('voice-mode');
   const status = () => voice.querySelector('.voice-status').textContent;
   const caption = voice.querySelector('.voice-caption');
@@ -332,7 +337,7 @@ test('voice mode starts the session full screen with only the sound, and ending 
   voiceButton('End the conversation').dispatch('click');
   assert.equal(voice.open, false);
   assert.equal(byId('session-toggle').textContent, 'Start');
-  assert.equal(stored().length, 1, 'one start and one end make one record');
+  assert.equal((await storedRecords()).length, 1, 'one start and one end make one record');
   voiceButton('Captions').dispatch('click');
 });
 
@@ -608,7 +613,8 @@ test('injected credentials skip the key dialog and are asked for at each live st
   sockets.at(-1).listeners.open();
   sockets.at(-1).listeners.message({ data: JSON.stringify({ setupComplete: {} }) });
   inHost('sessionToggle').dispatch('click');
-  assert.equal(localStorage.getItem('credential-test.history'), null, 'history can be turned off');
+  await wait(0);
+  assert.equal(indexedDB.names().includes('credential-test-sessions'), false, 'history can be turned off');
   playground.destroy();
 });
 

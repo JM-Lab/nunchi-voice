@@ -1,6 +1,5 @@
 import { APP_NAME } from '../lib/meta.js';
 import { isPlainObject } from '../lib/plain-object.js';
-import { usableStorage } from '../lib/usable-storage.js';
 
 const WINDOW_WORD_PREFIX = 'mcpWindow.';
 const FEATURE_DEFAULTS = {
@@ -27,8 +26,7 @@ export function readOptions(options, defaultAssetBaseUrl) {
     theme: options.theme ?? null,
     storagePrefix: options.storagePrefix ?? APP_NAME,
     assetBaseUrl: options.assetBaseUrl ?? defaultAssetBaseUrl,
-    localStorage: usableStorage(() => options.localStorage ?? globalThis.localStorage),
-    sessionStorage: usableStorage(() => options.sessionStorage ?? globalThis.sessionStorage),
+    hostStorage: { localStorage: options.localStorage, sessionStorage: options.sessionStorage, indexedDB: options.indexedDB },
     catalog: options.catalog ?? {},
     fields: options.fields ?? {},
     initial: options.initial ?? null,

@@ -88,7 +88,7 @@ test('a typed key mints a client secret, connects over webrtc and holds a whole 
   assert.equal(page.sessionButton(), 'Start');
   assert.equal(peer.closed, true);
   assert.equal(browser.microphones.at(-1).stopped, true, 'the microphone is let go');
-  const [record] = page.storedRecords();
+  const [record] = await page.storedRecords();
   assert.equal(record.adapterId, 'openai-realtime');
   assert.equal(record.connectionMode, 'live');
   assert.deepEqual(
@@ -106,7 +106,7 @@ test('neither the key nor the client secret is kept anywhere but the session sto
   page.pressSession();
   assert.equal(page.sessionStorage.getItem('nunchi-voice.key.openai'), OPENAI_KEY, 'the typed key lives for this tab only');
   assert.equal(page.localStorage.getItem('nunchi-voice.key.openai'), null);
-  const kept = page.everythingKept();
+  const kept = await page.everythingKept();
   assert.deepEqual(secretsIn(kept), []);
   assert.equal(kept.includes(CLIENT_SECRET), false);
   assert.ok(page.logTypes().includes('http.request'), 'the requests are logged without their secrets');
@@ -156,7 +156,7 @@ test('speech over an answer marks it interrupted, and the server does the cuttin
   channel.deliver({ type: 'response.done', response: { id: 'resp_1', status: 'cancelled', usage: USAGE } });
   assert.deepEqual(page.bubbleTexts('bot'), ['Once upon a time'], 'what was said stays');
   page.pressSession();
-  assert.equal(page.storedRecords()[0].turns.find((turn) => turn.role === 'bot').interrupted, true);
+  assert.equal((await page.storedRecords())[0].turns.find((turn) => turn.role === 'bot').interrupted, true);
 });
 
 test('an answer that goes on under speech, with interruptions off, is not marked', async () => {
@@ -203,7 +203,7 @@ test('a failed response and a failed transcription show their reasons and the se
   assert.equal(page.sessionState(), 'ready');
   assert.equal(page.isRunning(), true);
   page.pressSession();
-  assert.deepEqual(page.storedRecords()[0].notes, ['Audio could not be transcribed.', 'The server had an error.']);
+  assert.deepEqual((await page.storedRecords())[0].notes, ['Audio could not be transcribed.', 'The server had an error.']);
 });
 
 test('a connection that fails ends the session by itself, keeps the reason and can be started again', async () => {
@@ -214,7 +214,7 @@ test('a connection that fails ends the session by itself, keeps the reason and c
   assert.equal(page.sessionButton(), 'Start');
   assert.deepEqual(page.notes(), ['Error: The connection was lost. Start again for a new session.']);
   assert.equal(peer.closed, true);
-  assert.equal(page.storedRecords().length, 1, 'the failed session is kept with its reason');
+  assert.equal((await page.storedRecords()).length, 1, 'the failed session is kept with its reason');
   page.pressSession();
   await settle(5);
   assert.equal(browser.peers.at(-1) === peer, false, 'a second press opens a new connection');
@@ -258,7 +258,7 @@ test('a refused key is one readable error with the key taken out, and the microp
   await settle(5);
   assert.equal(page.sessionState(), 'failed');
   assert.deepEqual(page.notes(), ['Error: HTTP 401: Incorrect API key provided: Bearer [REDACTED]']);
-  assert.equal(page.everythingKept().includes('sk-wrong-key-for-this-test-000000'), false);
+  assert.equal((await page.everythingKept()).includes('sk-wrong-key-for-this-test-000000'), false);
   assert.equal(browser.microphones.at(-1).stopped, true);
   assert.equal(page.field('key-button').disabled, false, 'the key can be changed at once');
 });
@@ -316,8 +316,8 @@ test('leaving the page ends the session at once', async () => {
   browser.firePage('pagehide');
   assert.equal(page.isRunning(), false);
   assert.equal(peer.closed, true);
-  assert.equal(page.storedRecords().length, 1);
+  assert.equal((await page.storedRecords()).length, 1);
   const quiet = await startRealtime();
   browser.firePage('pagehide');
-  assert.equal(quiet.page.storedRecords().length, 0, 'a session where nothing was said is not kept');
+  assert.equal((await quiet.page.storedRecords()).length, 0, 'a session where nothing was said is not kept');
 });

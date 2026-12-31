@@ -6,14 +6,10 @@ import { availableLanguages, createTranslator, pickLanguage } from './i18n/index
 import { mockContentFor, mockLanguageFor } from './i18n/mock-content.js';
 import { createCatalog } from './lib/catalog.js';
 import { COMMON_SETTING_KEYS } from './lib/common-settings.js';
-import { createHistoryStore } from './lib/history-store.js';
-import { withoutRecordSecrets } from './lib/record-secrets.js';
 import { idleHintKey, linksToKeyPage, offersDemo } from './lib/idle-hint.js';
-import { createKeyStore } from './lib/key-store.js';
 import { NARROW_WIDTH } from './lib/layout.js';
 import { CLIENT_INFO } from './lib/meta.js';
 import { isPlainObject } from './lib/plain-object.js';
-import { createPreferences } from './lib/preferences.js';
 import { createSetup } from './lib/setup.js';
 import { createCredentials } from './playground/credentials.js';
 import { createFrame } from './playground/frame.js';
@@ -24,6 +20,7 @@ import { createPresetShelf } from './playground/preset-shelf.js';
 import { CONNECTION_MODES, DEMO_ICON, createSessionBar } from './playground/session-bar.js';
 import { createSessionRunner } from './playground/session-runner.js';
 import { createToolShelf } from './playground/tool-shelf.js';
+import { openPlaygroundStorage } from './storage/playground-storage.js';
 import { createConversationPanel } from './ui/conversation-panel.js';
 import { createEventLogPanel } from './ui/event-log-panel.js';
 import { MIDDLE_DOT } from './ui/format.js';
@@ -46,21 +43,19 @@ function combineViews(...views) {
   };
 }
 
-function mountOnce(root, config, onLanguageChange, carried) {
+function mountOnce({ root, config, storage, onLanguageChange, carried }) {
   mountCount += 1;
   const idPrefix = `vap${mountCount}-`;
   const idFor = (name) => `${idPrefix}${name}`;
   const stopListening = new AbortController();
   const listening = { signal: stopListening.signal };
   const { features } = config;
-  const preferences = createPreferences({ store: config.localStorage, prefix: config.storagePrefix });
+  const { preferences, keys: keyStore, history: historyStore } = storage;
   const languages = availableLanguages(config.strings);
   const language = pickLanguage([config.language, preferences.read('language', languages)], languages);
   const translate = createTranslator(language, config.strings);
   const screenLanguage = language === 'ko' ? 'ko' : 'en';
-  const keyStore = createKeyStore({ sessionStore: config.sessionStorage, localStore: config.localStorage, prefix: config.storagePrefix });
-  const historyStore = createHistoryStore({ store: config.localStorage, prefix: config.storagePrefix });
-  historyStore.rewrite(withoutRecordSecrets);
+  if (features.history) historyStore.open();
   const dateFormatter = new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeStyle: 'short' });
   const formatDate = (isoDate) => dateFormatter.format(new Date(isoDate));
   const target = root.attachShadow ? (root.shadowRoot ?? root.attachShadow({ mode: 'open' })) : root;
@@ -674,24 +669,29 @@ function mountOnce(root, config, onLanguageChange, carried) {
 export function mountPlayground(root, options = {}) {
   const config = readOptions(options, DEFAULT_ASSET_BASE_URL);
   let mounted = null;
-  const mount = (carriedState) => {
-    mounted = mountOnce(
+  const storage = openPlaygroundStorage({ prefix: config.storagePrefix, hostStorage: config.hostStorage });
+  const mount = (carried) => {
+    mounted = mountOnce({
       root,
       config,
-      (nextLanguage) => {
+      storage,
+      carried,
+      onLanguageChange: (nextLanguage) => {
         config.initial = mounted.getSettings();
         config.toolSetup = mounted.getToolSetup();
-        const carried = mounted.carry();
+        const carriedNext = mounted.carry();
         mounted.destroy();
         config.language = nextLanguage;
-        mount(carried);
+        mount(carriedNext);
       },
-      carriedState,
-    );
+    });
   };
   mount(null);
   return {
-    destroy: () => mounted.destroy(),
+    destroy: () => {
+      mounted.destroy();
+      storage.history.close();
+    },
     getSettings: () => mounted.getSettings(),
     applySettings: (snapshot) => mounted.applySettings(snapshot),
     setPresets: (presets) => {

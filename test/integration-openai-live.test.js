@@ -83,7 +83,7 @@ test('a typed key creates the session with the offer inside, and the conversatio
   assert.equal(peer.closed, true);
   assert.equal(page.metric(METRIC.cost), '$0.0350', 'the final usage is counted');
   assert.deepEqual(page.notes(), [], 'a close the user asked for is not a disconnect');
-  const [record] = page.storedRecords();
+  const [record] = await page.storedRecords();
   assert.equal(record.adapterId, 'openai-live');
   assert.deepEqual(
     record.turns.map((turn) => [turn.role, turn.text]),
@@ -93,7 +93,7 @@ test('a typed key creates the session with the offer inside, and the conversatio
       ['user', 'Thanks'],
     ],
   );
-  assert.deepEqual(secretsIn(page.everythingKept()), []);
+  assert.deepEqual(secretsIn(await page.everythingKept()), []);
 });
 
 test('the offer waits until the browser has gathered its network paths, and carries them', async () => {
@@ -122,7 +122,7 @@ test('a second press while ending does not wait for the server', async () => {
   page.pressSession();
   assert.equal(page.sessionState(), 'closed');
   assert.equal(peer.closed, true);
-  assert.equal(page.storedRecords().length, 1);
+  assert.equal((await page.storedRecords()).length, 1);
 });
 
 test('typed text is handed to the model as a thought to answer aloud', async () => {
@@ -197,7 +197,7 @@ test('a session the server ends says why, and the screen ends with it', async ()
     assert.equal(page.isRunning(), false, reason);
     assert.equal(page.sessionButton(), 'Start', reason);
     assert.equal(peer.closed, true, reason);
-    assert.equal(page.storedRecords().length, 1, reason);
+    assert.equal((await page.storedRecords()).length, 1, reason);
   }
 });
 
@@ -232,7 +232,7 @@ test("a request the browser is not allowed to make is explained, with the browse
   assert.ok(page.logTypes().includes('http.failure'));
   assert.equal(browser.microphones.at(-1).stopped, true);
   assert.equal(browser.peers.at(-1).closed, true);
-  assert.deepEqual(secretsIn(page.everythingKept()), []);
+  assert.deepEqual(secretsIn(await page.everythingKept()), []);
 });
 
 test('an answer without a connection description is a readable error', async () => {
@@ -275,5 +275,5 @@ test('a short-lived token cannot open this engine, and the page says so without 
   assert.equal(page.isRunning(), false);
   assert.equal(page.sessionState(), 'failed');
   assert.deepEqual(page.notes(), ['Error: This engine cannot connect with the kind of key or token it was given.']);
-  assert.equal(page.everythingKept().includes('ek_token_that_live_cannot_use'), false);
+  assert.equal((await page.everythingKept()).includes('ek_token_that_live_cannot_use'), false);
 });

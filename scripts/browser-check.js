@@ -7,7 +7,7 @@ import { LIVE_SCENARIO_COUNT, runLiveScenarios } from './browser-live-check.js';
 import { openPage, sleep } from './chrome.js';
 import { runLiveCheck } from './live-check.js';
 import { ORDER_TOOLS, createLocalMcpServer } from './local-mcp-server.js';
-import { SAVED_RECORDS, asCode, startWithKey, stateIs } from './playground-page.js';
+import { asCode, savedRecordsOf, startWithKey, stateIs } from './playground-page.js';
 import { SUB_PATH } from './serve.js';
 
 const DESKTOP = { width: 1440, height: 900 };
@@ -86,7 +86,6 @@ const click = (part) => `inApp('[part="${part}"]').click()`;
 const count = (selector) => `allInApp(${JSON.stringify(selector)}).length`;
 const textOf = (selector) => `inApp(${JSON.stringify(selector)})?.textContent ?? null`;
 const displayOf = (selector) => `getComputedStyle(inApp(${JSON.stringify(selector)})).display`;
-const savedRecords = (prefix) => `JSON.parse(localStorage.getItem('${prefix}.history') ?? '[]')`;
 
 function listenOnAnyPort(httpServer) {
   return new Promise((resolvePort) => httpServer.listen(0, '127.0.0.1', () => resolvePort(httpServer.address().port)));
@@ -188,9 +187,10 @@ async function checkSession(page, expect, content) {
 }
 
 async function checkHistory(page, expect, prefix) {
-  const records = await page.evaluate(savedRecords(prefix));
+  const records = await page.evaluate(savedRecordsOf(prefix));
   expect(records.length === 1, `expected one saved session, found ${records.length}`);
   await page.evaluate(click('history-toggle'));
+  await page.waitFor(`${count('[part="history"] .record')} >= 1`);
   expect((await page.evaluate(count('[part="history"] .record'))) === 1, 'the history drawer does not list the session');
   await checkLayout(page, expect, 'history drawer');
   await page.evaluate('inApp(\'[part="history"] .record-open\').click()');
@@ -216,7 +216,7 @@ async function checkVoiceMode(page, expect, prefix) {
   await page.evaluate("[...inApp('[part=\"voice-mode\"]').querySelectorAll('button')].find((button) => button.classList.contains('voice-end')).click()");
   expect(!(await page.evaluate('inApp(\'[part="voice-mode"]\').open')), 'ending voice mode left it open');
   await page.waitFor(SESSION_ENDED).catch(() => expect(false, 'the voice session did not end'));
-  expect((await page.evaluate(savedRecords(prefix))).length === 2, 'the voice session was not saved as its own record');
+  expect((await page.evaluate(savedRecordsOf(prefix))).length === 2, 'the voice session was not saved as its own record');
 }
 
 async function runScenario(scenario, baseUrl) {
@@ -264,7 +264,7 @@ async function runToolScenario(scenario, baseUrl) {
     expect(await page.evaluate(`${SAMPLE_TOOLS_SWITCH}.disabled`), 'the tools can be switched while a session runs');
     await page.evaluate(click('session-toggle'));
     await page.waitFor(SESSION_ENDED);
-    const [record] = await page.evaluate(savedRecords('nunchi-voice'));
+    const [record] = await page.evaluate(savedRecordsOf('nunchi-voice'));
     expect(
       record?.turns.some((turn) => turn.role === 'tool' && turn.isError === false),
       'the record has no tool call',
@@ -368,7 +368,7 @@ async function runEmbedded(baseUrl) {
     expect((await loudestMeterLevel(page)) > -60, 'the demo voice did not load from the bundle folder');
     await page.evaluate('window.playground.destroy()');
     expect((await page.evaluate('appRoot().childNodes.length')) === 0, 'destroy left the component on the page');
-    expect((await page.evaluate(savedRecords('host-test'))).length === 1, 'the session was not saved under the host prefix');
+    expect((await page.evaluate(savedRecordsOf('host-test'))).length === 1, 'the session was not saved under the host prefix');
     expect(page.problems.length === 0, `console problems: ${page.problems.join(' | ')}`);
   } catch (error) {
     failures.push(`embedded on another page: ${error.message}`);
@@ -464,7 +464,7 @@ async function runReadmePage() {
     expect((await loudestMeterLevel(page)) > -60, 'the demo voice did not load from the other origin');
     await page.evaluate(click('session-toggle'));
     await page.waitFor(SESSION_ENDED);
-    expect((await page.evaluate(savedRecords('nunchi-voice'))).length === 1, 'the session was not kept in the history');
+    expect((await page.evaluate(savedRecordsOf('nunchi-voice'))).length === 1, 'the session was not kept in the history');
     expect(page.problems.length === 0, `console problems: ${page.problems.join(' | ')}`);
   } catch (error) {
     failures.push(`the page in the readme: ${error.message}`);
@@ -628,7 +628,8 @@ async function runServerScenario(baseUrl) {
     expect(orders.received.length === runsBeforeNo, 'a tool ran after a spoken no');
     await page.evaluate("inApp('.voice-end').click()");
     await page.waitFor(SESSION_ENDED);
-    const keptApprovals = await page.evaluate(`${SAVED_RECORDS}[0].turns.filter((turn) => turn.role === 'tool').map(({ approval }) => approval ?? null)`);
+    const [spokenRecord] = await page.evaluate(savedRecordsOf('nunchi-voice'));
+    const keptApprovals = spokenRecord?.turns.filter((turn) => turn.role === 'tool').map(({ approval }) => approval ?? null);
     const pressed = { by: 'button', decision: 'once' };
     const expectedApprovals = [
       pressed,
@@ -741,6 +742,16 @@ const OPEN_SECOND_TAB = `(async () => {
     window.appRoot = () => tabs[index].getElementById('nunchi-voice')?.shadowRoot;
   };
 })()`;
+const EARLIER_RECORD_ID = '2026-01-01T00:00:00.000Z';
+const OPEN_NEWER_DATABASE = `new Promise((resolve, reject) => {
+  const request = indexedDB.open('nunchi-voice-sessions', 2);
+  request.onsuccess = () => {
+    request.result.close();
+    resolve();
+  };
+  request.onerror = () => reject(request.error);
+  request.onblocked = () => reject(new Error('the open page holds the database'));
+})`;
 const savePreset = (name) => `(() => {
   inApp('.preset-field .key-row button:last-of-type').click();
   const field = inApp('[id$="-preset-name"]');
@@ -782,10 +793,11 @@ async function runTwoTabs(baseUrl) {
     await page.evaluate("inApp('.mcp-head button').click()");
     await talkInDemo();
     await page.evaluate(click('history-toggle'));
+    await page.waitFor(`${count('[part="history"] .record')} >= 1`);
     expect((await page.evaluate(count('[part="history"] .record'))) === 2, 'the history does not list the sessions of both tabs');
 
     await page.goto(`${baseUrl}?lang=en`);
-    expect((await page.evaluate(savedRecords('nunchi-voice'))).length === 2, 'a session of one tab was lost');
+    expect((await page.evaluate(savedRecordsOf('nunchi-voice'))).length === 2, 'a session of one tab was lost');
     const presetNames = await page.evaluate('[...inApp(\'[id$="-preset"]\').options].map((option) => option.textContent)');
     expect(presetNames.includes('First') && presetNames.includes('Second'), `a preset of one tab was lost: ${presetNames.join()}`);
     expect(await page.evaluate(`${SAMPLE_TOOLS_SWITCH}.checked`), 'the tools switched on in one tab are off again');
@@ -796,6 +808,42 @@ async function runTwoTabs(baseUrl) {
   } finally {
     await page.close();
     orders.server.close();
+  }
+  return failures;
+}
+
+async function runKeptRecords(baseUrl) {
+  const failures = [];
+  const expect = (condition, message) => {
+    if (!condition) failures.push(`kept records: ${message}`);
+  };
+  const page = await openPage(DESKTOP);
+  const savedRecords = () => page.evaluate(savedRecordsOf('nunchi-voice'));
+  try {
+    await page.goto(`${baseUrl}?lang=en`);
+    await page.evaluate(chooseEngine('google', 'gemini-3.8-live'));
+    await page.evaluate(click('session-toggle'));
+    await page.waitFor(`${count('.bubble.bot')} >= 1`);
+    await page.goto(`${baseUrl}?lang=en&again`);
+    const [left] = await savedRecords();
+    expect(left?.turns.length > 0 && left.events.length > 0, 'a page left during a session lost its record');
+
+    await page.evaluate(`localStorage.setItem('nunchi-voice.history', ${asCode(JSON.stringify([{ ...left, id: EARLIER_RECORD_ID }]))})`);
+    await page.goto(`${baseUrl}?lang=en`);
+    await page.evaluate(click('history-toggle'));
+    await page.waitFor(`${count('[part="history"] .record')} >= 2`).catch(() => expect(false, 'a record of an earlier version is not listed'));
+    expect((await page.evaluate("localStorage.getItem('nunchi-voice.history')")) === null, 'the earlier record stayed in local storage');
+
+    await page.evaluate(OPEN_NEWER_DATABASE);
+    await page.evaluate('inApp(\'[part="history"] .record-actions button:last-child\').click()');
+    await page.waitFor(`${count('[part="history"] .record')} === 1`).catch(() => expect(false, 'a tab with an older database stopped working'));
+    const ids = (await savedRecords()).map((record) => record.id);
+    expect(ids.join() === EARLIER_RECORD_ID, `the wrong records are left: ${ids.join()}`);
+    expect(page.problems.length === 0, `console problems: ${page.problems.join(' | ')}`);
+  } catch (error) {
+    failures.push(`kept records: ${error.message}`);
+  } finally {
+    await page.close();
   }
   return failures;
 }
@@ -832,7 +880,7 @@ const baseUrl = `http://127.0.0.1:${await listenOnAnyPort(server)}${SUB_PATH}/`;
 const CHECKS = {
   screens: { size: SCENARIOS.length, run: () => SCENARIOS.map((scenario) => runScenario(scenario, baseUrl)) },
   tools: { size: TOOL_SCENARIOS.length, run: () => TOOL_SCENARIOS.map((scenario) => runToolScenario(scenario, baseUrl)) },
-  servers: { size: 4, run: () => [runServerScenario(baseUrl), runHostTools(baseUrl), runTwoTabs(baseUrl), runPageLink(baseUrl)] },
+  servers: { size: 5, run: () => [runServerScenario(baseUrl), runHostTools(baseUrl), runTwoTabs(baseUrl), runKeptRecords(baseUrl), runPageLink(baseUrl)] },
   hosts: { size: 4, run: () => [runTurnedPhone(baseUrl), runEmbedded(baseUrl), runParts(baseUrl), runReadmePage()] },
   live: { size: LIVE_SCENARIO_COUNT + 1, run: () => [runLiveScenarios(baseUrl), rehearseLiveCheck(baseUrl)] },
 };
