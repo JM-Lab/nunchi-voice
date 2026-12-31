@@ -27,6 +27,7 @@ function conversationWith(adapter) {
     receive: (message) => adapter.normalize(message, state, 0),
     replies: (message) => adapter.replyMessages(message, state),
     answer: (callId, output, isError = false) => adapter.toolAnswerMessages({ callId, name: TOOL.name, output, isError }, state),
+    type: (text) => adapter.textMessages(text, state),
   };
 }
 
@@ -149,6 +150,22 @@ test('realtime does not talk over the caller: an answer that comes during speech
   const ended = { type: 'response.done', response: { id: 'r2', status: 'completed' } };
   talk.receive(ended);
   assert.deepEqual(talk.replies(ended), []);
+});
+
+test('realtime answers text typed over a tool call first, and goes on with the tool after that', () => {
+  const talk = conversationWith(openaiRealtimeAdapter);
+  const endOf = (id, status) => ({ type: 'response.done', response: { id, status } });
+  const repliesToEnd = (ended) => {
+    talk.receive(ended);
+    return talk.replies(ended);
+  };
+  talk.receive({ type: 'response.created', response: { id: 'r1' } });
+  talk.receive({ type: 'response.output_item.done', response_id: 'r1', item: functionCall('c1') });
+  assert.equal(talk.type('hello').at(-1).type, 'conversation.item.create');
+  assert.deepEqual(repliesToEnd(endOf('r1', 'cancelled')), [CONTINUE]);
+  talk.receive({ type: 'response.created', response: { id: 'r2' } });
+  assert.equal(talk.answer('c1', 'one').length, 1, 'the answer to the text is not cut by the tool');
+  assert.deepEqual(repliesToEnd(endOf('r2', 'completed')), [CONTINUE]);
 });
 
 test('an output item that is not a function call is no tool call', () => {

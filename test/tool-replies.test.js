@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  askForTextResponse,
   createToolReplies,
   functionCallEvent,
   functionCallOutput,
@@ -55,6 +56,19 @@ test('while the caller is speaking nothing is asked, and the response to that sp
   noteResponseStart(replies, 'resp_2');
   noteResponseEnd(replies, 'resp_2');
   assert.deepEqual(takeContinuation(replies), []);
+});
+
+test('text typed over a response is answered once, by the response to speech when the caller goes on talking', () => {
+  const replies = repliesWithCalls();
+  assert.deepEqual(askForTextResponse(replies), [], 'the first response is still open');
+  holdForSpeech(replies, true);
+  noteResponseEnd(replies, 'resp_1');
+  assert.deepEqual(takeContinuation(replies), []);
+  holdForSpeech(replies, false);
+  noteResponseStart(replies, 'resp_2');
+  noteResponseEnd(replies, 'resp_2');
+  assert.deepEqual(takeContinuation(replies), []);
+  assert.deepEqual(askForTextResponse(replies), CONTINUE, 'nothing is open any more');
 });
 
 test('a response without calls asks for nothing', () => {
