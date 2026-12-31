@@ -42,6 +42,7 @@ class FakeAudioContext {
   constructor() {
     this.currentTime = 0;
     this.destination = new FakeAudioNode();
+    this.audioWorklet = { addModule: () => new Promise(() => {}) };
   }
 
   createAnalyser() {

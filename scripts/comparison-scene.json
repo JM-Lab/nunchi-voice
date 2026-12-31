@@ -1,0 +1,288 @@
+{
+  "id": "e96fcdbf-315b-474c-8378-71e029ba98f6",
+  "name": "Studio phone",
+  "createdAt": 1798703924943,
+  "updatedAt": 1798703963236,
+  "profiles": [
+    {
+      "id": "126bd46c-e10f-4b68-9ebc-17df97574c8f",
+      "name": "gemini-4-live",
+      "settings": {
+        "platformId": "google",
+        "adapterId": "gemini-live",
+        "model": "gemini-4-live",
+        "common": {
+          "instructions": "You answer the phone of a small pottery studio, open Tuesday to Saturday, ten to six. Classes need an apron and short nails. Answer in one short sentence.",
+          "language": "en-US",
+          "prefixPaddingMs": 300,
+          "silenceDurationMs": 500
+        },
+        "engines": {
+          "gemini-live": {
+            "model": "gemini-4-live",
+            "voice": "Kore",
+            "startSensitivity": "default",
+            "endSensitivity": "default",
+            "activityHandling": "interrupts",
+            "thinkingLevel": "default",
+            "inputTranscription": true,
+            "outputTranscription": true,
+            "contextCompression": true
+          }
+        }
+      }
+    },
+    {
+      "id": "eb2e8831-c5ac-4376-8300-7cf40d39f903",
+      "name": "gpt-realtime-2.1",
+      "settings": {
+        "platformId": "openai",
+        "adapterId": "openai-realtime",
+        "model": "gpt-realtime-2.1",
+        "common": {
+          "instructions": "You answer the phone of a small pottery studio, open Tuesday to Saturday, ten to six. Classes need an apron and short nails. Answer in one short sentence.",
+          "language": "en-US",
+          "prefixPaddingMs": 300,
+          "silenceDurationMs": 500
+        },
+        "engines": {
+          "openai-realtime": {
+            "model": "gpt-realtime-2.1",
+            "voice": "marin",
+            "outputModality": "audio",
+            "turnDetection": "server_vad",
+            "vadThreshold": 0.5,
+            "idleTimeoutMs": null,
+            "eagerness": "auto",
+            "createResponse": true,
+            "interruptResponse": true,
+            "noiseReduction": "off",
+            "transcriptionModel": "gpt-transcribe",
+            "outputSpeed": 1,
+            "reasoningEffort": "low",
+            "maxOutputTokens": null
+          }
+        }
+      }
+    },
+    {
+      "id": "13ba8e0b-23ea-493a-8618-8d6525b0403a",
+      "name": "gpt-live-1.2",
+      "settings": {
+        "platformId": "openai",
+        "adapterId": "openai-live",
+        "model": "gpt-live-1.2",
+        "common": {
+          "instructions": "You answer the phone of a small pottery studio, open Tuesday to Saturday, ten to six. Classes need an apron and short nails. Answer in one short sentence.",
+          "language": "",
+          "prefixPaddingMs": 300,
+          "silenceDurationMs": 500
+        },
+        "engines": {
+          "openai-live": {
+            "model": "gpt-live-1.2",
+            "voice": "marin",
+            "speechEagerness": "medium",
+            "standby": false,
+            "wakeVadThreshold": null,
+            "idleTimeoutS": null,
+            "delegationModel": ""
+          }
+        }
+      }
+    }
+  ],
+  "turns": [
+    {
+      "id": "7ccde828-6588-401f-8d44-326893ceca73",
+      "kind": "typed",
+      "text": "Are you open on the weekend?",
+      "clipId": null,
+      "clipMs": null
+    },
+    {
+      "id": "8ff67123-c30a-4ac0-a77a-1967fd48e583",
+      "kind": "typed",
+      "text": "What should I bring?",
+      "clipId": null,
+      "clipMs": null
+    }
+  ],
+  "runs": [
+    {
+      "id": "20fced7e-e16d-41b6-b130-b0ce83394269",
+      "startedAt": "2026-12-31T07:58:46.129Z",
+      "connectionMode": "live",
+      "profiles": [
+        {
+          "id": "126bd46c-e10f-4b68-9ebc-17df97574c8f",
+          "name": "gemini-4-live",
+          "settings": {
+            "platformId": "google",
+            "adapterId": "gemini-live",
+            "model": "gemini-4-live",
+            "common": {
+              "instructions": "You answer the phone of a small pottery studio, open Tuesday to Saturday, ten to six. Classes need an apron and short nails. Answer in one short sentence.",
+              "language": "en-US",
+              "prefixPaddingMs": 300,
+              "silenceDurationMs": 500
+            },
+            "engines": {
+              "gemini-live": {
+                "model": "gemini-4-live",
+                "voice": "Kore",
+                "startSensitivity": "default",
+                "endSensitivity": "default",
+                "activityHandling": "interrupts",
+                "thinkingLevel": "default",
+                "inputTranscription": true,
+                "outputTranscription": true,
+                "contextCompression": true
+              }
+            }
+          }
+        },
+        {
+          "id": "eb2e8831-c5ac-4376-8300-7cf40d39f903",
+          "name": "gpt-realtime-2.1",
+          "settings": {
+            "platformId": "openai",
+            "adapterId": "openai-realtime",
+            "model": "gpt-realtime-2.1",
+            "common": {
+              "instructions": "You answer the phone of a small pottery studio, open Tuesday to Saturday, ten to six. Classes need an apron and short nails. Answer in one short sentence.",
+              "language": "en-US",
+              "prefixPaddingMs": 300,
+              "silenceDurationMs": 500
+            },
+            "engines": {
+              "openai-realtime": {
+                "model": "gpt-realtime-2.1",
+                "voice": "marin",
+                "outputModality": "audio",
+                "turnDetection": "server_vad",
+                "vadThreshold": 0.5,
+                "idleTimeoutMs": null,
+                "eagerness": "auto",
+                "createResponse": true,
+                "interruptResponse": true,
+                "noiseReduction": "off",
+                "transcriptionModel": "gpt-transcribe",
+                "outputSpeed": 1,
+                "reasoningEffort": "low",
+                "maxOutputTokens": null
+              }
+            }
+          }
+        },
+        {
+          "id": "13ba8e0b-23ea-493a-8618-8d6525b0403a",
+          "name": "gpt-live-1.2",
+          "settings": {
+            "platformId": "openai",
+            "adapterId": "openai-live",
+            "model": "gpt-live-1.2",
+            "common": {
+              "instructions": "You answer the phone of a small pottery studio, open Tuesday to Saturday, ten to six. Classes need an apron and short nails. Answer in one short sentence.",
+              "language": "",
+              "prefixPaddingMs": 300,
+              "silenceDurationMs": 500
+            },
+            "engines": {
+              "openai-live": {
+                "model": "gpt-live-1.2",
+                "voice": "marin",
+                "speechEagerness": "medium",
+                "standby": false,
+                "wakeVadThreshold": null,
+                "idleTimeoutS": null,
+                "delegationModel": ""
+              }
+            }
+          }
+        }
+      ],
+      "turns": [
+        {
+          "id": "7ccde828-6588-401f-8d44-326893ceca73",
+          "kind": "typed",
+          "text": "Are you open on the weekend?",
+          "clipId": null,
+          "clipMs": null
+        },
+        {
+          "id": "8ff67123-c30a-4ac0-a77a-1967fd48e583",
+          "kind": "typed",
+          "text": "What should I bring?",
+          "clipId": null,
+          "clipMs": null
+        }
+      ],
+      "results": {
+        "7ccde828-6588-401f-8d44-326893ceca73": {
+          "126bd46c-e10f-4b68-9ebc-17df97574c8f": {
+            "status": "done",
+            "text": "Yes, we are open on Saturdays from ten to six.",
+            "heard": "",
+            "delayMs": 576.5,
+            "sentAs": "typed",
+            "error": "",
+            "isFresh": true
+          },
+          "eb2e8831-c5ac-4376-8300-7cf40d39f903": {
+            "status": "done",
+            "text": "We’re open on Saturday from 10 to 6, but we’re closed on Sunday.",
+            "heard": "",
+            "delayMs": 919.7999999523163,
+            "sentAs": "typed",
+            "error": "",
+            "isFresh": true
+          },
+          "13ba8e0b-23ea-493a-8618-8d6525b0403a": {
+            "status": "done",
+            "text": "We’re open Saturdays from ten to six, but closed Sundays.",
+            "heard": "",
+            "delayMs": 1297.699999988079,
+            "sentAs": "typed",
+            "error": "",
+            "isFresh": true
+          }
+        },
+        "8ff67123-c30a-4ac0-a77a-1967fd48e583": {
+          "126bd46c-e10f-4b68-9ebc-17df97574c8f": {
+            "status": "done",
+            "text": "Please bring an apron and make sure your nails are trimmed short.",
+            "heard": "",
+            "delayMs": 620,
+            "sentAs": "typed",
+            "error": "",
+            "isFresh": false
+          },
+          "eb2e8831-c5ac-4376-8300-7cf40d39f903": {
+            "status": "done",
+            "text": "Please bring an apron and make sure your nails are short for class.",
+            "heard": "",
+            "delayMs": 820.5,
+            "sentAs": "typed",
+            "error": "",
+            "isFresh": false
+          },
+          "13ba8e0b-23ea-493a-8618-8d6525b0403a": {
+            "status": "done",
+            "text": "Bring an apron, and keep your nails short.",
+            "heard": "",
+            "delayMs": 1220.7999999523163,
+            "sentAs": "typed",
+            "error": "",
+            "isFresh": false
+          }
+        }
+      },
+      "costs": {
+        "126bd46c-e10f-4b68-9ebc-17df97574c8f": { "dollars": 0.002928, "isPartial": false },
+        "eb2e8831-c5ac-4376-8300-7cf40d39f903": { "dollars": 0.013488, "isPartial": false },
+        "13ba8e0b-23ea-493a-8618-8d6525b0403a": { "dollars": 0.0125, "isPartial": false }
+      }
+    }
+  ]
+}

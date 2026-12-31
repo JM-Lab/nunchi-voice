@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { findByText } from './helpers/fake-dom.js';
-import { createMemoryStorage, installFakeBrowser, settle } from './helpers/fake-browser.js';
+import { createMemoryStorage, installFakeBrowser, settle, until } from './helpers/fake-browser.js';
 import { GOOGLE_KEY, mountForTest } from './helpers/playground-harness.js';
 
 const browser = installFakeBrowser();
@@ -52,16 +52,20 @@ test('the button to the usage page is there only when the host says where that p
   without.playground.destroy();
 });
 
-test('every part the guide names is there to be styled from outside', () => {
+test('every part the guide names is there to be styled from outside', async () => {
   const page = mountForTest(browser, mountPlayground, { initial: { platformId: 'google' } });
   const guide = readFileSync(new URL('../docs/embedding.md', import.meta.url), 'utf8');
   const partsLine = guide.split('\n').find((line) => line.startsWith('Parts can be styled from outside'));
   const names = [...partsLine.matchAll(/`([a-z-]+)`/g)].map((match) => match[1]);
-  assert.equal(names.length, 18);
+  assert.equal(names.length, 22);
+  const [toTalk, toCompare] = page.part('screen-switch').querySelectorAll('button');
+  toCompare.dispatch('click');
+  await until(() => page.part('comparison-report'), { what: 'the Compare screen' });
   assert.deepEqual(
     names.filter((name) => !page.part(name)),
     [],
   );
+  toTalk.dispatch('click');
   page.part('try-demo').dispatch('click');
   assert.equal(page.isRunning(), true, 'the demo starts without a key');
   page.playground.destroy();

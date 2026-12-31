@@ -15,9 +15,9 @@ import { createManualClock } from './helpers/manual-clock.js';
 const MOCK_CONTENT = mockContentFor('en');
 const WHOLE_DIALOGUE_MS = 60_000;
 
-function runMockSession(adapter) {
+function runMockSession(adapter, content = MOCK_CONTENT) {
   const clock = createManualClock();
-  const transport = createMockTransportFor(adapter, MOCK_CONTENT, clock);
+  const transport = createMockTransportFor(adapter, content, clock);
   const settings = defaultSettings(adapter.fields);
   const session = createSession({ adapter, settings, transport, prices: MODEL_PRICES[settings.model], clock });
   const metrics = createMetrics();
@@ -71,6 +71,16 @@ test('the gpt-live mock closes every turn by itself and reports context usage', 
   assert.equal(raws.filter((entry) => entry.direction === 'client').length, 1, 'gpt-live sends no truncate');
   assert.equal(events.filter((event) => event.type === 'bot.final').length, MOCK_CONTENT.dialogue.length);
   assert.deepEqual(summary.latencyByTurn, {}, 'gpt-live never reports the end of speech, so a spoken turn has no reply delay');
+});
+
+test('a typed question alone has a cost in the demo of every engine', () => {
+  for (const adapter of [geminiLiveAdapter, openaiRealtimeAdapter, openaiLiveAdapter]) {
+    const typedOnly = runMockSession(adapter, { ...MOCK_CONTENT, dialogue: [] });
+    typedOnly.clock.advance(1000);
+    typedOnly.session.sendText('hello');
+    typedOnly.clock.advance(20_000);
+    assert.ok(typedOnly.costs.at(-1) > 0, adapter.id);
+  }
 });
 
 test('typed text gets a spoken reply on realtime and on gpt-live', () => {

@@ -1,5 +1,5 @@
 import { createMockTransportFor } from '../adapters/mock/index.js';
-import { openMicrophone } from '../audio/microphone.js';
+import { openMicrophone as openRealMicrophone } from '../audio/microphone.js';
 import { systemClock } from '../lib/clock.js';
 import { createMetrics } from '../lib/metrics.js';
 import { newSessionId } from '../lib/new-id.js';
@@ -22,6 +22,7 @@ export function createSessionRunner({
   onRaw,
   onCost,
   onEnd,
+  openMicrophone = openRealMicrophone,
   clock = systemClock,
 }) {
   const run = {

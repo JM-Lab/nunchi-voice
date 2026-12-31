@@ -156,6 +156,13 @@ export async function openPage({ width, height, mobile = false, scale = 1, color
     await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
   }
 
+  async function dragMouse(from, toY) {
+    const held = { button: 'left', buttons: 1 };
+    await send('Input.dispatchMouseEvent', { type: 'mousePressed', ...from, clickCount: 1, ...held });
+    await send('Input.dispatchMouseEvent', { type: 'mouseMoved', ...from, y: toY, ...held });
+    await send('Input.dispatchMouseEvent', { type: 'mouseReleased', ...from, y: toY, clickCount: 1, button: 'left' });
+  }
+
   async function tap({ x, y }) {
     await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
     await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
@@ -185,5 +192,18 @@ export async function openPage({ width, height, mobile = false, scale = 1, color
   await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: scale, mobile });
   await send('Emulation.setTouchEmulationEnabled', { enabled: mobile });
   await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: colorScheme }] });
-  return { evaluate, waitFor, goto, screenshot, pressEnter, moveMouse, tap, resize, problems, close, installAppHelpers: () => evaluate(APP_HELPERS) };
+  return {
+    evaluate,
+    waitFor,
+    goto,
+    screenshot,
+    pressEnter,
+    moveMouse,
+    dragMouse,
+    tap,
+    resize,
+    problems,
+    close,
+    installAppHelpers: () => evaluate(APP_HELPERS),
+  };
 }

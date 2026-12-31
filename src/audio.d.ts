@@ -37,8 +37,8 @@ export const MICROPHONE_FIELDS: Array<{ key: keyof MicrophoneSettings; type: 'bo
 
 export function microphoneConstraints(settings: MicrophoneSettings): MediaStreamConstraints;
 export function openMicrophone(settings: MicrophoneSettings, mediaDevices?: MediaDevices): Promise<MediaStream>;
-export function createSessionAudio(views?: { modelWaveform?: WaveformView; micWaveform?: WaveformView }): SessionAudio;
-export function createPcmPlayer(): PcmPlayer;
+export function createSessionAudio(options?: { modelWaveform?: WaveformView; micWaveform?: WaveformView; audioContext?: AudioContext | null }): SessionAudio;
+export function createPcmPlayer(options?: { audioContext?: AudioContext | null }): PcmPlayer;
 export function createStreamMonitor(stream: MediaStream, options: { context: AudioContext; playThroughElement?: boolean }): AudioSource;
 export function createLevelAnalyser(context: BaseAudioContext): AnalyserNode;
 export function startPcmCapture(

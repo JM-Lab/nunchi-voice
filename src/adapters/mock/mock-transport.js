@@ -9,6 +9,7 @@ export function createMockTransport({ script, clock = systemClock }) {
   const begunTurns = new Set();
   const begunAnswers = new Set();
   let handlers = null;
+  let openedAt = 0;
 
   const hasBegun = (entry) => begunTurns.has(entry.turn);
 
@@ -16,7 +17,7 @@ export function createMockTransport({ script, clock = systemClock }) {
     if (entry.turn) begunTurns.add(entry.turn);
     if (entry.isAnswer) begunAnswers.add(entry.turn);
     if (entry.mediaTrackAudio) handlers?.onAudio(entry.mediaTrackAudio);
-    handlers?.onMessage(entry.messageNow?.() ?? entry.message);
+    handlers?.onMessage(entry.messageNow?.(clock.now() - openedAt) ?? entry.message);
   }
 
   function schedule(entries) {
@@ -68,6 +69,7 @@ export function createMockTransport({ script, clock = systemClock }) {
 
   function open(request, sessionHandlers) {
     handlers = sessionHandlers;
+    openedAt = clock.now();
     handlers.onRaw('client', request);
     schedule(script.opening(request));
   }

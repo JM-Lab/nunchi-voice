@@ -6,9 +6,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com). Versions foll
 
 ### Added
 
+- **Compare models side by side**: the new **Compare** screen puts each model in a lane of its own. Ask once, by typing or by recording your voice, and every model answers in turn, never two at once. You see each answer, how long it took to start and what it cost, with the metrics and events of each model in its lane, sized as you like, and can run the whole script again after changing a model or a setting. Comparisons and your recorded questions stay in this browser. A host can leave the screen out with `features: { comparison: false }`.
 - **The cost while you talk**: the line above the conversation shows what the session has cost so far, beside the model name, on a phone too. It changes each time the API reports what was used. The metrics add the input and output tokens.
 - **A usage page**: the new chart button opens it in a tab of its own. It shows cost, tokens and time by date and model, for today, the last 7 or 30 days, or everything, with the cost per minute of each model, and saves the numbers as CSV. It counts live sessions in this browser from this version on, also when a tab is closed in the middle of a conversation.
-- **Every session with its log**: the usage page lists the sessions, also failed ones and the demo. Filter them by date, model or error, search in their events, and open one to read its raw log. A saved session has an address of its own: `?record=<id>` for the conversation, `?view=usage&session=<id>` for the log.
+- **Every session with its log**: the usage page lists the sessions, also failed ones and the demo. Filter them by date, model or error, search in their events, and open one to read its raw log. Sessions of Compare are listed with their cost only. A saved session has an address of its own: `?record=<id>` for the conversation, `?view=usage&session=<id>` for the log.
 - **Your own prices**: `npx nunchi-voice --prices my-prices.json`, or the `prices.json` beside `auto.js` in your own copy of `dist/`. An edit counts when you come back to the page, and what was used before keeps its old price. See [Use your own prices](docs/embedding.md#use-your-own-prices).
 - **Host options**: `mountUsage` from `nunchi-voice/components` puts the usage page into yours, and the option `usageUrl` links to it. The playground has two new methods: `openRecord` opens a saved session, and `setPrices` changes the prices. `nunchi-voice/engine` has `createPriceBook`, `readPrices` and `priceUsage`, and a session has `cost()`, which says what the cost is made of. See [Show what was used](docs/embedding.md#show-what-was-used).
 
@@ -32,6 +33,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com). Versions foll
 - **A tool no longer runs on a spoken no**: any words after the question used to count as a yes when the model called the tool again. Now a no declines the call. Words that are neither, and an answer the provider sent no transcript of, make the model ask again for a clear answer, until a clear yes or the button. [What counts as a yes](README.md#tools-your-mcp-servers-by-voice).
 - **The card and the saved session say how a tool was allowed**: with the button, for once or for the session, or by voice with your words, and the same for a no. Before, only a spoken yes showed, and the saved session had neither.
 - **No empty "You" bubble**: typing over an answer of Gemini Live left one behind, and so could a sound that nobody could write down.
+- **Gemini Live hears you from the first moment**: the microphone stream is made ready while the connection is, so what you say right after the start is no longer cut.
 
 ## 0.1.2 (2026-12-31)
 

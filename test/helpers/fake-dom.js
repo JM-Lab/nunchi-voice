@@ -153,7 +153,11 @@ class FakeElement extends FakeNode {
     this.attributes = new Map();
     this.listeners = new Map();
     this.dataset = {};
-    this.style = {};
+    this.style = {
+      setProperty(name, value) {
+        this[name] = value;
+      },
+    };
     this.classList = new FakeClassList(this);
   }
 

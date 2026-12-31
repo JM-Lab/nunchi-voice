@@ -31,6 +31,10 @@ export interface NamedSettings extends SettingsSnapshot {
   name: string;
 }
 
+export interface SavedPreset extends NamedSettings {
+  keepsModel?: boolean;
+}
+
 export type CredentialSource = string | Credential | null | ((request: CredentialRequest) => string | Credential | null | Promise<string | Credential | null>);
 
 export interface FieldOverride {
@@ -76,6 +80,7 @@ export interface PlaygroundOptions {
     demo?: boolean;
     history?: boolean;
     about?: boolean;
+    comparison?: boolean;
     defaultPresets?: boolean;
     tools?: boolean;
     sampleTools?: boolean;
@@ -89,7 +94,7 @@ export interface PlaygroundOptions {
   toolSetup?: ProxySetupInput | null;
   onToolSetupChange?: (toolSetup: ProxySetup) => void;
   onSettingsChange?: (snapshot: SettingsSnapshot) => void;
-  onSavePreset?: (snapshot: NamedSettings) => void;
+  onSavePreset?: (snapshot: SavedPreset) => void;
   onDeletePreset?: (preset: { id: string; name: string }) => void;
   onSessionEnd?: (record: Record<string, unknown>) => void;
 }

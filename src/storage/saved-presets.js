@@ -17,9 +17,10 @@ export function createSavedPresets({ values }) {
 
   return {
     list,
-    save: ({ name, common, engines }) => {
+    save: ({ name, common, engines, keepsModel, platformId, adapterId, model }) => {
       const id = `${SAVED_PRESET_PREFIX}${name}`;
-      return keep([...list().filter((preset) => preset.id !== id), { id, name, common, engines }]);
+      const chosenModel = keepsModel ? { platformId, adapterId, model } : {};
+      return keep([...list().filter((preset) => preset.id !== id), { id, name, common, engines, ...chosenModel }]);
     },
     remove: (id) => keep(list().filter((preset) => preset.id !== id)),
   };

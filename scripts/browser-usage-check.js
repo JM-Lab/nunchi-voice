@@ -96,6 +96,7 @@ async function checkUsagePage({ name, viewport, language }, baseUrl) {
     await page.goto(`${baseUrl}?lang=${language}`);
     const address = await page.evaluate('inApp(\'[part="usage-link"]\').href');
     expect(await page.evaluate('document.documentElement.scrollWidth <= window.innerWidth'), 'the link to it makes the top bar too wide');
+    await page.evaluate(SAVED_RECORDS);
     await openUsagePage(page, address);
     expect((await page.evaluate('document.title')) !== 'Nunchi Voice', 'the tab has the name of the playground');
     expect((await page.evaluate(count('.empty'))) === 1, 'an empty ledger is not explained');

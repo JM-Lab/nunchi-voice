@@ -1,6 +1,6 @@
 import { createKeyDialog } from '../ui/key-dialog.js';
 
-const REASON_KEYS = { voice: 'key.neededForVoice' };
+const REASON_KEYS = { voice: 'key.neededForVoice', comparison: 'key.neededForComparison' };
 
 export function createKeyFlow({ dialogElement, translate, idFor, keyStore, onSettled, onSaved }) {
   let prompt = null;

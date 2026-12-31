@@ -340,6 +340,7 @@ function installFakeProviders(acceptedKey, clientSecret, geminiToken) {
       this.listeners = {};
       this.sent = [];
       this.micChunkBytes = [];
+      this.loudestMicSample = 0;
       this.micMimeTypes = new Set();
       this.closed = false;
       provider.lines = geminiLines;
@@ -359,7 +360,9 @@ function installFakeProviders(acceptedKey, clientSecret, geminiToken) {
       const message = JSON.parse(data);
       const chunk = message.realtimeInput?.audio;
       if (chunk) {
-        this.micChunkBytes.push(atob(chunk.data).length);
+        const bytes = Uint8Array.from(atob(chunk.data), (character) => character.charCodeAt(0));
+        this.micChunkBytes.push(bytes.length);
+        this.loudestMicSample = new Int16Array(bytes.buffer).reduce((loudest, sample) => Math.max(loudest, Math.abs(sample)), this.loudestMicSample);
         this.micMimeTypes.add(chunk.mimeType);
         return;
       }

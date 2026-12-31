@@ -17,6 +17,8 @@ test('rows come back in the order of their ids, in the browser database and in m
     const database = openTab(indexedDB);
     for (const id of ['b', 'c', 'a']) assert.deepEqual(await database.write(putNote(id)), SAVED);
     assert.deepEqual(await idsIn(database), ['a', 'b', 'c']);
+    assert.deepEqual(await database.read('notes', 'b'), { id: 'b', text: 'b' });
+    assert.equal(await database.read('notes', 'gone'), null);
     await database.write((tables) => {
       tables.remove('notes', 'b');
       tables.put('notes', { id: 'a', text: 'changed' });
@@ -51,6 +53,7 @@ test('a write that fails is reported, not thrown, and leaves what was there', as
   assert.deepEqual(await database.write(putNote('two')), { isSaved: false, isFull: false });
   assert.deepEqual(await idsIn(database), ['one']);
   assert.deepEqual(await database.readAll('unknown'), []);
+  assert.equal(await database.read('unknown', 'one'), null);
 });
 
 test('an open tab lets a newer version in and keeps saving after it', async () => {

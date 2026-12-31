@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { createStaticServer } from '../bin/static-server.js';
 import { mockContentFor } from '../src/i18n/mock-content.js';
 import { ACCEPTED_KEY, FAKE_PROVIDERS_SCRIPT } from './browser-fake-providers.js';
+import { COMPARISON_SCENARIO_COUNT, runComparisonScenarios } from './browser-comparison-check.js';
 import { LIVE_SCENARIO_COUNT, runLiveScenarios } from './browser-live-check.js';
 import { USAGE_SCENARIO_COUNT, runUsageScenarios } from './browser-usage-check.js';
 import { openPage, sleep } from './chrome.js';
@@ -925,6 +926,7 @@ const CHECKS = {
   servers: { size: 5, run: () => [runServerScenario(baseUrl), runHostTools(baseUrl), runTwoTabs(baseUrl), runKeptRecords(baseUrl), runPageLink(baseUrl)] },
   hosts: { size: 5, run: () => [runTurnedPhone(baseUrl), runEmbedded(baseUrl), runParts(baseUrl), runReadmePage(), runPriceFile()] },
   usage: { size: USAGE_SCENARIO_COUNT, run: () => [runUsageScenarios(baseUrl)] },
+  comparison: { size: COMPARISON_SCENARIO_COUNT, run: () => runComparisonScenarios(baseUrl, checkLayout) },
   live: { size: LIVE_SCENARIO_COUNT + 1, run: () => [runLiveScenarios(baseUrl), rehearseLiveCheck(baseUrl)] },
 };
 const only = process.argv.find((argument) => argument.startsWith('--only='))?.slice('--only='.length);

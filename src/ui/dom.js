@@ -25,6 +25,24 @@ export function element(tagName, properties = {}, children = []) {
   return node;
 }
 
+const FOCUSABLE = ['button', 'input', 'select'];
+
+export function focusedIn(container) {
+  const focused = container.getRootNode().activeElement;
+  return focused && container.contains(focused) ? focused : null;
+}
+
+export function replaceKeepingFocus(container, children) {
+  const controls = () => FOCUSABLE.flatMap((tagName) => [...container.querySelectorAll(tagName)]);
+  const focused = focusedIn(container);
+  const position = focused ? controls().indexOf(focused) : -1;
+  container.replaceChildren(...children);
+  if (position >= 0)
+    controls()
+      .at(Math.min(position, controls().length - 1))
+      ?.focus({ preventScroll: true });
+}
+
 export function replaceKeepingScroll(container, children) {
   const { scrollTop } = container;
   container.replaceChildren(...children);

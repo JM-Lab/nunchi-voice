@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createStaticServer } from '../bin/static-server.js';
@@ -19,6 +19,7 @@ const HISTORY_CLIP_HEIGHT = 360;
 const SETUP_CLIP_HEIGHT = 580;
 const INSPECT_CLIP_HEIGHT = 608;
 const TOOLS_VIEW = { width: 1280, height: 960, scale: 1.5 };
+const COMPARE_VIEW = { width: 1440, height: 1000, scale: 1.5 };
 const SERVERS_VIEW = { width: 1280, height: 900, scale: 1.5 };
 const USAGE_VIEW = { width: 1280, height: 1180, scale: 1.5 };
 const USAGE_DAYS = 14;
@@ -26,12 +27,15 @@ const SAMPLE_REASON = 'HTTP 429: You exceeded your current quota.';
 const ASK_MARGIN = 12;
 const LOCAL_MCP_PORT = 3001;
 const CANCEL_TOOL = { ...ORDER_TOOLS[0], name: 'cancel_order', description: 'Cancels an order.', annotations: { readOnlyHint: false } };
+const COMPARISON_SCENE = JSON.parse(readFileSync(new URL('comparison-scene.json', import.meta.url), 'utf8'));
+const OPEN_COMPARE = 'allInApp(\'[part="screen-switch"] button\')[1].click()';
 const ONLY = process.argv.find((argument) => argument.startsWith('--only='))?.slice('--only='.length);
 const SHOWN_PRESET = 'default.agent';
 const OPENED_EVENT = 'input_audio_transcription.completed';
 const VOICE_SPEAKING = "inApp('[part=\"voice-mode\"]').dataset.status === 'speaking' && inApp('.voice-caption').textContent.length > 20";
 
 const DEMO_MODE = "inApp('[part=\"connection-switch\"]').querySelectorAll('button')[1].click()";
+const LIVE_MODE = "inApp('[part=\"connection-switch\"]').querySelectorAll('button')[0].click()";
 const TOGGLE_SESSION = 'inApp(\'[part="session-toggle"]\').click()';
 const OPEN_VOICE_MODE = "inApp('.voice-open').click()";
 const TURN_ON_CAPTIONS =
@@ -185,6 +189,28 @@ async function captureServers(theme, baseUrl) {
   });
 }
 
+async function captureCompare(theme, baseUrl) {
+  await withPage(COMPARE_VIEW, theme, baseUrl, async (page) => {
+    await page.evaluate(OPEN_COMPARE);
+    await page.waitFor("Boolean(inApp('.compare-head'))");
+    await page.evaluate(`new Promise((resolve, reject) => {
+      const opening = indexedDB.open('nunchi-voice-comparisons');
+      opening.onsuccess = () => {
+        const writing = opening.result.transaction('comparisons', 'readwrite');
+        writing.objectStore('comparisons').put(${asCode(COMPARISON_SCENE)});
+        writing.oncomplete = () => resolve(true);
+        writing.onerror = () => reject(writing.error);
+      };
+    })`);
+    await page.goto(`${baseUrl}?lang=en`);
+    await page.evaluate(OPEN_COMPARE);
+    await page.waitFor("allInApp('.compare-lane').length === 3");
+    await page.evaluate(LIVE_MODE);
+    await page.evaluate("inApp('.compare-debug > summary').click()");
+    save(`compare-${theme}.png`, await page.screenshot());
+  });
+}
+
 async function capturePhone(theme, baseUrl) {
   await withPage(PHONE, theme, baseUrl, async (page) => {
     await page.evaluate(openTab('settings'));
@@ -223,7 +249,7 @@ const baseUrl = `http://127.0.0.1:${server.address().port}${SUB_PATH}/`;
 try {
   for (const group of [
     { animation: captureHero },
-    { desktop: captureDesktop, phone: capturePhone, tools: captureTools, servers: captureServers, usage: captureUsage },
+    { desktop: captureDesktop, phone: capturePhone, tools: captureTools, servers: captureServers, usage: captureUsage, compare: captureCompare },
   ]) {
     const captures = Object.entries(group).filter(([name]) => !ONLY || ONLY.split(',').includes(name));
     await Promise.all(captures.flatMap(([, capture]) => THEMES.map((theme) => capture(theme, baseUrl))));

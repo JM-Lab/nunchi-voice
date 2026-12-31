@@ -4,6 +4,7 @@ const STARTED_AT_MS = 520;
 const FIRST_TURN_AT_MS = 1500;
 const CONTEXT_RATIO_PER_TURN = 0.04;
 const CLOSED_AFTER_MS = 120;
+const USAGE_AFTER_MS = 200;
 const DELEGATED_AFTER_MS = 420;
 const TOOL_CALL_AFTER_MS = 520;
 const DELEGATION_ID = 'item_delegation_1';
@@ -42,17 +43,6 @@ function outputEntries(text, voice, startMs, spokenCount) {
     };
   });
   return { entries, durationMs: spoken.durationMs };
-}
-
-function usageEntry(atMs, turnIndex) {
-  return {
-    delayMs: atMs,
-    message: {
-      type: 'session.usage.updated',
-      usage: { seconds: Math.round(atMs / 1000) },
-      context_window: { usage_ratio: Number(((turnIndex + 1) * CONTEXT_RATIO_PER_TURN).toFixed(2)) },
-    },
-  };
 }
 
 function backendEntry(delayMs, event) {
@@ -95,8 +85,22 @@ function continuedEntries(text, startMs, answeredAtMs) {
 
 export function createLiveMockScript({ dialogue, typedReply, toolScene, voice = null }) {
   let typedCount = 0;
+  let answeredCount = 0;
   let toolAnswer = null;
   let resumeAtMs = null;
+
+  function usageMessage(elapsedMs) {
+    answeredCount += 1;
+    return {
+      type: 'session.usage.updated',
+      usage: { seconds: Math.round(elapsedMs / 1000) },
+      context_window: { usage_ratio: Number((answeredCount * CONTEXT_RATIO_PER_TURN).toFixed(2)) },
+    };
+  }
+
+  function usageEntry(delayMs) {
+    return { delayMs, messageNow: usageMessage };
+  }
 
   function dialogueEntries(startMs = FIRST_TURN_AT_MS) {
     const entries = [];
@@ -107,7 +111,7 @@ export function createLiveMockScript({ dialogue, typedReply, toolScene, voice = 
       const outputStartMs = input.stopMs + latencyForTurn(index);
       const output = outputEntries(turn.bot, voice, outputStartMs, spokenCount);
       const outputEndMs = outputStartMs + output.durationMs;
-      entries.push(...turnEntries({ kept: input.entries, answer: [...output.entries, usageEntry(outputEndMs + 200, index)] }));
+      entries.push(...turnEntries({ kept: input.entries, answer: [...output.entries, usageEntry(outputEndMs + USAGE_AFTER_MS)] }));
       cursorMs = turn.bargeIn ? outputEndMs : outputEndMs + MOCK_TURN_GAP_MS;
     });
     return entries;
@@ -144,7 +148,9 @@ export function createLiveMockScript({ dialogue, typedReply, toolScene, voice = 
   function typedReplyEntries() {
     typedCount += 1;
     const acknowledged = { delayMs: 30, message: { type: 'session.thinking.appended', event_id: `evt_typed_${typedCount}` } };
-    return [acknowledged, ...turnEntries({ answer: outputEntries(typedReply, voice, latencyForTurn(typedCount), Infinity).entries })];
+    const outputStartMs = latencyForTurn(typedCount);
+    const output = outputEntries(typedReply, voice, outputStartMs, Infinity);
+    return [acknowledged, ...turnEntries({ answer: [...output.entries, usageEntry(outputStartMs + output.durationMs + USAGE_AFTER_MS)] })];
   }
 
   function reply(message) {

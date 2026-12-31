@@ -58,7 +58,6 @@ export function createGeminiWebSocketTransport({
   let resumeHandle = null;
   let microphone = null;
   let capture = null;
-  let captureRequested = false;
   let handlers = null;
   let ready = false;
   let micMuted = false;
@@ -130,9 +129,6 @@ export function createGeminiWebSocketTransport({
     ready = true;
     readyAt = now();
     while (pendingMessages.length) sendNow(pendingMessages.shift());
-    if (captureRequested) return;
-    captureRequested = true;
-    startMicrophoneStream().catch((error) => fail(error?.message ?? String(error)));
   }
 
   function noteTurn(serverContent) {
@@ -249,6 +245,7 @@ export function createGeminiWebSocketTransport({
     }
     microphone = stream;
     onMicrophone(microphone);
+    startMicrophoneStream().catch((error) => fail(error?.message ?? String(error)));
     token = await issueToken(credential);
     if (closed) return;
     setupRequest = request;

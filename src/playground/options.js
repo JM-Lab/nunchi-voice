@@ -7,6 +7,7 @@ const FEATURE_DEFAULTS = {
   demo: true,
   history: true,
   about: true,
+  comparison: true,
   defaultPresets: true,
   tools: true,
   sampleTools: true,

@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { newComparison } from '../src/lib/comparison.js';
 import { openPlaygroundStorage } from '../src/storage/playground-storage.js';
 import { createMemoryStorage } from './helpers/fake-browser.js';
 import { createFakeIndexedDB, recordsIn } from './helpers/fake-indexed-db.js';
@@ -60,6 +61,27 @@ test('usage goes to a database of its own, and stays in memory for a host that b
   await spend({});
   assert.deepEqual(indexedDB.names(), ['lab-usage']);
   assert.equal(indexedDB.rowsOf('lab-usage', 'usage').length, 1);
+});
+
+test('comparisons get a database of their own, opened by the first use and closed with it', async (context) => {
+  const { indexedDB } = useBrowserStorage(context, browserStorages());
+  const { comparisons } = openPlaygroundStorage({ prefix: 'lab' });
+  await comparisons.close();
+  assert.deepEqual(indexedDB.names(), []);
+  comparisons.save('test', () => newComparison({ id: 'test', name: 'Test', at: 1 }));
+  await comparisons.close();
+  assert.deepEqual(indexedDB.names(), ['lab-comparisons']);
+  assert.equal(indexedDB.rowsOf('lab-comparisons', 'comparisons').length, 1, 'closing waits for what was being saved');
+  assert.equal(indexedDB.connectionsTo('lab-comparisons'), 0);
+});
+
+test('a host that keeps no history gets comparisons for the visit only', async (context) => {
+  const { indexedDB } = useBrowserStorage(context, browserStorages());
+  const { comparisons } = openPlaygroundStorage({ prefix: 'lab', keepsComparisons: false });
+  await comparisons.save('test', () => newComparison({ id: 'test', name: 'Test', at: 1 }));
+  assert.equal((await comparisons.list()).length, 1);
+  assert.equal(await comparisons.isKept(), false);
+  assert.deepEqual(indexedDB.names(), []);
 });
 
 test('the database is opened by the first use of the history and closed with it', async (context) => {

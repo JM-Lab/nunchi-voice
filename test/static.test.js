@@ -4,12 +4,13 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { dictionaryKeys } from '../src/i18n/index.js';
-import { NARROW_WIDTH } from '../src/lib/layout.js';
+import { NARROW_WIDTH, ONE_LANE_WIDTH } from '../src/lib/layout.js';
 import { REPOSITORY_URL } from '../src/lib/meta.js';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const PUBLISHED_FILES = `${REPOSITORY_URL.replace('//github.com', '//raw.githubusercontent.com')}/HEAD/`;
 const DYNAMIC_KEY_PREFIXES = [
+  'compare.averageShort.',
   'field.',
   'help.',
   'group.',
@@ -27,6 +28,11 @@ const DYNAMIC_KEY_PREFIXES = [
   'tools.phase.',
   'tools.approval.',
   'tools.mode.',
+  'screen.',
+  'compare.phase.',
+  'compare.status.',
+  'compare.delay.',
+  'compare.kind.',
 ];
 const DYNAMIC_KEY_PATTERNS = [/^preset\.[a-z]+\.(?:name|instructions)$/];
 const read = (relativePath) => readFileSync(join(ROOT, relativePath), 'utf8');
@@ -86,7 +92,7 @@ test('the page loads only its own files and has no inline script or handler', ()
 
 test('the stylesheet and the script agree on where the narrow layout starts, measured on the component', () => {
   const css = read('src/style.css');
-  assert.ok(css.includes(`@container vap (max-width: ${NARROW_WIDTH - 1}px)`));
+  for (const width of [NARROW_WIDTH, ONE_LANE_WIDTH]) assert.ok(css.includes(`@container vap (max-width: ${width - 1}px)`), `${width}`);
   assert.doesNotMatch(css, /@media \((?:max|min)-width/, 'the layout follows the component width, not the screen');
 });
 

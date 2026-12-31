@@ -63,7 +63,8 @@ export function createShell(target, { idFor, stylesheetUrl }) {
     element('header', { className: 'topbar' }, [
       element('div', { className: 'brand' }, [brandMark(), part('title', 'h1')]),
       element('div', { className: 'header-tools' }, [
-        part('connectionSwitch', 'div', { className: 'segmented', role: 'group' }),
+        part('screenSwitch', 'div', { className: 'segmented screen-switch', role: 'group' }),
+        part('connectionSwitch', 'div', { className: 'segmented connection-switch', role: 'group' }),
         part('historyToggle', 'button', { type: 'button', className: 'ghost icon-button', 'aria-expanded': 'false', 'aria-controls': idFor('history') }),
         part('usageLink', 'a', { className: 'icon-button icon-link', target: '_blank', rel: 'noopener', hidden: true }),
         part('aboutToggle', 'button', { type: 'button', className: 'ghost icon-button', 'aria-expanded': 'false', 'aria-controls': idFor('about') }),
@@ -75,8 +76,10 @@ export function createShell(target, { idFor, stylesheetUrl }) {
     part('modeNotice', 'p', { className: 'notice' }),
     part('tabs', 'nav', { className: 'tabs', role: 'tablist' }),
     panelsSection,
+    part('comparison', 'main', { className: 'compare', hidden: true }),
     part('history', 'aside', { className: 'drawer', hidden: true }),
     part('voiceMode', 'dialog', { className: 'voice-mode' }),
+    part('profileDialog', 'dialog', { className: 'profile-dialog' }),
     part('keyDialog', 'dialog', { className: 'key-dialog' }),
     part('mcpDialog', 'dialog', { className: 'mcp-dialog' }),
   ]);

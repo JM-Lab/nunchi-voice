@@ -84,7 +84,7 @@ Connection time, reply delay, interruptions, session length, tokens and a cost e
 
 The cost counts up beside the model name while you talk, each time the API reports what was used. It covers every model a session is billed for, also the one that writes down your speech. What has no known price is named and left out, never guessed.
 
-The chart button opens the **usage page**: cost, tokens and time by date and model, for today, the last 7 or 30 days, or everything. Below them is every session with its raw log. Filter by date, model or error, search in the events, or save the numbers as CSV.
+The chart button opens the **usage page**: cost, tokens and time by date and model, for today, the last 7 or 30 days, or everything. Below them is every session, with its raw log when you had it in Talk. Filter by date, model or error, search in the events, or save the numbers as CSV.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/JM-Lab/nunchi-voice/HEAD/docs/images/usage-dark.png">
@@ -92,6 +92,17 @@ The chart button opens the **usage page**: cost, tokens and time by date and mod
 </picture>
 
 These are estimates from paid-tier prices, for what you used in this browser. On Gemini's free tier you pay nothing. A price changed, or you have your own? [Use your own prices](docs/embedding.md#use-your-own-prices).
+
+### Compare: one question, several models
+
+Open **Compare**, add the models you want, each with its own settings, and ask once. Every model answers in turn in a lane of its own, with its reply delay and cost beside the others. Under each conversation are its metrics and events, and under the lanes the script and the results. Drag an edge to give any of them more room. Type the question, or record it: each model then hears the same recording. The questions become a script you can run again after you change a prompt, a voice or a model, and the earlier results stay.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/JM-Lab/nunchi-voice/HEAD/docs/images/compare-dark.png">
+  <img alt="The Compare screen: three models side by side, each with its answers to the same questions, and below them the script and a table of reply delays and costs" src="docs/images/compare-light.png" width="100%">
+</picture>
+
+Recording a question needs a browser that can recognize speech while it records, such as Chrome on a desktop. Elsewhere you type.
 
 ### Tools: your MCP servers, by voice
 
@@ -139,7 +150,7 @@ All three engines have been checked in Safari on the iPhone simulator, with spee
 
 ### History in your browser
 
-The latest 500 sessions are kept with their conversation, settings, metrics and events, from the first reply on, so a closed tab loses little. Reopen one, or copy it as JSON. Audio is never saved.
+The latest 500 sessions are kept with their conversation, settings, metrics and events, from the first reply on, so a closed tab loses little. Reopen one, or copy it as JSON. The audio of a session is never saved. Comparisons are kept until you delete them, with the questions you recorded.
 
 <details>
 <summary>See the history</summary>

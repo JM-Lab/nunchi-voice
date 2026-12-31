@@ -43,7 +43,7 @@ function previewText(entry) {
   return findText(message, PREVIEW_TEXT_DEPTH);
 }
 
-export function createEventLogPanel(container, { translate, isSaved = false }) {
+export function createEventLogPanel(container, { translate, isSaved = false, keepsQuiet = true }) {
   const entries = [];
   const filters = { text: '', direction: 'all', hideAudio: true };
   const list = element('ol', { className: 'log-rows' });
@@ -99,6 +99,7 @@ export function createEventLogPanel(container, { translate, isSaved = false }) {
   }
 
   function append(entry) {
+    if (!keepsQuiet && isQuietEntry(entry)) return;
     emptyNote.remove();
     if (!addRow(entry).hidden) list.scrollTop = list.scrollHeight;
   }
@@ -126,6 +127,17 @@ export function createEventLogPanel(container, { translate, isSaved = false }) {
     setTimeout(() => showCopyState('copy', translate('log.copy')), COPIED_NOTE_MS);
   });
 
+  const hideAudioCheck = element('label', { className: 'inline-check' }, [
+    element('input', {
+      type: 'checkbox',
+      checked: true,
+      onChange: (event) => {
+        filters.hideAudio = event.target.checked;
+        refreshVisibility();
+      },
+    }),
+    translate('log.hideAudio'),
+  ]);
   const toolbar = element('div', { className: 'log-toolbar' }, [
     element('input', {
       type: 'search',
@@ -149,17 +161,7 @@ export function createEventLogPanel(container, { translate, isSaved = false }) {
         element('option', { value: 'server' }, translate('log.directionServer')),
       ],
     ),
-    element('label', { className: 'inline-check' }, [
-      element('input', {
-        type: 'checkbox',
-        checked: true,
-        onChange: (event) => {
-          filters.hideAudio = event.target.checked;
-          refreshVisibility();
-        },
-      }),
-      translate('log.hideAudio'),
-    ]),
+    keepsQuiet ? hideAudioCheck : null,
     element('div', { className: 'log-actions' }, [copyButton, isSaved ? null : iconButton('trash', translate('log.clear'), { onClick: reset })]),
   ]);
 

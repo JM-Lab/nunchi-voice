@@ -75,6 +75,11 @@ function rowElements(rows, translate) {
   return rows.flatMap(([labelKey, value]) => [element('dt', {}, translate(labelKey)), element('dd', {}, value ?? translate('metrics.empty'))]);
 }
 
+export function metricsList({ summary, translate, leftOut = [] }) {
+  const rows = metricRows(summary, translate).filter(([labelKey]) => !leftOut.includes(labelKey));
+  return element('dl', { className: 'metrics' }, rowElements(rows, translate));
+}
+
 export function renderMetricsPanel(container, { summary, cost, costParts = [], priceTable = null, usageUrl = null, translate }) {
   const costTotal = costText({ dollars: cost, parts: costParts }, translate);
   const costLink =

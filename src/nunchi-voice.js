@@ -1,6 +1,6 @@
 import { ADAPTERS, PLATFORMS } from './adapters/index.js';
 import { loadMockVoice } from './adapters/mock/voice-clips.js';
-import { MICROPHONE_FIELDS } from './audio/microphone.js';
+import { MICROPHONE_FIELDS, openMicrophone } from './audio/microphone.js';
 import { createSessionAudio } from './audio/session-audio.js';
 import { availableLanguages, createTranslator, pickLanguage } from './i18n/index.js';
 import { mockContentFor, mockLanguageFor } from './i18n/mock-content.js';
@@ -18,6 +18,7 @@ import { createHistoryDrawer } from './playground/history-drawer.js';
 import { createKeyFlow } from './playground/key-flow.js';
 import { callHost, inspectorOptions, inspectorWords, readOptions } from './playground/options.js';
 import { createPresetShelf } from './playground/preset-shelf.js';
+import { createScreenSwitch } from './playground/screen-switch.js';
 import { CONNECTION_MODES, DEMO_ICON, createSessionBar } from './playground/session-bar.js';
 import { createSessionRunner } from './playground/session-runner.js';
 import { createToolShelf } from './playground/tool-shelf.js';
@@ -67,13 +68,8 @@ function mountOnce({ root, config, storage, onLanguageChange, carried }) {
     adapterIds: ADAPTERS.map((adapter) => adapter.id),
     priceBook: carried?.priceBook,
   });
-  const setup = createSetup({
-    builtInAdapters: ADAPTERS,
-    catalog,
-    fieldOverrides: config.fields,
-    microphoneFields: MICROPHONE_FIELDS,
-    storedMicrophone: preferences.readObject('mic'),
-  });
+  const setupBase = { builtInAdapters: ADAPTERS, catalog, fieldOverrides: config.fields };
+  const setup = createSetup({ ...setupBase, microphoneFields: MICROPHONE_FIELDS, storedMicrophone: preferences.readObject('mic') });
   const credentials = createCredentials({ sources: config.credentials, keyInput: features.keyInput, keyStore });
   for (const { id } of PLATFORMS) keyStore.forgetLasting(id);
   const presets = createPresetShelf({
@@ -167,20 +163,23 @@ function mountOnce({ root, config, storage, onLanguageChange, carried }) {
     modelWaveform: combineViews(createWaveform(parts.modelWave, { translate, titleKey: 'audio.modelTitle', iconName: 'speaker' }), voiceMode.modelChannel),
     micWaveform: combineViews(createWaveform(parts.micWave, { translate, titleKey: 'audio.micTitle', iconName: 'mic' }), voiceMode.micChannel),
   });
-  const runner = createSessionRunner({
-    sessionAudio,
+  const runnerBase = {
     credentials,
     priceBook: catalog.priceBook,
     usageStore: features.history ? storage.usage : null,
-    historyStore: features.history ? historyStore : null,
     workletUrl: new URL('pcm-capture-worklet.js', config.assetBaseUrl).href,
+  };
+  const runner = createSessionRunner({
+    ...runnerBase,
+    historyStore: features.history ? historyStore : null,
+    sessionAudio,
     demoContent: () => ({ ...mockContentFor(language), voice: view.demoVoice }),
     onEvent: showSessionEvent,
     onRaw: (entry) => eventLog.append(entry),
     onCost: renderMetrics,
     onEnd: showSessionEnd,
   });
-  const keyFlow = createKeyFlow({ dialogElement: parts.keyDialog, translate, idFor, keyStore, onSettled: renderSetup, onSaved: continueAfterKey });
+  const keyFlow = createKeyFlow({ dialogElement: parts.keyDialog, translate, idFor, keyStore, onSettled: showKeys, onSaved: continueAfterKey });
   const frame = createFrame({
     parts,
     translate,
@@ -203,7 +202,7 @@ function mountOnce({ root, config, storage, onLanguageChange, carried }) {
     shown: features.history,
     formatDate,
     engineLabel,
-    isSessionActive: runner.isActive,
+    isSessionActive: isAnythingRunning,
     usageUrl: usageUrlFor(),
     onOpenRecord: openRecord,
   });
@@ -219,6 +218,62 @@ function mountOnce({ root, config, storage, onLanguageChange, carried }) {
     onToggleMicrophone: toggleMicrophone,
     onChooseConnection: chooseConnection,
   });
+
+  const screens = createScreenSwitch({
+    parts,
+    translate,
+    shown: features.comparison,
+    loadComparison,
+    isConversationBusy: () => runner.isActive() || view.connectingServers,
+    onSwitch: () => {
+      closeInfoTip(parts.settings);
+      renderSessionControls();
+      renderConnectionMode();
+    },
+  });
+
+  async function loadComparison() {
+    const { createComparisonScreen } = await import('./playground/comparison-screen.js');
+    return createComparisonScreen({
+      container: parts.comparison,
+      dialogElement: parts.profileDialog,
+      translate,
+      idFor,
+      listening,
+      store: storage.comparisons,
+      catalog,
+      credentials,
+      createSetup: () => createSetup({ ...setupBase, microphoneFields: [], storedMicrophone: {} }),
+      currentSettings: setup.snapshot,
+      presets: presets.list,
+      connectionMode: () => view.connectionMode,
+      createRunner: (handlers) =>
+        createSessionRunner({ ...runnerBase, demoContent: () => ({ ...mockContentFor(language), dialogue: [], voice: view.demoVoice }), ...handlers }),
+      openMicrophone: () => openMicrophone(setup.microphone()),
+      formatDate,
+      adapterLabel: engineLabel,
+      askForKey: ({ platform, returnFocus, isForQuestion }) => keyFlow.ask({ platform, afterSave: isForQuestion ? 'comparison' : null, returnFocus }),
+      onOpenInTalk: openInTalk,
+      onSavePreset: config.onSavePreset ? (preset) => callHost(config.onSavePreset, preset) : null,
+      splits: { read: () => preferences.readObject('compare-split'), write: (shares) => preferences.write('compare-split', shares) },
+      onBusy: () => {
+        renderSessionControls();
+        renderConnectionMode();
+        history.render();
+      },
+    });
+  }
+
+  function openInTalk(settings) {
+    screens.select('conversation');
+    if (applySettings(settings)) callHost(config.onSettingsChange, setup.snapshot());
+    frame.selectTab('conversation');
+  }
+
+  function showKeys() {
+    renderSetup();
+    screens.comparison()?.renderKeys();
+  }
 
   function noteToolsChanged() {
     callHost(config.onToolSetupChange, tools.getSetup());
@@ -365,6 +420,10 @@ function mountOnce({ root, config, storage, onLanguageChange, carried }) {
   }
 
   function continueAfterKey(prompt) {
+    if (prompt.afterSave === 'comparison') {
+      screens.comparison().continueAfterKey();
+      return;
+    }
     if (prompt.platformId !== setup.platform().id) return;
     if (prompt.afterSave === 'voice') openVoiceMode();
     if (prompt.afterSave === 'session') startSession();
@@ -435,7 +494,14 @@ function mountOnce({ root, config, storage, onLanguageChange, carried }) {
   }
 
   function carry() {
-    return { presetId: presets.chosenId(), openGroups: [...view.openGroups], openSources: [...view.openSources], priceBook: catalog.priceBook };
+    return {
+      presetId: presets.chosenId(),
+      openGroups: [...view.openGroups],
+      openSources: [...view.openSources],
+      screen: screens.screen(),
+      comparisonId: screens.comparison()?.comparisonId() ?? null,
+      priceBook: catalog.priceBook,
+    };
   }
 
   function renderMetrics() {
@@ -454,7 +520,8 @@ function mountOnce({ root, config, storage, onLanguageChange, carried }) {
   function renderSessionControls() {
     sessionBar.renderSession({ sessionActive: runner.isActive(), needsKey: needsKeyFirst() && features.keyInput, sessionState: runner.state() });
     parts.sessionToggle.disabled = view.connectingServers;
-    frame.lockLanguage(runner.isActive() || view.connectingServers);
+    frame.lockLanguage(runner.isActive() || view.connectingServers || screens.isBusy());
+    screens.render();
   }
 
   function renderIdleHint() {
@@ -512,16 +579,21 @@ function mountOnce({ root, config, storage, onLanguageChange, carried }) {
     renderAudioToggles();
   }
 
+  function isAnythingRunning() {
+    return runner.isActive() || screens.isBusy();
+  }
+
   function renderConnectionMode() {
-    sessionBar.renderConnection({ connectionMode: view.connectionMode, sessionActive: runner.isActive() });
+    sessionBar.renderConnection({ connectionMode: view.connectionMode, sessionActive: isAnythingRunning() });
   }
 
   function chooseConnection(mode) {
-    if (runner.isActive()) return;
+    if (isAnythingRunning()) return;
     view.connectionMode = mode;
     preferences.write('connection', mode);
     renderConnectionMode();
     renderSetup();
+    screens.comparison()?.changeConnection();
   }
 
   function refreshTextInput() {
@@ -571,7 +643,8 @@ function mountOnce({ root, config, storage, onLanguageChange, carried }) {
 
   async function openRecord(recordId) {
     const record = await historyStore.read(recordId);
-    if (runner.isActive()) return false;
+    if (isAnythingRunning()) return false;
+    screens.select('conversation');
     if (!record) {
       leaveRecordView();
       conversation.reset();
@@ -647,7 +720,7 @@ function mountOnce({ root, config, storage, onLanguageChange, carried }) {
     parts.scope.addEventListener(
       'keydown',
       (event) => {
-        if (event.key !== 'Escape' || keyFlow.isOpen() || voiceMode.isOpen() || mcpDialog.isOpen()) return;
+        if (event.key !== 'Escape' || [keyFlow, voiceMode, mcpDialog].some((dialog) => dialog.isOpen()) || screens.comparison()?.isEditing()) return;
         history.setOpen(false);
         frame.setAboutOpen(false);
       },
@@ -656,11 +729,19 @@ function mountOnce({ root, config, storage, onLanguageChange, carried }) {
     const closeTip = () => closeInfoTip(parts.settings);
     parts.settings.addEventListener('scroll', closeTip, listening);
     globalThis.addEventListener?.('scroll', closeTip, { ...listening, capture: true });
-    globalThis.addEventListener?.('pagehide', () => runner.stop({ immediate: true }), listening);
+    globalThis.addEventListener?.(
+      'pagehide',
+      () => {
+        runner.stop({ immediate: true });
+        screens.leave();
+      },
+      listening,
+    );
   }
 
   function destroy() {
     runner.stop({ immediate: true });
+    screens.leave();
     voiceMode.close();
     keyFlow.close();
     mcpDialog.close();
@@ -686,6 +767,7 @@ function mountOnce({ root, config, storage, onLanguageChange, carried }) {
   refreshTextInput();
   listen();
   finishSignIn();
+  if (carried?.screen === 'comparison') screens.select('comparison', { comparisonId: carried.comparisonId });
   return {
     destroy,
     getSettings: setup.snapshot,
@@ -702,7 +784,11 @@ function mountOnce({ root, config, storage, onLanguageChange, carried }) {
 export function mountPlayground(root, options = {}) {
   const config = readOptions(options, DEFAULT_ASSET_BASE_URL);
   let mounted = null;
-  const storage = openPlaygroundStorage({ prefix: config.storagePrefix, hostStorage: config.hostStorage });
+  const storage = openPlaygroundStorage({
+    prefix: config.storagePrefix,
+    hostStorage: config.hostStorage,
+    keepsComparisons: config.features.history,
+  });
   const mount = (carried) => {
     mounted = mountOnce({
       root,
@@ -727,6 +813,7 @@ export function mountPlayground(root, options = {}) {
       mounted.destroy();
       storage.history.close();
       storage.usage.close();
+      storage.comparisons.close();
     },
     getSettings: () => mounted.getSettings(),
     applySettings: (snapshot) => mounted.applySettings(snapshot),

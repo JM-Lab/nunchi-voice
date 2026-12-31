@@ -45,6 +45,11 @@ const ICONS = {
   clock: { paths: [CIRCLE, 'M12 7.5V12l3 2'] },
   panels: { paths: ['M4 5.5h16v13H4z', 'M9.5 5.5v13', 'M14.5 5.5v13'] },
   captions: { paths: ['M3.5 6h17v12h-17z', 'M10.5 10.2a2.2 2.2 0 1 0 0 3.6', 'M16.5 10.2a2.2 2.2 0 1 0 0 3.6'] },
+  plus: { paths: ['M12 5v14', 'M5 12h14'] },
+  refresh: { paths: ['M19.5 12a7.5 7.5 0 1 1-2.2-5.3L19.5 9', 'M19.5 4v5h-5'] },
+  skip: { paths: ['M6 6.5v11l8-5.5z', 'M17.5 6.5v11'] },
+  keyboard: { paths: ['M3 7h18v10H3z', 'M7 10.5v.1', 'M11 10.5v.1', 'M15 10.5v.1', 'M8 14h8'] },
+  columns: { paths: ['M4 5h4.5v14H4z', 'M9.8 5h4.5v14H9.8z', 'M15.5 5H20v14h-4.5z'] },
   sun: {
     paths: [
       'M12 8a4 4 0 1 0 0 8a4 4 0 1 0 0-8z',

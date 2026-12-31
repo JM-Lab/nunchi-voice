@@ -47,6 +47,7 @@ export class FakeAudioContext {
     this.sources = [];
     this.gains = [];
     this.streamSources = [];
+    this.outputLevel = 0;
     this.closed = false;
     this.resumed = false;
     this.workletModules = [];
@@ -59,7 +60,20 @@ export class FakeAudioContext {
   }
 
   createAnalyser() {
-    return Object.assign(new FakeAudioNode(), { fftSize: 2048, getFloatTimeDomainData: (samples) => samples.fill(0) });
+    return Object.assign(new FakeAudioNode(), { fftSize: 2048, getFloatTimeDomainData: (samples) => samples.fill(this.outputLevel) });
+  }
+
+  createConstantSource() {
+    return Object.assign(new FakeBufferSource(), { offset: { value: 1 } });
+  }
+
+  createMediaStreamDestination() {
+    return Object.assign(new FakeAudioNode(), { stream: { getTracks: () => [] } });
+  }
+
+  async decodeAudioData(bytes) {
+    const samples = Float32Array.from(new Uint8Array(bytes), (level) => level / 255);
+    return { sampleRate: this.sampleRate, getChannelData: () => samples };
   }
 
   createGain() {

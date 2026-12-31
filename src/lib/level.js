@@ -1,5 +1,8 @@
 export const LEVEL_FLOOR_DECIBELS = -60;
 const CLIP_DECIBELS = -1;
+const SPEECH_DECIBELS = -45;
+const SPEECH_WINDOW_SECONDS = 0.02;
+const SPEECH_MARGIN_SECONDS = 0.1;
 
 export function rmsOf(samples) {
   if (!samples.length) return 0;
@@ -41,4 +44,18 @@ export function createLevelHold({ holdMs, fallDecibelsPerSecond }) {
   }
 
   return { update, reset };
+}
+
+export function speechRange(samples, sampleRate) {
+  const windowLength = Math.max(1, Math.round(SPEECH_WINDOW_SECONDS * sampleRate));
+  const margin = Math.round(SPEECH_MARGIN_SECONDS * sampleRate);
+  let firstLoud = null;
+  let loudEnd = 0;
+  for (let i = 0; i < samples.length; i += windowLength) {
+    const window = samples.subarray(i, i + windowLength);
+    if (toDecibels(rmsOf(window)) < SPEECH_DECIBELS) continue;
+    firstLoud ??= i;
+    loudEnd = i + window.length;
+  }
+  return firstLoud === null ? null : { start: Math.max(0, firstLoud - margin), end: Math.min(samples.length, loudEnd + margin) };
 }
