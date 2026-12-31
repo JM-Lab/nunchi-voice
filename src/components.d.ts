@@ -36,9 +36,14 @@ export interface MetricsPart {
   destroy(): void;
 }
 
+export interface UsageRange {
+  from: string;
+  to: string;
+}
+
 export interface UsageView {
   period: 'today' | 'week' | 'month' | 'all';
-  date: string | null;
+  zoom: UsageRange[];
   model: string | null;
   onlyErrors: boolean;
   session: string | null;

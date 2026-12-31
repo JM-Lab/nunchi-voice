@@ -89,10 +89,10 @@ test('the page opens on the last seven days, and another period changes the numb
 test('pointing at a date shows its three values and the cost of each model, and leaving goes back to the period', async () => {
   const { container, buckets } = await openScreen();
   const readout = () => container.querySelector('.usage-readout');
-  const values = () => [readout().querySelector('h3').textContent, ...texts(readout(), 'dd'), ...texts(readout(), '.usage-value')];
-  assert.deepEqual(values(), ['Last 7 days', '$0.7500', '2,400', '1h 2m', '$0.7500']);
+  const values = () => [readout().querySelector('h3').textContent, ...texts(readout(), '.usage-value'), ...texts(readout(), 'dd')];
+  assert.deepEqual(values(), ['Last 7 days', '$0.7500'], 'the totals of the period are in the tiles only');
   buckets().at(-2).dispatch('pointerenter');
-  assert.deepEqual(values(), ['Wednesday, December 30', '$0.5000', '1,200', '1m 0s', '$0.5000']);
+  assert.deepEqual(values(), ['Wednesday, December 30', '$0.5000', '$0.5000', '1,200', '1m 0s']);
   assert.ok(buckets().at(-2).classList.contains('pointed'));
   container.querySelector('.usage-buckets').dispatch('pointerleave');
   assert.equal(values()[0], 'Last 7 days');
@@ -201,14 +201,14 @@ test('deleting asks first, and then nothing is left', async () => {
   press('Delete all usage');
   await settle();
   assert.equal(kept.rows.length, 0);
-  assert.deepEqual(tiles(), ['$0.0000', '0s', '0', '-']);
+  assert.deepEqual(tiles(), ['$0.00', '0s', '0', '-']);
   assert.equal(container.querySelector('.usage-empty').querySelector('h2').textContent, 'No usage yet');
 });
 
 test('before anything is used the dashboard stands there with zeros, empty axes and a way to start', async () => {
   let starts = 0;
   const { container, press, tiles, buckets } = await openScreen({ rows: [], onStart: () => (starts += 1) });
-  assert.deepEqual(tiles(), ['$0.0000', '0s', '0', '-']);
+  assert.deepEqual(tiles(), ['$0.00', '0s', '0', '-']);
   assert.deepEqual(texts(container, '.usage-plot-title'), ['Cost estimate', 'Tokens', 'Conversation time']);
   assert.deepEqual(texts(container, '.usage-tick').filter(Boolean), ['$0', '0', '0s']);
   assert.deepEqual([buckets().length, container.querySelectorAll('.usage-segment').length], [7, 0]);
@@ -287,12 +287,12 @@ test('the list follows the period, a date, a model and the errors, and each can 
   const { container, kept, press, buckets, lines } = await openScreen({ records: RECORDS });
   buckets().at(-2).dispatch('click');
   assert.equal(lines().length, 1);
-  assert.equal(kept.views.at(-1).date, '2026-12-30');
-  press('Wednesday, December 30');
+  assert.deepEqual(kept.views.at(-1).zoom, [{ from: '2026-12-30', to: '2026-12-30' }]);
+  press('Back');
   assert.equal(lines().length, 4);
   press('Errors only');
   assert.equal(lines().length, 1);
-  assert.deepEqual(kept.views.at(-1), { period: 'week', date: null, model: null, onlyErrors: true, session: null });
+  assert.deepEqual(kept.views.at(-1), { period: 'week', zoom: [], model: null, onlyErrors: true, session: null });
   press('Errors only');
   container.querySelector('tbody').querySelector('.usage-model').dispatch('click');
   assert.equal(lines().length, 3);
@@ -303,7 +303,7 @@ test('the list follows the period, a date, a model and the errors, and each can 
     .dispatch('click');
   buckets().at(-1).dispatch('click');
   press('Today');
-  assert.deepEqual([kept.views.at(-1).date, lines().length], [null, 3], 'another period has other dates');
+  assert.deepEqual([kept.views.at(-1).zoom, lines().length], [[], 3], 'another period has other dates');
   press('All');
   assert.equal(lines().length, 5);
 });
@@ -434,8 +434,8 @@ test('a filter that hides the open session closes it, so the screen opens the sa
   await settle();
   buckets().at(-1).dispatch('click');
   assert.equal(container.querySelector('.session-detail'), null);
-  const { date, session } = kept.views.at(-1);
-  assert.deepEqual([date, session], ['2026-12-31', null]);
+  const { zoom, session } = kept.views.at(-1);
+  assert.deepEqual([zoom, session], [[{ from: '2026-12-31', to: '2026-12-31' }], null]);
 });
 
 test('deleting a session that cost nothing takes it out of the view too', async () => {
@@ -455,8 +455,93 @@ test('taking back the date brings back the numbers of the period', async () => {
   buckets().at(-1).dispatch('click');
   container.querySelector('.usage-buckets').dispatch('pointerleave');
   assert.equal(heading(), 'Thursday, December 31');
-  press('Thursday, December 31');
+  press('Back');
   assert.equal(heading(), 'Last 7 days');
+});
+
+test('dragging over dates zooms into them, a click goes on into the hours, and back and reset return', async () => {
+  const { container, kept, press, tiles, buckets } = await openScreen({ records: RECORDS });
+  const shown = () => [buckets().length, tiles()[0], container.querySelector('.usage-filters')?.querySelector('strong').textContent.replace(/\s/g, ' ')];
+  const drag = (from, to) => {
+    buckets().at(from).dispatch('pointerdown');
+    buckets().at(to).dispatch('pointerenter');
+    const picked = buckets().filter(({ classList }) => classList.contains('picked')).length;
+    container.querySelector('.usage-buckets').dispatch('pointerup');
+    return picked;
+  };
+  press('Last 30 days');
+  assert.deepEqual(shown(), [30, '$5.7500', undefined]);
+  assert.equal(drag(-1, -3), 3, 'the dates under the drag are marked, in either direction');
+  assert.deepEqual(shown(), [3, '$0.7500', 'Dec 29 to Dec 31']);
+  assert.equal(container.querySelector('.usage-readout').querySelector('h3').textContent, 'Dec 29 to Dec 31');
+  buckets().at(-2).dispatch('pointerdown');
+  container.querySelector('.usage-buckets').dispatch('pointerup');
+  buckets().at(-2).dispatch('click');
+  assert.deepEqual(shown(), [24, '$0.5000', 'Wednesday, December 30']);
+  drag(8, 10);
+  assert.deepEqual(shown(), [3, '$0.5000', 'Dec 30, 8 AM to Dec 30, 10 AM']);
+  drag(0, 2);
+  assert.equal(kept.views.at(-1).zoom.length, 3, 'what is shown already is not a new step');
+  press('Back');
+  assert.equal(shown()[0], 24);
+  press('Back');
+  assert.equal(shown()[0], 3);
+  buckets().at(0).dispatch('click');
+  press('Reset');
+  assert.deepEqual(shown(), [30, '$5.7500', undefined]);
+  assert.deepEqual(kept.views.at(-1).zoom, []);
+});
+
+test('a drag that leaves the chart is dropped, and the keyboard takes a range with shift and the arrows', async () => {
+  const { container, buckets } = await openScreen();
+  const picked = () => buckets().filter(({ classList }) => classList.contains('picked')).length;
+  buckets()[1].dispatch('pointerdown');
+  buckets()[4].dispatch('pointerenter');
+  assert.equal(picked(), 4);
+  container.querySelector('.usage-buckets').dispatch('pointerleave');
+  container.querySelector('.usage-buckets').dispatch('pointerup');
+  assert.deepEqual([picked(), buckets().length], [0, 7]);
+  buckets().at(-1).focus();
+  buckets().at(-1).dispatch('keydown', { key: 'ArrowLeft', shiftKey: true });
+  buckets().at(-2).dispatch('keydown', { key: 'ArrowLeft', shiftKey: true });
+  assert.equal(picked(), 3);
+  buckets().at(-3).dispatch('keydown', { key: 'Escape' });
+  assert.equal(picked(), 0);
+  buckets().at(-1).dispatch('keydown', { key: 'ArrowLeft', shiftKey: true });
+  buckets().at(-2).dispatch('click');
+  assert.equal(buckets().length, 2);
+  const focused = () => container.getRootNode().activeElement;
+  assert.equal(focused(), buckets()[0], 'the date that had the keyboard keeps it');
+  focused().dispatch('click');
+  assert.deepEqual([buckets().length, buckets().indexOf(focused())], [24, 23], 'and when it is gone, the chart keeps the keyboard');
+});
+
+test('choosing a model shows only its numbers, bars and sessions, and the others stay to choose from', async () => {
+  const { container, kept, press, tiles, lines } = await openScreen({ records: RECORDS });
+  const legend = () => container.querySelector('.usage-legend').querySelectorAll('button');
+  const dimmed = () => container.querySelectorAll('.dimmed').length;
+  press('Last 30 days');
+  assert.deepEqual([tiles()[0], container.querySelectorAll('.usage-segment').length, dimmed()], ['$5.7500', 8, 0]);
+  legend()
+    .find(({ textContent }) => textContent === 'gpt-live-1.2')
+    .dispatch('click');
+  assert.deepEqual([tiles()[0], container.querySelectorAll('.usage-segment').length], ['$5.0000', 2]);
+  assert.deepEqual([legend().length, container.querySelector('tbody').querySelectorAll('tr').length, dimmed()], [2, 2, 2]);
+  assert.equal(kept.views.at(-1).model, 'gpt-live-1.2');
+  press('Save as CSV');
+  assert.equal(kept.files[0].text.trim().split('\r\n').length, 2);
+  press('Last 7 days');
+  assert.equal(container.querySelector('.usage-empty').querySelector('h2').textContent, 'No usage in this period');
+  container.querySelector('.usage-empty').querySelector('button').dispatch('click');
+  assert.deepEqual([tiles()[0], dimmed(), lines().length], ['$0.7500', 0, 4]);
+});
+
+test('a saved zoom opens again, and a broken one is left out', async () => {
+  const zoom = [{ from: 'x', to: 'y' }, 'no', { from: '2026-12-31', to: '2026-12-30' }, { from: '2026-12-30', to: '2026-12-30' }];
+  const { press, buckets } = await openScreen({ view: { zoom } });
+  assert.equal(buckets().length, 24);
+  press('Back');
+  assert.equal(buckets().length, 7);
 });
 
 test('a host keeps the view of the mounted page and opens a session in its own playground', async () => {

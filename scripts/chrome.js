@@ -163,6 +163,20 @@ export async function openPage({ width, height, mobile = false, scale = 1, color
     await send('Input.dispatchMouseEvent', { type: 'mouseReleased', ...from, y: toY, clickCount: 1, button: 'left' });
   }
 
+  async function dragMouseAcross(from, to) {
+    const held = { button: 'left', buttons: 1 };
+    await send('Input.dispatchMouseEvent', { type: 'mousePressed', ...from, clickCount: 1, ...held });
+    await send('Input.dispatchMouseEvent', { type: 'mouseMoved', ...to, ...held });
+    await send('Input.dispatchMouseEvent', { type: 'mouseReleased', ...to, clickCount: 1, button: 'left' });
+  }
+
+  async function swipe(from, to) {
+    const middle = { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 };
+    await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [from] });
+    for (const point of [middle, to]) await send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [point] });
+    await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  }
+
   async function tap({ x, y }) {
     await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
     await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
@@ -200,6 +214,8 @@ export async function openPage({ width, height, mobile = false, scale = 1, color
     pressEnter,
     moveMouse,
     dragMouse,
+    dragMouseAcross,
+    swipe,
     tap,
     resize,
     problems,

@@ -16,7 +16,7 @@ export function messageText(message, translate) {
 
 export function dollarsText({ dollars, isPartial }, translate) {
   if (typeof dollars !== 'number') return null;
-  const amount = `$${dollars.toFixed(4)}`;
+  const amount = dollars === 0 ? '$0.00' : `$${dollars.toFixed(4)}`;
   return isPartial ? translate('format.atLeast', { amount }) : amount;
 }
 

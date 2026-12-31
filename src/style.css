@@ -1259,7 +1259,7 @@ button.text-link {
 }
 
 .sessions-toolbar,
-.sessions-filters,
+.usage-filters,
 .session-actions {
   display: flex;
   flex-wrap: wrap;
@@ -1277,8 +1277,8 @@ button.text-link {
   color: var(--accent-text);
 }
 
-.sessions-filters:empty {
-  display: none;
+.usage-filters [data-control='reset'] {
+  margin-left: auto;
 }
 
 .sessions {
@@ -1485,6 +1485,8 @@ button.session-line[aria-expanded='true'] {
 
 .usage-buckets {
   position: relative;
+  touch-action: pan-y;
+  user-select: none;
   display: grid;
   grid-auto-flow: column;
   grid-auto-columns: minmax(0, 1fr);
@@ -1503,12 +1505,12 @@ button.usage-bucket {
   background: transparent;
 }
 
-button.usage-bucket[aria-pressed='true'] {
-  background: color-mix(in srgb, var(--accent) 18%, transparent);
-}
-
 button.usage-bucket.pointed {
   background: color-mix(in srgb, var(--text) 7%, transparent);
+}
+
+button.usage-bucket.picked {
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
 }
 
 .usage-stack {
@@ -1587,14 +1589,30 @@ button.usage-bucket.pointed {
 .usage-legend {
   list-style: none;
   margin: 12px 0 0;
-  padding: 12px 0 0;
-  border-top: 1px solid var(--line);
+  padding: 0;
   display: grid;
   gap: 6px;
 }
 
-.usage-legend:empty {
+.usage-legend:empty,
+.usage-readout .metrics:empty {
   display: none;
+}
+
+.usage-readout .metrics {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.usage-legend .dimmed,
+.usage-table .dimmed,
+.dimmed button.usage-model {
+  color: var(--muted);
+}
+
+.dimmed .usage-swatch {
+  opacity: 0.4;
 }
 
 .usage-legend li {

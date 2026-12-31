@@ -86,7 +86,7 @@ Connection time, reply delay, interruptions, session length, tokens and a cost e
 
 The cost counts up beside the model name while you talk, each time the API reports what was used. It covers every model a session is billed for, also the one that writes down your speech. What has no known price is named and left out, never guessed.
 
-The **Usage** screen shows it over time: cost, tokens and time by date and model, for today, the last 7 or 30 days, or everything. Below them is every session, with its raw log when you had it in Talk. Filter by date, model or error, search in the events, or save the numbers as CSV.
+The **Usage** screen shows it over time: cost, tokens and time by date and model, for today, the last 7 or 30 days, or everything. Below them is every session, with its raw log when you had it in Talk. Drag over dates in the chart to zoom into them, press a model to see it alone, filter the sessions by error, search in the events, or save the numbers as CSV.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/JM-Lab/nunchi-voice/HEAD/docs/images/usage-dark.png">

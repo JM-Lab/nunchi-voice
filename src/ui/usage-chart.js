@@ -1,4 +1,4 @@
-import { OTHER_MODELS } from '../lib/usage-summary.js';
+import { OTHER_MODELS, startOfKey, unitOfKey } from '../lib/usage-summary.js';
 import { element } from './dom.js';
 import { countText, dollarsText } from './format.js';
 import { durationText } from './history-panel.js';
@@ -14,6 +14,11 @@ const FULL_DATES = {
   hour: { month: 'long', day: 'numeric', hour: 'numeric' },
   day: { month: 'long', day: 'numeric', weekday: 'long' },
   month: { year: 'numeric', month: 'long' },
+};
+const RANGE_DATES = {
+  hour: { month: 'short', day: 'numeric', hour: 'numeric' },
+  day: { month: 'short', day: 'numeric' },
+  month: { year: 'numeric', month: 'short' },
 };
 const TIME_UNITS = [
   { seconds: HOUR_SECONDS, labelKey: 'usage.axisHours' },
@@ -116,15 +121,49 @@ export function dateText({ start }, unit, translate, formats = FULL_DATES) {
   return new Intl.DateTimeFormat(translate.language, formats[unit]).format(start);
 }
 
-export function usageChart({ summary, translate, periodText, pointedAt, onPoint, selectedDate, onDate, notice = null }) {
-  const { unit, buckets, totals, models } = summary;
+export function rangeText({ from, to }, translate) {
+  const unit = unitOfKey(from);
+  const text = (key, formats) => dateText({ start: startOfKey(key) }, unit, translate, formats);
+  return from === to ? text(from) : translate('usage.range', { from: text(from, RANGE_DATES), to: text(to, RANGE_DATES) });
+}
+
+export function modelButton({ line, name = line.model, control, selectedModel, onModel }) {
+  return element(
+    'button',
+    {
+      type: 'button',
+      className: 'usage-model',
+      dataset: { control },
+      'aria-pressed': String(line.model === selectedModel),
+      onClick: () => onModel(line.model),
+    },
+    modelName({ color: line.color, model: name }),
+  );
+}
+
+export function dimmedClass({ model }, selectedModel) {
+  return selectedModel && model !== selectedModel ? 'dimmed' : '';
+}
+
+export function usageChart({ summary, translate, periodText, pointedAt, onPoint, onRange, selectedModel, onModel, notice = null }) {
+  const { unit, buckets, models } = summary;
   const measures = shownMeasures(summary, translate);
-  const indexOfDate = (key) => buckets.findIndex((bucket) => bucket.key === key);
-  const selectedIndex = indexOfDate(selectedDate);
   const labelEvery = Math.ceil(buckets.length / MOST_LABELS[unit]);
   const firstLabel = unit === 'hour' ? 0 : (buckets.length - 1) % labelEvery;
-  const readout = element('div', { className: 'usage-readout' });
+  const heading = element('h3');
+  const costs = models.map(() => element('span', { className: 'usage-value' }));
+  const pointedTotals = element('dl', { className: 'metrics' });
+  const readout = element('div', { className: 'usage-readout' }, [
+    heading,
+    element(
+      'ul',
+      { className: 'usage-legend' },
+      models.map((line, position) => element('li', { className: dimmedClass(line, selectedModel) }, [legendName(line), costs[position]])),
+    ),
+    pointedTotals,
+  ]);
   const summaryOf = (bucket) => measures.map(({ labelKey, text }) => `${translate(labelKey)} ${text(bucket, translate) ?? translate('metrics.empty')}`);
+  const drag = { from: null, isPressed: false, reached: null };
   const columns = buckets.map((bucket, index) =>
     element(
       'button',
@@ -132,18 +171,16 @@ export function usageChart({ summary, translate, periodText, pointedAt, onPoint,
         type: 'button',
         className: 'usage-bucket',
         dataset: { control: `bucket ${bucket.key}` },
-        'aria-pressed': String(index === selectedIndex),
         'aria-label': `${dateText(bucket, unit, translate)}: ${summaryOf(bucket).join(', ')}`,
-        onPointerenter: () => point(index),
-        onFocus: () => point(index),
-        onClick: () => {
+        onPointerdown: (event) => press(event, index),
+        onPointerenter: () => {
           point(index);
-          onDate(bucket.key);
+          if (drag.isPressed) mark(index);
         },
-        onBlur: () => point(selectedIndex),
-        onKeydown: (event) => {
-          if (event.key in ARROW_STEPS) columns[index + ARROW_STEPS[event.key]]?.focus();
-        },
+        onFocus: () => point(index),
+        onClick: () => pick(index),
+        onBlur: () => point(-1),
+        onKeydown: (event) => walk(event, index),
       },
       [
         ...measures.map((measure) => stack(measure, bucket)),
@@ -152,28 +189,63 @@ export function usageChart({ summary, translate, periodText, pointedAt, onPoint,
     ),
   );
 
+  function legendName(line) {
+    if (line.color === OTHER_MODELS) return element('span', { className: 'usage-model' }, modelName({ ...line, model: translate('usage.otherModels') }));
+    return modelButton({ line, control: `legend ${line.model}`, selectedModel, onModel });
+  }
+
+  function mark(index) {
+    drag.reached = index;
+    const [first, last] = [drag.from ?? index, index].sort((earlier, later) => earlier - later);
+    columns.forEach((column, position) => column.classList.toggle('picked', drag.from !== null && position >= first && position <= last));
+  }
+
+  function letGo() {
+    Object.assign(drag, { from: null, isPressed: false });
+    mark(null);
+  }
+
+  function press(event, index) {
+    if (event.button) return;
+    if (event.target.hasPointerCapture?.(event.pointerId)) event.target.releasePointerCapture(event.pointerId);
+    Object.assign(drag, { from: index, isPressed: true });
+    mark(index);
+  }
+
+  function pick(index) {
+    const [first, last] = [drag.from ?? index, index].sort((earlier, later) => earlier - later);
+    letGo();
+    onRange({ from: buckets[first].key, to: buckets[last].key });
+  }
+
+  function release() {
+    const { from, isPressed, reached } = drag;
+    drag.isPressed = false;
+    if (isPressed && reached !== from) pick(reached);
+  }
+
+  function walk(event, index) {
+    if (event.key === 'Escape') return letGo();
+    const next = index + ARROW_STEPS[event.key];
+    if (!columns[next]) return;
+    drag.from = event.shiftKey ? (drag.from ?? index) : null;
+    columns[next].focus();
+    mark(next);
+  }
+
   function renderReadout(pointed) {
-    const shown = pointed ?? totals;
-    const shownModels = pointed ? pointed.models : models;
-    const legendRow = ({ color, model }) => {
-      const cost = dollarsText(shownModels.find((candidate) => candidate.color === color) ?? {}, translate) ?? translate('metrics.empty');
-      const name = color === OTHER_MODELS ? translate('usage.otherModels') : model;
-      return element('li', {}, [
-        element('span', { className: 'usage-model' }, modelName({ color, model: name })),
-        element('span', { className: 'usage-value' }, cost),
-      ]);
-    };
-    readout.replaceChildren(
-      element('h3', {}, pointed ? dateText(pointed, unit, translate) : periodText),
-      element(
-        'dl',
-        { className: 'metrics' },
-        measures.flatMap(({ labelKey, text }) => [
-          element('dt', {}, translate(labelKey)),
-          element('dd', {}, text(shown, translate) ?? translate('metrics.empty')),
-        ]),
-      ),
-      element('ul', { className: 'usage-legend' }, models.map(legendRow)),
+    heading.textContent = pointed ? dateText(pointed, unit, translate) : periodText;
+    models.forEach(({ color }, position) => {
+      const shown = pointed ? pointed.models.find((candidate) => candidate.color === color) : models[position];
+      costs[position].textContent = dollarsText(shown ?? {}, translate) ?? translate('metrics.empty');
+    });
+    pointedTotals.replaceChildren(
+      ...(pointed
+        ? measures.flatMap(({ labelKey, text }) => [
+            element('dt', {}, translate(labelKey)),
+            element('dd', {}, text(pointed, translate) ?? translate('metrics.empty')),
+          ])
+        : []),
     );
   }
 
@@ -186,17 +258,17 @@ export function usageChart({ summary, translate, periodText, pointedAt, onPoint,
     onPoint(buckets[index]?.key ?? null);
   }
 
-  function pointAtRest() {
-    const focusedIndex = columns.indexOf(readout.getRootNode().activeElement);
-    point(focusedIndex < 0 ? selectedIndex : focusedIndex);
+  function leave() {
+    if (drag.isPressed) letGo();
+    point(columns.indexOf(readout.getRootNode().activeElement));
   }
 
-  point(indexOfDate(pointedAt ?? selectedDate));
+  point(buckets.findIndex((bucket) => bucket.key === pointedAt));
 
   return element('div', { className: 'usage-overview' }, [
     element('div', { className: 'usage-chart', role: 'group', 'aria-label': translate('usage.chart') }, [
       scales(measures, translate),
-      element('div', { className: 'usage-buckets', onPointerleave: pointAtRest }, columns),
+      element('div', { className: 'usage-buckets', onPointerup: release, onPointerleave: leave, onPointercancel: letGo }, columns),
       notice,
     ]),
     readout,

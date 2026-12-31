@@ -1,25 +1,26 @@
 import { APP_NAME } from '../lib/meta.js';
 import { usageCsv } from '../lib/usage-csv.js';
 import { filterSessions, joinSessions } from '../lib/usage-sessions.js';
-import { USAGE_PERIODS, dateKey, latestSession, summarizeUsage } from '../lib/usage-summary.js';
+import { USAGE_PERIODS, dateKey, isDateRange, latestSession, summarizeUsage } from '../lib/usage-summary.js';
 import { MAX_HISTORY_RECORDS } from '../storage/history-store.js';
 import { element, placeChildren } from '../ui/dom.js';
 import { createSessionDetail } from '../ui/session-detail.js';
 import { createSessionsPanel } from '../ui/sessions-panel.js';
-import { dateText } from '../ui/usage-chart.js';
+import { rangeText } from '../ui/usage-chart.js';
 import { renderUsagePanel } from '../ui/usage-panel.js';
 
 const YEAR_FIRST_LANGUAGE = 'sv-SE';
 const DEFAULT_PERIOD = 'week';
 const SESSIONS_AT_ONCE = 20;
 const SEARCH_WAIT_MS = 250;
-const NO_FILTERS = { date: null, model: null, onlyErrors: false };
+const NO_FILTERS = { zoom: [], model: null, onlyErrors: false };
+const FILTER_CONTROLS = ['back', 'reset', 'drop-model'];
 
-function readView({ period, date, model, onlyErrors, session }) {
+function readView({ period, zoom, model, onlyErrors, session }) {
   const text = (value) => (typeof value === 'string' && value ? value : null);
   return {
     period: USAGE_PERIODS.includes(period) ? period : DEFAULT_PERIOD,
-    date: text(date),
+    zoom: Array.isArray(zoom) ? zoom.filter(isDateRange).map(({ from, to }) => ({ from, to })) : [],
     model: text(model),
     onlyErrors: onlyErrors === true,
     session: text(session),
@@ -71,7 +72,6 @@ export function createUsageScreen(
     onSearch: search,
     onOnlyErrors: () => choose({ onlyErrors: !view.onlyErrors }),
     onMore: () => change({ shownCount: view.shownCount + SESSIONS_AT_ONCE }),
-    onDropFilter: (name) => choose({ [name]: null, pointedAt: null }),
     clearing: {
       onAsk: () => change({ asking: 'records' }),
       onCancel: () => change({ asking: null }),
@@ -85,8 +85,8 @@ export function createUsageScreen(
   }
 
   function tellView() {
-    const { period, date, model, onlyErrors, session } = view;
-    onViewChange({ period, date, model, onlyErrors, session });
+    const { period, zoom, model, onlyErrors, session } = view;
+    onViewChange({ period, zoom, model, onlyErrors, session });
   }
 
   function closeHiddenSession() {
@@ -113,28 +113,26 @@ export function createUsageScreen(
   }
 
   function currentPeriod() {
-    const summary = summarizeUsage(view.rows, { period: view.period, now: now() });
-    const selected = summary.buckets.find(({ key }) => key === view.date) ?? null;
-    const wholePeriod = view.period === 'all' ? null : summary.buckets.map(({ key }) => key);
+    const range = view.zoom.at(-1) ?? null;
+    const summary = summarizeUsage(view.rows, { period: view.period, now: now(), range, model: view.model });
+    const everyDate = view.period === 'all' && !range;
     const everySession = joinSessions(view.rows, view.records);
     const sessions = filterSessions(everySession, {
       dateKeyOf: (date) => dateKey(summary.unit, date),
-      dateKeys: selected ? [selected.key] : wholePeriod,
+      dateKeys: everyDate ? null : summary.buckets.map(({ key }) => key),
       model: view.model,
       onlyErrors: view.onlyErrors,
       ids: view.foundIds,
     });
-    return { summary, selected, everySession, sessions };
+    return { summary, range, everySession, sessions };
   }
 
-  function chosenFilters({ summary, selected }) {
-    return [
-      selected ? { name: 'date', text: dateText(selected, summary.unit, translate) } : null,
-      view.model ? { name: 'model', text: view.model } : null,
-    ].filter(Boolean);
+  function zoomInto(range, { unit, buckets }) {
+    const showsItAlready = range.from === buckets[0].key && range.to === buckets.at(-1).key && (buckets.length > 1 || unit === 'hour');
+    if (!showsItAlready) choose({ zoom: [...view.zoom, range], pointedAt: null });
   }
 
-  function renderSummary({ summary, selected }) {
+  function renderSummary({ summary, range }) {
     renderUsagePanel(summaryBox, {
       translate,
       formatDate,
@@ -144,14 +142,16 @@ export function createUsageScreen(
       period: view.period,
       isPersistent: view.isPersistent,
       pointedAt: view.pointedAt,
-      selectedDate: selected?.key ?? null,
+      rangeText: range && rangeText(range, translate),
       selectedModel: view.model,
       onStart,
       onPoint: (pointedAt) => {
         view.pointedAt = pointedAt;
       },
-      onPeriod: (period) => choose({ period, date: null, pointedAt: null }),
-      onDate: (date) => choose({ date: date === view.date ? null : date }),
+      onPeriod: (period) => choose({ period, zoom: [], pointedAt: null }),
+      onRange: (picked) => zoomInto(picked, summary),
+      onBack: () => choose({ zoom: view.zoom.slice(0, -1), pointedAt: null }),
+      onReset: () => choose({ zoom: [], model: null, pointedAt: null }),
       onModel: (model) => choose({ model: model === view.model ? null : model }),
       onSaveCsv: () => saveCsv(summary.rows),
       confirmingClear: view.asking === 'usage',
@@ -175,12 +175,16 @@ export function createUsageScreen(
       isSearching: view.isSearching,
       isGone: view.isGone,
       onlyErrors: view.onlyErrors,
-      chosenFilters: chosenFilters(current),
       hasRecords: view.records.length > 0,
       isAskingToClear: view.asking === 'records',
     });
     container.scrollTop = scrollTop;
-    if (focusedControl) controlNamed(focusedControl)?.focus({ preventScroll: true });
+    if (focusedControl) (controlNamed(focusedControl) ?? chartStop(focusedControl))?.focus({ preventScroll: true });
+  }
+
+  function chartStop(lostControl) {
+    const wasInChart = lostControl.startsWith('bucket ') || FILTER_CONTROLS.includes(lostControl);
+    return wasInChart ? [...container.querySelectorAll('.usage-bucket')].find(({ tabIndex }) => tabIndex === 0) : null;
   }
 
   function controlNamed(name) {

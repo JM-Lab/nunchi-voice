@@ -168,7 +168,7 @@ session.on('event', async (event) => {
 
 ## Show what was used
 
-The **Usage** screen of the playground shows what live sessions used in this browser: cost, tokens and time by date and model, a table with the cost per minute, a CSV file with one line for each billed model of a session, and a button that deletes it all. Below that it lists every session, also failed ones and the demo, which has no cost: filter them by date, model or error, search in their events, and open one to read its raw log. A session that a comparison opened is there with its cost only, once the provider has reported what it used. It follows a running conversation, also one in another tab. A host can leave the screen out with `features: { usage: false }`.
+The **Usage** screen of the playground shows what live sessions used in this browser: cost, tokens and time by date and model, a table with the cost per minute, a CSV file with one line for each billed model of a session, and a button that deletes it all. Drag over dates in the chart to zoom into them, or press one date to see its hours; **Back** returns one step and **Reset** all the way. Press a model to see its numbers alone. Below that it lists every session, also failed ones and the demo, which has no cost: they follow the dates and the model, and you can filter them by error, search in their events, and open one to read its raw log. A session that a comparison opened is there with its cost only, once the provider has reported what it used. It follows a running conversation, also one in another tab. A host can leave the screen out with `features: { usage: false }`.
 
 To put the same screen on a page of its own, use `mountUsage`:
 
@@ -183,7 +183,7 @@ Give it the `storagePrefix` of your playground, and the same `localStorage` and 
 | Option | |
 | --- | --- |
 | `onOpenRecord` | gives each saved session a button that opens its conversation, and is called with the id of the session. Show your playground there and call `playground.openRecord(sessionId)`. |
-| `view` | what to open with: any of `{ period, date, model, onlyErrors, session }`. `period` is `today`, `week`, `month` or `all`, `date` is the local date of a column in the chart (`2026-12-31`, an hour such as `2026-12-31T09` for `today`, a month such as `2026-12` when `all` shows months), and `session` is the id of a session to open. |
+| `view` | what to open with: any of `{ period, zoom, model, onlyErrors, session }`. `period` is `today`, `week`, `month` or `all`. `zoom` lists the ranges zoomed into, the latest last, each as `{ from, to }` with the local dates of two columns in the chart (`2026-12-31`, hours such as `2026-12-31T09`, or months such as `2026-12`). `model` is the model to show alone, and `session` is the id of a session to open. |
 | `onViewChange` | called with all of these when the person changes one |
 
 ## Layout

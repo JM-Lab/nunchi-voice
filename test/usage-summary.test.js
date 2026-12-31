@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { OTHER_MODELS, latestSession, summarizeUsage } from '../src/lib/usage-summary.js';
+import { OTHER_MODELS, isDateRange, latestSession, summarizeUsage } from '../src/lib/usage-summary.js';
 import { usageRow } from './helpers/usage-rows.js';
 
 const NOW = new Date(2026, 11, 31, 14, 30);
@@ -21,6 +21,31 @@ test('each period has its own columns, in the time zone of the computer', () => 
   assert.deepEqual(columns('all', [usageRow({ startedAt: '2026-10-01T09:00:00' })]), ['day', 92, at(2026, 9, 1), at(2026, 11, 31)]);
   assert.deepEqual(columns('all', [usageRow({ startedAt: '2026-09-30T09:00:00' })]), ['month', 4, at(2026, 8, 1), at(2026, 11, 1)]);
   assert.deepEqual(columns('all', []), ['day', 1, at(2026, 11, 31), at(2026, 11, 31)]);
+});
+
+test('a range of columns takes the place of the period, and one date opens into what it is made of', () => {
+  const rows = [usageRow({ startedAt: '2026-12-30T09:00:00', dollars: 1 }), usageRow({ startedAt: '2026-12-31T10:00:00', dollars: 2, model: 'gpt-live-1.2' })];
+  const zoomed = (from, to = from) => {
+    const { unit, buckets, totals } = summarizeUsage(rows, { period: 'week', now: NOW, range: { from, to } });
+    return [unit, buckets.length, buckets[0].key, buckets.at(-1).key, totals.dollars];
+  };
+  assert.deepEqual(zoomed('2026-12-29', '2026-12-30'), ['day', 2, '2026-12-29', '2026-12-30', 1]);
+  assert.deepEqual(zoomed('2026-12-30'), ['hour', 24, '2026-12-30T00', '2026-12-30T23', 1]);
+  assert.deepEqual(zoomed('2026-12-30T08', '2026-12-30T10'), ['hour', 3, '2026-12-30T08', '2026-12-30T10', 1]);
+  assert.deepEqual(zoomed('2026-12-30T10'), ['hour', 1, '2026-12-30T10', '2026-12-30T10', 0]);
+  assert.deepEqual(zoomed('2026-12'), ['day', 31, '2026-12-01', '2026-12-31', 3]);
+  assert.deepEqual(zoomed('2026-07', '2026-09'), ['day', 92, '2026-07-01', '2026-09-30', 0]);
+  assert.deepEqual(zoomed('2026-01', '2026-12'), ['month', 12, '2026-01', '2026-12', 3]);
+  const ranges = [{ from: '2026-12', to: '2026-12' }, { from: '2026-12-31', to: '2026-12-30' }, { from: '2026-12', to: '2026-12-30' }, { from: 'today' }, null];
+  assert.deepEqual(ranges.map(isDateRange), [true, false, false, false, false]);
+});
+
+test('one model alone has its own numbers, and the list of models stays whole', () => {
+  const rows = [usageRow({ startedAt: '2026-12-30T09:00:00', dollars: 1 }), usageRow({ startedAt: '2026-12-31T10:00:00', dollars: 2, model: 'gpt-live-1.2' })];
+  const alone = summarizeUsage(rows, { period: 'week', now: NOW, model: 'gpt-live-1.2' });
+  assert.deepEqual([alone.totals.dollars, alone.rows.length, alone.models.length, alone.table.length], [2, 1, 2, 2]);
+  assert.deepEqual(alone.buckets.at(-2).models, []);
+  assert.equal(alone.buckets.at(-1).models[0].model, 'gpt-live-1.2');
 });
 
 test('a session counts on the date it started, and what is outside the period is left out', () => {

@@ -2,7 +2,7 @@ import { confirmDelete } from './confirm-delete.js';
 import { element } from './dom.js';
 import { MIDDLE_DOT, dollarsText } from './format.js';
 import { labelWithIcon } from './icons.js';
-import { modelName, timeText, tokensText, usageChart } from './usage-chart.js';
+import { dimmedClass, modelButton, timeText, tokensText, usageChart } from './usage-chart.js';
 
 const PERIOD_LABELS = { today: 'usage.today', week: 'usage.week', month: 'usage.month', all: 'usage.all' };
 const TOTALS = [
@@ -39,30 +39,19 @@ function tiles(totals, translate) {
   );
 }
 
-function modelButton(line, { selectedModel, onModel }) {
-  return element(
-    'button',
-    {
-      type: 'button',
-      className: 'usage-model',
-      dataset: { control: `model ${line.part} ${line.model}` },
-      'aria-pressed': String(line.model === selectedModel),
-      onClick: () => onModel(line.model),
-    },
-    modelName(line),
-  );
-}
-
 function noModelRow(translate) {
   return element('tr', {}, element('td', { className: 'usage-no-model', colSpan: TABLE_COLUMNS.length + 1 }, translate('usage.noModel')));
 }
 
 function table(props) {
-  const { summary, translate } = props;
+  const { summary, translate, selectedModel, onModel } = props;
   const heading = (labelKey) => element('th', { scope: 'col' }, translate(labelKey));
   const row = (line) =>
-    element('tr', {}, [
-      element('th', { scope: 'row' }, [modelButton(line, props), element('small', {}, translate(`cost.${line.part}`))]),
+    element('tr', { className: dimmedClass(line, selectedModel) }, [
+      element('th', { scope: 'row' }, [
+        modelButton({ line, control: `model ${line.part} ${line.model}`, selectedModel, onModel }),
+        element('small', {}, translate(`cost.${line.part}`)),
+      ]),
       ...TABLE_COLUMNS.map(([, text]) => element('td', {}, text(line, translate) ?? translate('metrics.empty'))),
     ]);
   return element(
@@ -102,6 +91,20 @@ function periodSwitch({ translate, periods, period, onPeriod }) {
   return element('div', { className: 'segmented', role: 'group', 'aria-label': translate('usage.period') }, periods.map(button));
 }
 
+function filterRow({ translate, rangeText, selectedModel, onBack, onModel, onReset }) {
+  if (!rangeText && !selectedModel) return null;
+  const button = (control, onClick, label, title = null) =>
+    element('button', { type: 'button', className: 'ghost', dataset: { control }, title, onClick }, label);
+  return element('div', { className: 'usage-filters', role: 'group', 'aria-label': translate('usage.filters') }, [
+    rangeText ? button('back', onBack, labelWithIcon('back', translate('usage.back'))) : null,
+    rangeText ? element('strong', {}, rangeText) : null,
+    selectedModel
+      ? button('drop-model', () => onModel(selectedModel), labelWithIcon('close', selectedModel), translate('sessions.dropFilter', { name: selectedModel }))
+      : null,
+    button('reset', onReset, translate('usage.reset')),
+  ]);
+}
+
 function emptyState(title, body, action) {
   return element('div', { className: 'usage-empty' }, element('div', {}, [element('h2', {}, title), body ? element('p', {}, body) : null, action]));
 }
@@ -117,13 +120,14 @@ function neverUsed({ translate, onStart }) {
   return emptyState(translate('usage.emptyTitle'), translate('usage.empty'), startButton);
 }
 
-function unusedPeriod({ translate, onPeriod }) {
-  const wholeButton = element(
+function unusedPeriod({ translate, rangeText, selectedModel, onPeriod, onReset }) {
+  const isFiltered = rangeText || selectedModel;
+  const wayOut = element(
     'button',
-    { type: 'button', className: 'ghost', dataset: { control: 'all' }, onClick: () => onPeriod('all') },
-    translate('usage.showAll'),
+    { type: 'button', className: 'ghost', dataset: { control: 'all' }, onClick: isFiltered ? onReset : () => onPeriod('all') },
+    translate(isFiltered ? 'usage.reset' : 'usage.showAll'),
   );
-  return emptyState(translate('usage.nothingInPeriod'), null, wholeButton);
+  return emptyState(translate('usage.nothingInPeriod'), null, wayOut);
 }
 
 function emptyNotice(props) {
@@ -132,7 +136,7 @@ function emptyNotice(props) {
 }
 
 export function renderUsagePanel(container, props) {
-  const { translate, latest, isPersistent, summary, period, pointedAt, onPoint, selectedDate, onDate, onSaveCsv } = props;
+  const { translate, latest, isPersistent, summary, period, rangeText, pointedAt, onPoint, onRange, selectedModel, onModel, onSaveCsv } = props;
   const saveButton = element(
     'button',
     { type: 'button', className: 'ghost', dataset: { control: 'save-csv' }, disabled: !summary.rows.length, onClick: onSaveCsv },
@@ -144,15 +148,17 @@ export function renderUsagePanel(container, props) {
       element('header', { className: 'usage-head' }, [element('h1', {}, translate('usage.title')), periodSwitch(props)]),
       isPersistent ? null : element('p', { className: 'hint strong' }, translate('usage.notKept')),
       latest ? latestLine(props) : null,
+      filterRow(props),
       tiles(summary.totals, translate),
       usageChart({
         summary,
         translate,
-        periodText: translate(PERIOD_LABELS[period]),
+        periodText: rangeText ?? translate(PERIOD_LABELS[period]),
         pointedAt,
         onPoint,
-        selectedDate,
-        onDate,
+        onRange,
+        selectedModel,
+        onModel,
         notice: emptyNotice(props),
       }),
       table(props),

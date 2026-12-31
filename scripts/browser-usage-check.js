@@ -83,6 +83,32 @@ async function checkSessions({ page, expect, press, address, row }) {
   expect((await page.evaluate(SAVED_USAGE)).length > 0, 'deleting the records also deleted the usage');
 }
 
+const BUCKET_MIDDLES = `(() => {
+  inApp('.usage-chart').scrollIntoView({ block: 'center' });
+  return allInApp('.usage-bucket').map((bucket) => bucket.getBoundingClientRect()).map((box) => ({ x: box.x + box.width / 2, y: box.y + box.height / 2 }));
+})()`;
+
+async function checkZoom({ page, expect, press, drag }) {
+  const columns = count('.usage-bucket');
+  await press('month');
+  const middles = await page.evaluate(BUCKET_MIDDLES);
+  await drag(middles[10], middles[16]);
+  await page.waitFor(`${columns} === 7`).catch(() => expect(false, 'dragging over seven dates does not zoom into them'));
+  expect(await page.evaluate(FITS_WIDTH), 'the zoomed chart with its filters is wider than the screen');
+  expect(!(await page.evaluate(LABELS_OVERLAP)), 'the dates of a zoomed chart overlap');
+  const [day] = await page.evaluate(BUCKET_MIDDLES);
+  await drag(day, day);
+  await page.waitFor(`${columns} === 24`).catch(() => expect(false, 'a press on one date does not open its hours'));
+  await press('back');
+  await page.waitFor(`${columns} === 7`).catch(() => expect(false, 'back does not return to the range before'));
+  await page.evaluate("inApp('.usage-legend button').click()");
+  await page.waitFor(`${count('.usage-table .dimmed')} > 0`).catch(() => expect(false, 'choosing a model does not set the others back'));
+  expect(await page.evaluate(FITS_WIDTH), 'the filters are wider than the screen');
+  await press('reset');
+  await page.waitFor(`${columns} === 30 && !inApp('.usage-filters')`).catch(() => expect(false, 'reset does not bring back the period'));
+  await press('all');
+}
+
 async function openUsage(page, address) {
   await page.goto(address);
   await page.evaluate(`inApp('[data-screen="usage"]').click()`);
@@ -130,6 +156,7 @@ async function checkUsagePage({ name, viewport, language }, baseUrl) {
     })()`);
     await (viewport.mobile ? page.tap(column) : page.moveMouse(column));
     await page.waitFor(`${textOf('.usage-readout')} !== ${JSON.stringify(wholePeriod)}`).catch(() => expect(false, 'pointing at a date shows nothing'));
+    await checkZoom({ page, expect, press, drag: viewport.mobile ? page.swipe : page.dragMouseAcross });
 
     await page.evaluate(`(() => {
       const createObjectURL = URL.createObjectURL;

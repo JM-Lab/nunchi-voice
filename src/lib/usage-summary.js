@@ -13,10 +13,10 @@ const START_OF = {
   day: (date) => new Date(date.getFullYear(), date.getMonth(), date.getDate()),
   month: (date) => new Date(date.getFullYear(), date.getMonth()),
 };
-const NEXT = {
-  hour: (date) => new Date(date.getFullYear(), date.getMonth(), date.getDate(), date.getHours() + 1),
-  day: (date) => new Date(date.getFullYear(), date.getMonth(), date.getDate() + 1),
-  month: (date) => new Date(date.getFullYear(), date.getMonth() + 1),
+const SHIFTED = {
+  hour: (date, count) => new Date(date.getFullYear(), date.getMonth(), date.getDate(), date.getHours() + count),
+  day: (date, count) => new Date(date.getFullYear(), date.getMonth(), date.getDate() + count),
+  month: (date, count) => new Date(date.getFullYear(), date.getMonth() + count),
 };
 
 const NOTHING_USED = {
@@ -30,10 +30,25 @@ const NOTHING_USED = {
   sessions: 0,
 };
 const KEY_LENGTHS = { month: 7, day: 10, hour: 13 };
+const KEY_PATTERN = /^\d{4}-\d{2}(-\d{2}(T\d{2})?)?$/;
 
 export function dateKey(unit, date) {
   const localTime = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate(), date.getHours()));
   return localTime.toISOString().slice(0, KEY_LENGTHS[unit]);
+}
+
+export function unitOfKey(key) {
+  return Object.keys(KEY_LENGTHS).find((unit) => KEY_LENGTHS[unit] === key.length);
+}
+
+export function startOfKey(key) {
+  const [year, month, day = 1, hour = 0] = key.split(/[-T]/).map(Number);
+  return new Date(year, month - 1, day, hour);
+}
+
+export function isDateRange(range) {
+  const keys = [range?.from, range?.to];
+  return keys.every((key) => typeof key === 'string' && KEY_PATTERN.test(key)) && keys[0].length === keys[1].length && keys[0] <= keys[1];
 }
 
 function daysBefore(date, count) {
@@ -49,9 +64,19 @@ function spanOf(period, rows, now) {
   return { unit, first: START_OF[unit](earliest), last: today };
 }
 
+function spanOfRange({ from, to }) {
+  const picked = unitOfKey(from);
+  const first = startOfKey(from);
+  const end = SHIFTED[picked](startOfKey(to), 1);
+  const isOneDay = picked === 'day' && from === to;
+  const fitsInDays = picked === 'day' || first >= daysBefore(end, MOST_DAYS_SHOWN);
+  const unit = picked === 'hour' || isOneDay ? 'hour' : fitsInDays ? 'day' : 'month';
+  return { unit, first, last: SHIFTED[unit](end, -1) };
+}
+
 function startsIn({ unit, first, last }) {
   const starts = [];
-  for (let start = first; start <= last; start = NEXT[unit](start)) starts.push(start);
+  for (let start = first; start <= last; start = SHIFTED[unit](start, 1)) starts.push(start);
   return starts;
 }
 
@@ -95,13 +120,14 @@ function modelTable(rows, colors) {
     .sort((first, second) => (second.dollars ?? -1) - (first.dollars ?? -1));
 }
 
-export function summarizeUsage(allRows, { period, now }) {
+export function summarizeUsage(allRows, { period, now, range = null, model = null }) {
   const colors = modelColors(allRows);
-  const span = spanOf(period, allRows, now);
+  const span = range ? spanOfRange(range) : spanOf(period, allRows, now);
   const rowsByDate = Map.groupBy(allRows, ({ startedAt }) => dateKey(span.unit, new Date(startedAt)));
-  const buckets = startsIn(span).map((start) => {
-    const key = dateKey(span.unit, start);
-    const rows = rowsByDate.get(key) ?? [];
+  const dates = startsIn(span).map((start) => ({ key: dateKey(span.unit, start), start }));
+  const everyModel = dates.flatMap(({ key }) => rowsByDate.get(key) ?? []);
+  const buckets = dates.map(({ key, start }) => {
+    const rows = (rowsByDate.get(key) ?? []).filter((row) => !model || row.model === model);
     return { key, start, rows, ...totalsOf(rows), models: byColor(rows, colors) };
   });
   const rows = buckets.flatMap((bucket) => bucket.rows);
@@ -110,8 +136,8 @@ export function summarizeUsage(allRows, { period, now }) {
     rows,
     buckets,
     totals: rows.length ? totalsOf(rows) : NOTHING_USED,
-    models: byColor(rows, colors),
-    table: modelTable(rows, colors),
+    models: byColor(everyModel, colors),
+    table: modelTable(everyModel, colors),
   };
 }
 
