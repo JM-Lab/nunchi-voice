@@ -48,7 +48,7 @@ export interface UsageOptions extends PartOptions {
   storagePrefix?: string;
   localStorage?: StorageLike;
   indexedDB?: IDBFactory | null;
-  recordUrl?: (target: { language: string; sessionId: string }) => string;
+  onOpenRecord?: (sessionId: string) => void;
   view?: Partial<UsageView>;
   onViewChange?: (view: UsageView) => void;
 }

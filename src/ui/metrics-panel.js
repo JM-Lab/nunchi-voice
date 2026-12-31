@@ -80,10 +80,15 @@ export function metricsList({ summary, translate, leftOut = [] }) {
   return element('dl', { className: 'metrics' }, rowElements(rows, translate));
 }
 
-export function renderMetricsPanel(container, { summary, cost, costParts = [], priceTable = null, usageUrl = null, translate }) {
+export function renderMetricsPanel(container, { summary, cost, costParts = [], priceTable = null, onOpenUsage = null, translate }) {
   const costTotal = costText({ dollars: cost, parts: costParts }, translate);
   const costLink =
-    usageUrl && element('a', { href: usageUrl, target: '_blank', rel: 'noopener', title: translate('usage.open') }, costTotal ?? translate('metrics.empty'));
+    onOpenUsage &&
+    element(
+      'button',
+      { type: 'button', className: 'text-link', title: translate('usage.open'), onClick: onOpenUsage },
+      costTotal ?? translate('metrics.empty'),
+    );
   container.replaceChildren(
     element('h2', {}, translate('metrics.title')),
     element('dl', { className: 'metrics' }, [

@@ -28,7 +28,18 @@ function readView({ period, date, model, onlyErrors, session }) {
 
 export function createUsageScreen(
   container,
-  { translate, usageStore, historyStore, saveFile, recordUrl = () => null, view: givenView = {}, onViewChange = () => {}, now = () => new Date() },
+  {
+    translate,
+    usageStore,
+    historyStore,
+    saveFile,
+    view: givenView = {},
+    onViewChange = () => {},
+    canOpenRecord = () => true,
+    onOpenRecord = null,
+    onStart = null,
+    now = () => new Date(),
+  },
 ) {
   const view = {
     ...readView(givenView ?? {}),
@@ -123,19 +134,19 @@ export function createUsageScreen(
     ].filter(Boolean);
   }
 
-  function renderSummary({ summary, selected, everySession }) {
+  function renderSummary({ summary, selected }) {
     renderUsagePanel(summaryBox, {
       translate,
       formatDate,
       summary,
       latest: latestSession(view.rows),
-      hasSessions: everySession.length > 0,
       periods: USAGE_PERIODS,
       period: view.period,
       isPersistent: view.isPersistent,
       pointedAt: view.pointedAt,
       selectedDate: selected?.key ?? null,
       selectedModel: view.model,
+      onStart,
       onPoint: (pointedAt) => {
         view.pointedAt = pointedAt;
       },
@@ -177,7 +188,14 @@ export function createUsageScreen(
   }
 
   function openDetail(sessionId) {
-    detail = sessionId && createSessionDetail({ translate, recordUrl: recordUrl(sessionId), onDelete: () => historyStore.remove(sessionId).then(refresh) });
+    detail =
+      sessionId &&
+      createSessionDetail({
+        translate,
+        canOpenRecord,
+        onOpenRecord: onOpenRecord && (() => onOpenRecord(sessionId)),
+        onDelete: () => historyStore.remove(sessionId).then(refresh),
+      });
   }
 
   async function fillDetail() {
@@ -195,7 +213,10 @@ export function createUsageScreen(
 
   function revealSession() {
     const isListed = ({ id }) => id === view.session;
-    if (!currentPeriod().everySession.some(isListed)) return change({ session: null, isGone: true });
+    if (!currentPeriod().everySession.some(isListed)) {
+      change({ session: null, isGone: true });
+      return tellView();
+    }
     if (!currentPeriod().sessions.some(isListed)) Object.assign(view, { ...NO_FILTERS, period: 'all' });
     openDetail(view.session);
     change({ shownCount: Math.max(SESSIONS_AT_ONCE, currentPeriod().sessions.findIndex(isListed) + 1) });

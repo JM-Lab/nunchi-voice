@@ -7,6 +7,7 @@ import { icon } from './icons.js';
 const COLUMN_WIDTH_PX = 3;
 const MIN_BAR_PX = 1;
 const COLUMN_INTERVAL_MS = 33;
+const MOST_PEAKS = 2000;
 const WAVE_GAIN = 2.5;
 const FILL_HOLD = { holdMs: 0, fallDecibelsPerSecond: 90 };
 const PEAK_HOLD = { holdMs: 1000, fallDecibelsPerSecond: 30 };
@@ -55,6 +56,7 @@ export function createWaveform(container, { translate, titleKey, iconName }) {
   );
 
   function drawWave() {
+    if (!canvas.clientWidth) return;
     const { scale } = fitCanvas(canvas);
     const columnCount = Math.max(1, Math.floor(canvas.clientWidth / COLUMN_WIDTH_PX));
     while (peaks.length < columnCount) peaks.unshift(0);
@@ -82,6 +84,7 @@ export function createWaveform(container, { translate, titleKey, iconName }) {
     const peak = peakOf(scratch);
     elapsedMs += COLUMN_INTERVAL_MS;
     peaks.push(peak);
+    if (peaks.length > MOST_PEAKS) peaks.shift();
     level = {
       fillDecibels: fillHold.update(toDecibels(rmsOf(scratch)), elapsedMs),
       peakDecibels: peakHold.update(toDecibels(peak), elapsedMs),

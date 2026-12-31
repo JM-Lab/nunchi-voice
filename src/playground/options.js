@@ -8,6 +8,7 @@ const FEATURE_DEFAULTS = {
   history: true,
   about: true,
   comparison: true,
+  usage: true,
   dictation: true,
   defaultPresets: true,
   tools: true,
@@ -35,7 +36,6 @@ export function readScreenOptions(options, defaultAssetBaseUrl) {
 export function readOptions(options, defaultAssetBaseUrl) {
   return {
     ...readScreenOptions(options, defaultAssetBaseUrl),
-    usageUrl: options.usageUrl ?? null,
     catalog: options.catalog ?? {},
     fields: options.fields ?? {},
     initial: options.initial ?? null,

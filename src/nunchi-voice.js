@@ -31,6 +31,7 @@ import { recordEngineText } from './ui/history-panel.js';
 import { closeInfoTip } from './ui/info-tip.js';
 import { createMcpDialog } from './ui/mcp-dialog.js';
 import { renderMetricsPanel } from './ui/metrics-panel.js';
+import { saveFile } from './ui/save-file.js';
 import { renderSettingsPanel } from './ui/settings-panel.js';
 import { createShell } from './ui/shell.js';
 import { createVoiceMode } from './ui/voice-mode.js';
@@ -91,14 +92,13 @@ function mountOnce({ root, config, storage, onLanguageChange, carried }) {
     viewedRecord: null,
     connectingServers: false,
     missingServers: [],
+    leftWhileTalking: false,
+    usage: carried?.usageView ?? {},
   };
 
   const engineLabel = (adapterId) => translate(setup.findAdapter(adapterId).labelKey);
   const modelLine = () => [translate(setup.platform().labelKey), translate(setup.adapter().labelKey), setup.settings().model].join(MIDDLE_DOT);
-  const usageUrlFor = (sessionId = null) => {
-    if (typeof config.usageUrl === 'function') return config.usageUrl({ language, sessionId });
-    return sessionId ? null : config.usageUrl;
-  };
+  const keepsUsage = features.usage && features.history;
   const isNarrow = () => parts.scope.clientWidth < NARROW_WIDTH;
   const focusOn = (name) => () => parts.scope.querySelector(`#${idFor(name)}`);
   const onLiveApi = () => view.connectionMode === 'live';
@@ -207,7 +207,6 @@ function mountOnce({ root, config, storage, onLanguageChange, carried }) {
     hostTheme: config.theme,
     aboutShown: features.about,
     freeKeyUrl: catalog.freeKeyUrl,
-    usageUrl: usageUrlFor(),
     onLanguageChange,
     onThemeChange: (theme) => tools?.servers.setTheme(theme),
     listening,
@@ -220,8 +219,8 @@ function mountOnce({ root, config, storage, onLanguageChange, carried }) {
     formatDate,
     engineLabel,
     isSessionActive: isAnythingRunning,
-    usageUrl: usageUrlFor(),
     onOpenRecord: openRecord,
+    onShowAll: keepsUsage ? showUsage : null,
   });
   const sessionBar = createSessionBar({
     parts,
@@ -239,19 +238,29 @@ function mountOnce({ root, config, storage, onLanguageChange, carried }) {
   const screens = createScreenSwitch({
     parts,
     translate,
-    shown: features.comparison,
-    loadComparison,
+    loaders: { ...(features.comparison ? { comparison: loadComparison } : {}), ...(keepsUsage ? { usage: loadUsage } : {}) },
     isConversationBusy: () => runner.isActive() || view.connectingServers,
     onSwitch: () => {
       closeInfoTip(parts.settings);
+      followTalk();
       renderSessionControls();
       renderConnectionMode();
     },
   });
 
-  async function loadComparison() {
+  function followTalk() {
+    if (screens.screen() !== 'conversation') {
+      dictation?.drop();
+      view.leftWhileTalking ||= runner.isActive();
+      return;
+    }
+    if (view.leftWhileTalking) for (const list of [conversation, eventLog]) list.scrollToEnd();
+    view.leftWhileTalking = false;
+  }
+
+  async function loadComparison(comparisonId) {
     const { createComparisonScreen } = await import('./playground/comparison-screen.js');
-    return createComparisonScreen({
+    const comparison = createComparisonScreen({
       container: parts.comparison,
       dialogElement: parts.profileDialog,
       translate,
@@ -279,6 +288,38 @@ function mountOnce({ root, config, storage, onLanguageChange, carried }) {
         history.render();
       },
     });
+    await comparison.open(comparisonId);
+    return comparison;
+  }
+
+  async function loadUsage() {
+    const { createUsageScreen } = await import('./playground/usage-screen.js');
+    let usage = null;
+    return {
+      show: (sessionId) => {
+        usage?.close();
+        if (sessionId) view.usage = { session: sessionId };
+        usage = createUsageScreen(parts.usage, {
+          translate,
+          usageStore: storage.usage,
+          historyStore,
+          saveFile,
+          view: view.usage,
+          onViewChange: (usageView) => {
+            view.usage = usageView;
+          },
+          canOpenRecord: () => !isAnythingRunning(),
+          onOpenRecord: openRecord,
+          onStart: () => screens.select('conversation'),
+        });
+      },
+      leave: () => usage?.close(),
+    };
+  }
+
+  function showUsage(sessionId = null) {
+    history.setOpen(false);
+    screens.select('usage', sessionId);
   }
 
   function openInTalk(settings) {
@@ -517,6 +558,7 @@ function mountOnce({ root, config, storage, onLanguageChange, carried }) {
       openSources: [...view.openSources],
       screen: screens.screen(),
       comparisonId: screens.comparison()?.comparisonId() ?? null,
+      usageView: view.usage,
       priceBook: catalog.priceBook,
     };
   }
@@ -529,7 +571,7 @@ function mountOnce({ root, config, storage, onLanguageChange, carried }) {
       cost: viewed ? viewed.cost : runner.cost(),
       costParts: viewed ? (viewed.costParts ?? []) : runner.costParts(),
       priceTable: viewed ? null : catalog.priceBook.current(),
-      usageUrl: viewed ? usageUrlFor(viewed.id) : null,
+      onOpenUsage: viewed && keepsUsage ? () => showUsage(viewed.id) : null,
       translate,
     });
   }
@@ -757,7 +799,7 @@ function mountOnce({ root, config, storage, onLanguageChange, carried }) {
       'pagehide',
       () => {
         runner.stop({ immediate: true });
-        screens.leave();
+        screens.comparison()?.leave();
       },
       listening,
     );
@@ -765,7 +807,7 @@ function mountOnce({ root, config, storage, onLanguageChange, carried }) {
 
   function destroy() {
     runner.stop({ immediate: true });
-    screens.leave();
+    screens.close();
     voiceMode.close();
     keyFlow.close();
     mcpDialog.close();
@@ -792,7 +834,7 @@ function mountOnce({ root, config, storage, onLanguageChange, carried }) {
   dictation?.render();
   listen();
   finishSignIn();
-  if (carried?.screen === 'comparison') screens.select('comparison', { comparisonId: carried.comparisonId });
+  if (carried) screens.select(carried.screen, carried.screen === 'comparison' ? carried.comparisonId : null);
   return {
     destroy,
     getSettings: setup.snapshot,

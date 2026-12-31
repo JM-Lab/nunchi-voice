@@ -1,63 +1,69 @@
-import { element } from '../ui/dom.js';
+import { element, focusedIn } from '../ui/dom.js';
 import { labelWithIcon } from '../ui/icons.js';
 
-const SCREEN_ICONS = { conversation: 'chat', comparison: 'columns' };
-const SCREENS = Object.keys(SCREEN_ICONS);
+const SCREEN_ICONS = { conversation: 'chat', comparison: 'columns', usage: 'chart' };
 
-export function createScreenSwitch({ parts, translate, shown, loadComparison, isConversationBusy, onSwitch }) {
-  const buttons = SCREENS.map((name) =>
+export function createScreenSwitch({ parts, translate, loaders, isConversationBusy, onSwitch }) {
+  const names = ['conversation', ...Object.keys(loaders)];
+  const areas = { conversation: [parts.panels, parts.tabs], comparison: [parts.comparison], usage: [parts.usage] };
+  const buttons = names.map((name) =>
     element(
       'button',
       { type: 'button', dataset: { screen: name }, onClick: () => select(name) },
       labelWithIcon(SCREEN_ICONS[name], translate(`screen.${name}`)),
     ),
   );
+  const loading = {};
+  const loaded = {};
   let screen = 'conversation';
-  let comparison = null;
-  let loading = null;
+
+  const isBlocked = (name) => name === 'comparison' && isConversationBusy();
+  const isTalkingElsewhere = (name) => name === 'conversation' && screen !== name && isConversationBusy();
+
+  function titleOf(name) {
+    if (isBlocked(name)) return 'screen.stopFirst';
+    return isTalkingElsewhere(name) ? 'screen.stillTalking' : `screen.${name}`;
+  }
 
   function render() {
-    const isBusy = isConversationBusy();
-    parts.screenSwitch.hidden = !shown;
+    parts.screenSwitch.hidden = names.length < 2;
     for (const button of buttons) {
       const name = button.dataset.screen;
-      const isBlocked = isBusy && name === 'comparison';
-      button.title = translate(isBlocked ? 'screen.stopFirst' : `screen.${name}`);
-      button.disabled = isBlocked;
+      button.title = translate(titleOf(name));
+      button.disabled = isBlocked(name);
+      button.dataset.live = String(isTalkingElsewhere(name));
       button.setAttribute('aria-pressed', String(name === screen));
     }
-    parts.panels.hidden = screen !== 'conversation';
-    parts.tabs.hidden = screen !== 'conversation';
-    parts.comparison.hidden = screen !== 'comparison';
+    for (const [name, nodes] of Object.entries(areas)) for (const node of nodes) node.hidden = name !== screen;
   }
 
-  function showNote(key) {
-    parts.comparison.replaceChildren(element('p', { className: 'empty', role: 'status' }, translate(key)));
+  function showNote(name, key) {
+    areas[name][0].replaceChildren(element('p', { className: 'empty', role: 'status' }, translate(key)));
   }
 
-  async function loadOnce(comparisonId) {
-    showNote('compare.loading');
+  async function load(name, target) {
+    showNote(name, 'screen.loading');
     try {
-      const loaded = await loadComparison();
-      await loaded.open(comparisonId);
-      comparison = loaded;
+      loaded[name] = await loaders[name](target);
     } catch (error) {
-      loading = null;
+      delete loading[name];
       globalThis.reportError?.(error);
-      showNote('compare.loadFailed');
+      showNote(name, 'screen.loadFailed');
     }
   }
 
-  async function select(name, { comparisonId = null } = {}) {
-    if (!shown || name === screen || (name === 'comparison' && isConversationBusy())) return;
-    if (screen === 'comparison') comparison?.leave();
+  async function select(name, target = null) {
+    if (!names.includes(name) || name === screen || isBlocked(name)) return;
+    const pressed = focusedIn(parts.scope);
+    loaded[screen]?.leave();
     screen = name;
     render();
-    onSwitch(screen);
-    if (name !== 'comparison') return;
-    loading ??= loadOnce(comparisonId);
-    await loading;
-    comparison?.render();
+    onSwitch();
+    if (pressed && !parts.screenSwitch.contains(pressed)) buttons[names.indexOf(name)].focus();
+    if (name === 'conversation') return;
+    loading[name] ??= load(name, target);
+    await loading[name];
+    if (name === screen) loaded[name]?.show(target);
   }
 
   parts.screenSwitch.setAttribute('aria-label', translate('screen.label'));
@@ -67,8 +73,11 @@ export function createScreenSwitch({ parts, translate, shown, loadComparison, is
     render,
     select,
     screen: () => screen,
-    comparison: () => comparison,
-    isBusy: () => comparison?.isBusy() ?? false,
-    leave: () => comparison?.leave(),
+    comparison: () => loaded.comparison ?? null,
+    isBusy: () => loaded.comparison?.isBusy() ?? false,
+    close: () => {
+      loaded[screen]?.leave();
+      screen = null;
+    },
   };
 }

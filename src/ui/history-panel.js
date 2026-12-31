@@ -63,7 +63,7 @@ function clearControls({ translate, confirmingClear, onClear, onConfirmClear, on
 }
 
 export function renderHistoryPanel(container, props) {
-  const { translate, records, maxRecords, sessionActive, usageUrl } = props;
+  const { translate, records, maxRecords, sessionActive, onShowAll } = props;
   replaceKeepingScroll(
     container,
     [
@@ -72,7 +72,7 @@ export function renderHistoryPanel(container, props) {
         iconButton('close', translate('control.close'), { onClick: props.onClose }),
       ]),
       element('p', { className: 'hint' }, translate('history.notice', { shown: MOST_SHOWN, count: countText(maxRecords) })),
-      usageUrl ? element('a', { href: usageUrl, target: '_blank', rel: 'noopener' }, translate('history.all')) : null,
+      onShowAll ? element('button', { type: 'button', className: 'text-link', onClick: () => onShowAll() }, translate('history.all')) : null,
       sessionActive ? element('p', { className: 'hint strong' }, translate('history.stopFirst')) : null,
       records.length
         ? element(

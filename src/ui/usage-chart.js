@@ -58,7 +58,13 @@ export function roundTop(value) {
   return ROUND_STEPS.find((step) => step * power >= value) * power;
 }
 
-function shownMeasures(buckets, translate) {
+function emptyMeasure(measure, translate) {
+  const { tickText } = measure.scale(0, translate);
+  return { ...measure, top: 1, ticks: TICK_SHARES.map((share) => ({ share, text: share === 0 ? tickText(0) : '' })) };
+}
+
+function shownMeasures({ rows, buckets }, translate) {
+  if (!rows.length) return MEASURES.map((measure) => emptyMeasure(measure, translate));
   return MEASURES.map((measure) => ({ ...measure, highest: Math.max(...buckets.map((bucket) => bucket[measure.name] ?? 0)) }))
     .filter(({ highest }) => highest > 0)
     .map((measure) => {
@@ -110,9 +116,9 @@ export function dateText({ start }, unit, translate, formats = FULL_DATES) {
   return new Intl.DateTimeFormat(translate.language, formats[unit]).format(start);
 }
 
-export function usageChart({ summary, translate, periodText, pointedAt, onPoint, selectedDate, onDate }) {
+export function usageChart({ summary, translate, periodText, pointedAt, onPoint, selectedDate, onDate, notice = null }) {
   const { unit, buckets, totals, models } = summary;
-  const measures = shownMeasures(buckets, translate);
+  const measures = shownMeasures(summary, translate);
   const indexOfDate = (key) => buckets.findIndex((bucket) => bucket.key === key);
   const selectedIndex = indexOfDate(selectedDate);
   const labelEvery = Math.ceil(buckets.length / MOST_LABELS[unit]);
@@ -191,6 +197,7 @@ export function usageChart({ summary, translate, periodText, pointedAt, onPoint,
     element('div', { className: 'usage-chart', role: 'group', 'aria-label': translate('usage.chart') }, [
       scales(measures, translate),
       element('div', { className: 'usage-buckets', onPointerleave: pointAtRest }, columns),
+      notice,
     ]),
     readout,
   ]);

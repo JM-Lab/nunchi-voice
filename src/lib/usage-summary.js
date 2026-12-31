@@ -19,6 +19,16 @@ const NEXT = {
   month: (date) => new Date(date.getFullYear(), date.getMonth() + 1),
 };
 
+const NOTHING_USED = {
+  dollars: 0,
+  isPartial: false,
+  seconds: 0,
+  inputTokens: 0,
+  outputTokens: 0,
+  tokens: 0,
+  dollarsPerMinute: null,
+  sessions: 0,
+};
 const KEY_LENGTHS = { month: 7, day: 10, hour: 13 };
 
 export function dateKey(unit, date) {
@@ -95,7 +105,14 @@ export function summarizeUsage(allRows, { period, now }) {
     return { key, start, rows, ...totalsOf(rows), models: byColor(rows, colors) };
   });
   const rows = buckets.flatMap((bucket) => bucket.rows);
-  return { unit: span.unit, rows, buckets, totals: totalsOf(rows), models: byColor(rows, colors), table: modelTable(rows, colors) };
+  return {
+    unit: span.unit,
+    rows,
+    buckets,
+    totals: rows.length ? totalsOf(rows) : NOTHING_USED,
+    models: byColor(rows, colors),
+    table: modelTable(rows, colors),
+  };
 }
 
 export function latestSession(rows) {

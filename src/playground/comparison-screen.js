@@ -557,7 +557,7 @@ export function createComparisonScreen({
       container.replaceChildren(barPart, keptNote, runNote, scrollPart, composerPart);
     },
     leave,
-    render,
+    show: render,
     renderKeys: () => editor.render(),
     continueAfterKey: () => afterKey(),
     changeConnection: () => {

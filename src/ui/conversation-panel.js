@@ -254,5 +254,5 @@ export function createConversationPanel(container, { translate, onSendText, onTy
     for (const note of notes) showError(note);
   }
 
-  return { handle, reset, setTextInput, setIdleHint, showNotice, showRecord, showToolCall, showDictation, write, text: () => textInput.value };
+  return { handle, reset, setTextInput, setIdleHint, showNotice, showRecord, showToolCall, showDictation, write, scrollToEnd, text: () => textInput.value };
 }

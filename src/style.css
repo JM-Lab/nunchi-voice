@@ -259,6 +259,21 @@ button[data-muted='true'] {
   font-weight: 600;
 }
 
+.screen-switch button {
+  position: relative;
+}
+
+.screen-switch button[data-live='true']::after {
+  content: '';
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--danger);
+}
+
 .about {
   padding: 12px 16px;
   background: var(--panel);
@@ -1143,21 +1158,17 @@ details.group:not([open]) {
   overflow-x: auto;
 }
 
-.icon-link {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  height: var(--control);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-small);
+button.text-link {
+  min-height: 0;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--accent);
+  text-decoration: underline;
 }
 
-a.icon-link:where(:not(.mcpi *, .mcpi-dbg *)) {
-  color: inherit;
-}
-
-.icon-link:hover {
-  border-color: var(--muted);
+.drawer .text-link {
+  align-self: flex-start;
 }
 
 .usage {
@@ -1193,12 +1204,45 @@ a.icon-link:where(:not(.mcpi *, .mcpi-dbg *)) {
   margin: 0;
 }
 
-.usage-summary:only-child {
-  flex: 1 0 auto;
+.usage-empty {
+  position: absolute;
+  inset: 40px 20px auto calc(16px + var(--axis-width));
+  height: 150px;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
 }
 
-.usage-summary > .empty {
-  margin: auto;
+.usage-empty > div {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  max-width: 380px;
+  padding: 6px 16px;
+  background: var(--panel);
+  text-align: center;
+  pointer-events: auto;
+}
+
+.usage-empty > div > * {
+  margin: 0;
+}
+
+.usage-empty h2 {
+  font-size: 16px;
+  text-transform: none;
+  letter-spacing: normal;
+  color: var(--text);
+}
+
+.usage-empty p {
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+.usage-empty button {
+  margin-top: 4px;
 }
 
 .usage-sessions {
@@ -1549,6 +1593,10 @@ button.usage-bucket.pointed {
   gap: 6px;
 }
 
+.usage-legend:empty {
+  display: none;
+}
+
 .usage-legend li {
   display: flex;
   justify-content: space-between;
@@ -1595,6 +1643,11 @@ button.usage-bucket.pointed {
 
 .usage-table th:first-child {
   text-align: left;
+}
+
+.usage-table .usage-no-model {
+  text-align: center;
+  color: var(--muted);
 }
 
 .usage-table thead th {
@@ -1653,8 +1706,7 @@ button.usage-model[aria-pressed='true'] {
   }
 
   .topbar {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) repeat(4, var(--control));
+    flex-wrap: wrap;
     gap: 8px 6px;
     padding: 8px 12px;
   }
@@ -1664,36 +1716,19 @@ button.usage-model[aria-pressed='true'] {
     width: var(--control);
   }
 
-  .brand {
+  .topbar > .brand {
+    flex: 1 1 calc(100% - 4 * (var(--control) + 6px));
     gap: 8px;
   }
 
-  .screen-switch {
-    grid-column: span 2;
+  .screen-switch,
+  .connection-switch {
+    order: 1;
+    flex: 1 1 auto;
   }
 
   .header-tools {
     display: contents;
-  }
-
-  .connection-switch {
-    grid-row: 2;
-    grid-column: 1 / span 2;
-  }
-
-  .topbar .icon-link {
-    grid-row: 2;
-    grid-column: 3;
-  }
-
-  .theme-toggle {
-    grid-row: 2;
-    grid-column: 4;
-  }
-
-  .language-toggle {
-    grid-row: 2;
-    grid-column: 5;
   }
 
   .connection-switch button {
@@ -1701,7 +1736,7 @@ button.usage-model[aria-pressed='true'] {
   }
 
   .screen-switch button {
-    flex: 1;
+    flex: 1 0 36px;
     padding: 0;
   }
 
@@ -1845,19 +1880,13 @@ button.usage-model[aria-pressed='true'] {
   }
 }
 
-@container vap (max-width: 639px) {
-  .topbar:has(.screen-switch[hidden]) .brand {
-    grid-column: span 3;
-  }
-
-  .topbar:has(.icon-link[hidden]) .connection-switch {
-    grid-column-end: span 3;
-  }
-}
-
 @container vap (max-width: 359px) {
   .connection-switch button {
     padding: 0 4px;
+  }
+
+  .usage-head .segmented button {
+    padding: 0 8px;
   }
 
   .connection-switch svg {
@@ -1867,19 +1896,17 @@ button.usage-model[aria-pressed='true'] {
 
 @container vap (min-width: 640px) and (max-width: 1023px) {
   .topbar {
-    grid-template-columns: minmax(0, 1fr);
-    grid-auto-flow: column;
-    grid-auto-columns: auto;
+    flex-wrap: nowrap;
   }
 
-  .topbar > .brand,
+  .topbar > .brand {
+    flex: 1 1 0;
+  }
+
   .screen-switch,
-  .topbar .connection-switch,
-  .topbar .icon-link,
-  .theme-toggle,
-  .language-toggle {
-    grid-row: auto;
-    grid-column: auto;
+  .connection-switch {
+    order: 0;
+    flex: none;
   }
 
   .screen-switch button {

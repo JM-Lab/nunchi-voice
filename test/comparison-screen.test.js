@@ -122,7 +122,7 @@ async function openScreen({
     clock,
   });
   await screen.open(comparisonId);
-  screen.render();
+  screen.show();
 
   const button = (label, within = container) => findByText(within, 'button', label);
   const press = (label, within) => button(label, within).dispatch('click');
@@ -617,7 +617,7 @@ test('the demo says how to get an answer and has a question ready, and the live 
   await page.add('google', 'gemini-4-live');
   page.input().value = '';
   page.input().dispatch('input');
-  page.screen.render();
+  page.screen.show();
   assert.equal(page.input().value, '', 'a question that was cleared does not come back');
   await page.ask('Mine', 1);
   assert.equal(page.input().value, '');

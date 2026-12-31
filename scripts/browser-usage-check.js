@@ -23,12 +23,12 @@ const OPENED_AT = 'window.openedAt';
 const LEFT_WHILE_OPENING = "sessionStorage.getItem('left-while-opening') === 'true'";
 const LEAVE_WHILE_OPENING = `(() => {
   ${OPENED_AT} = {};
-  const isNextPage = location.search.includes('view=usage');
+  const isNextPage = location.search.includes('next=1');
   const open = IDBFactory.prototype.open;
   IDBFactory.prototype.open = function (name, version) {
     const request = open.call(this, name, version);
     request.addEventListener('success', () => { ${OPENED_AT}[name.split('-').at(-1)] = performance.now(); });
-    const leave = () => setTimeout(() => { location.href = '?view=usage&lang=en'; });
+    const leave = () => setTimeout(() => { location.href = '?next=1&lang=en'; });
     if (!isNextPage && document.readyState === 'complete') leave();
     else if (!isNextPage) window.addEventListener('load', leave);
     return request;
@@ -40,21 +40,24 @@ const LEAVE_WHILE_OPENING = `(() => {
 
 async function checkSessions({ page, expect, press, address, row }) {
   const sessionCount = count('.session');
-  const addressNow = () => page.evaluate('Object.fromEntries(new URLSearchParams(location.search))');
   await page.evaluate(
     `localStorage.setItem('nunchi-voice.history', ${asCode(JSON.stringify([savedSession(row, { eventCount: LOG_LENGTH, notes: [LONG_REASON] })]))})`,
   );
-  await openUsagePage(page, `${address}&session=${encodeURIComponent(row.sessionId)}`);
-  await page.waitFor(`${count('.session-detail .log-row')} === ${LOG_LENGTH}`).catch(() => expect(false, 'a link to a session does not show its log'));
+  await page.goto(address);
+  await page.evaluate(`inApp('[part="history-toggle"]').click()`);
+  await page.waitFor("Boolean(inApp('.record-open'))");
+  await page.evaluate("inApp('.record-open').click()");
+  await page.waitFor(`${textOf('.bubble.user .text')} === 'Is it open late?'`).catch(() => expect(false, 'the history does not open the session'));
+  await page.evaluate(`inApp('[part="metrics"] .text-link').click()`);
+  await page.waitFor(`${count('.session-detail .log-row')} === ${LOG_LENGTH}`).catch(() => expect(false, 'the cost of a session does not lead to its log'));
   expect(await page.evaluate(FITS_WIDTH), 'an open session is wider than the screen');
   const place = await page.evaluate(
     "(() => { const box = inApp('.session-line[aria-expanded=true]').getBoundingClientRect(); return { top: box.top, height: window.innerHeight }; })()",
   );
-  expect(place.top >= 0 && place.top < place.height, 'a link to a session does not scroll to it');
+  expect(place.top >= 0 && place.top < place.height, 'the cost of a session does not scroll to its line');
 
   await page.evaluate("inApp('.sessions-toolbar button').click()");
   expect((await page.evaluate(sessionCount)) === 1, 'the errors filter lists sessions without an error');
-  expect((await addressNow()).errors === 'only', 'the address does not hold the filter');
   await page.evaluate("inApp('.sessions-toolbar button').click()");
   await page.evaluate(
     "(() => { const field = inApp('.sessions-toolbar input'); field.focus(); field.value = 'EVENT.399'; field.dispatchEvent(new Event('input')); })()",
@@ -62,14 +65,15 @@ async function checkSessions({ page, expect, press, address, row }) {
   await page.waitFor(`${sessionCount} === 1`).catch(() => expect(false, 'the search does not find the event'));
   expect(await page.evaluate("inApp('.sessions-toolbar input') === appRoot().activeElement"), 'the search field lost the keyboard');
 
-  const recordAddress = await page.evaluate("inApp('.session-actions a').href");
-  await page.goto(recordAddress);
-  await page
-    .waitFor(`${textOf('.bubble.user .text')} === 'Is it open late?'`)
-    .catch(() => expect(false, 'the link to the playground does not open the session'));
-  expect((await page.evaluate('inApp(\'[part="metrics"] dd a\')?.href ?? ""')).includes('session='), 'the opened session has no way back to its cost');
+  await openUsage(page, address);
+  await press('all');
+  await page.evaluate("inApp('.sessions-toolbar button').click()");
+  await page.evaluate("inApp('.session-line').click()");
+  await page.waitFor("Boolean(inApp('.session-actions button'))");
+  await page.evaluate("inApp('.session-actions button').click()");
+  await page.waitFor(`${textOf('.bubble.user .text')} === 'Is it open late?'`).catch(() => expect(false, 'the session does not open in Talk'));
 
-  await openUsagePage(page, address);
+  await openUsage(page, address);
   await page.waitFor(`${sessionCount} > 1`);
   await press('clear-records');
   expect(await page.evaluate(FITS_WIDTH), 'the question before deleting the records is wider than the screen');
@@ -79,9 +83,9 @@ async function checkSessions({ page, expect, press, address, row }) {
   expect((await page.evaluate(SAVED_USAGE)).length > 0, 'deleting the records also deleted the usage');
 }
 
-async function openUsagePage(page, address) {
-  await page.goto(address, { waitForApp: false });
-  await page.installAppHelpers();
+async function openUsage(page, address) {
+  await page.goto(address);
+  await page.evaluate(`inApp('[data-screen="usage"]').click()`);
   await page.waitFor("Boolean(inApp('.usage-head'))");
 }
 
@@ -93,13 +97,12 @@ async function checkUsagePage({ name, viewport, language }, baseUrl) {
   const page = await openPage(viewport);
   const press = (control) => page.evaluate(`inApp('[data-control="${control}"]').click()`);
   try {
-    await page.goto(`${baseUrl}?lang=${language}`);
-    const address = await page.evaluate('inApp(\'[part="usage-link"]\').href');
-    expect(await page.evaluate('document.documentElement.scrollWidth <= window.innerWidth'), 'the link to it makes the top bar too wide');
+    const address = `${baseUrl}?lang=${language}`;
+    await page.goto(address);
     await page.evaluate(SAVED_RECORDS);
-    await openUsagePage(page, address);
-    expect((await page.evaluate('document.title')) !== 'Nunchi Voice', 'the tab has the name of the playground');
-    expect((await page.evaluate(count('.empty'))) === 1, 'an empty ledger is not explained');
+    await openUsage(page, address);
+    expect((await page.evaluate(count('.usage-empty button'))) === 1, 'an empty ledger does not lead to a conversation');
+    expect(await page.evaluate(FITS_WIDTH), 'the empty screen is wider than the page');
 
     const rows = sampleUsage({ now: Date.now(), days: 120 });
     await page.evaluate(writeUsage(rows));
@@ -148,7 +151,7 @@ async function checkUsagePage({ name, viewport, language }, baseUrl) {
     expect(await page.evaluate(FITS_WIDTH), 'the question before deleting is wider than the screen');
     expect((await page.evaluate(SAVED_USAGE)).length === rows.length, 'the first press deleted the usage without asking');
     await page.evaluate("inApp('.usage-actions .danger').click()");
-    await page.waitFor(`${count('.empty')} === 1`).catch(() => expect(false, 'the page still shows deleted usage'));
+    await page.waitFor(`${count('.usage-empty')} === 1`).catch(() => expect(false, 'the page still shows deleted usage'));
     expect((await page.evaluate(SAVED_USAGE)).length === 0, 'deleting left usage in the browser');
     expect(page.problems.length === 0, `console problems: ${page.problems.join(' | ')}`);
   } catch (error) {
@@ -163,10 +166,9 @@ async function leaveEarly(baseUrl) {
   const page = await openPage({ ...VIEWPORTS[0].viewport, initScript: LEAVE_WHILE_OPENING });
   try {
     await page.evaluate(`location.href = ${JSON.stringify(`${baseUrl}?lang=en`)}`);
-    await page.waitFor(`location.search.includes('view=usage') && ${OPENED_AT}.usage > 0`);
+    await page.waitFor(`location.search.includes('next=1') && ${OPENED_AT}?.sessions > 0`);
     if (!(await page.evaluate(LEFT_WHILE_OPENING))) return { isStaged: false };
-    await page.waitFor(`${OPENED_AT}.sessions > 0`);
-    return { isStaged: true, waitedMs: await page.evaluate(`${OPENED_AT}.sessions - ${OPENED_AT}.usage`) };
+    return { isStaged: true, waitedMs: await page.evaluate(`${OPENED_AT}.sessions - performance.getEntriesByType('navigation')[0].domInteractive`) };
   } finally {
     await page.close();
   }

@@ -98,10 +98,14 @@ export function createEventLogPanel(container, { translate, isSaved = false, kee
     return row;
   }
 
+  function scrollToEnd() {
+    list.scrollTop = list.scrollHeight;
+  }
+
   function append(entry) {
     if (!keepsQuiet && isQuietEntry(entry)) return;
     emptyNote.remove();
-    if (!addRow(entry).hidden) list.scrollTop = list.scrollHeight;
+    if (!addRow(entry).hidden) scrollToEnd();
   }
 
   function add(savedEntries) {
@@ -166,5 +170,5 @@ export function createEventLogPanel(container, { translate, isSaved = false, kee
   ]);
 
   container.replaceChildren(element('h2', {}, translate('log.title')), toolbar, emptyNote, list);
-  return { append, add, reset };
+  return { append, add, reset, scrollToEnd };
 }

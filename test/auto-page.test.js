@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import { createTranslator } from '../src/i18n/index.js';
 import { findByText } from './helpers/fake-dom.js';
 import { createMemoryStorage, installFakeBrowser, settle } from './helpers/fake-browser.js';
-import { sessionRecord } from './helpers/usage-rows.js';
 
 const browser = installFakeBrowser();
 const translate = createTranslator('ko');
@@ -115,86 +114,4 @@ test('the page reads the prices beside its script, again when the person comes b
     assert.match(priceTable(), /2027-02-01/);
     assert.ok(warnings.mock.callCount() > warningCount);
   }
-});
-
-test('the page links to its usage view in the same language, and that view shows the usage in place of the playground', async (context) => {
-  const linkOf = (root) => root.descendants().find((node) => node.getAttribute('part') === 'usage-link');
-  assert.equal(linkOf(host).href, '?view=usage&lang=ko');
-  const { BroadcastChannel: realChannel } = globalThis;
-  context.after(() => Object.assign(globalThis, { BroadcastChannel: realChannel }));
-  globalThis.BroadcastChannel = class SilentChannel {};
-  location.search = linkOf(host).href;
-  document.title = 'Nunchi Voice';
-  browser.dom.body.replaceChildren();
-  await import('../src/auto.js?usage-view');
-  await settle();
-  const [root] = browser.dom.body.childNodes;
-  assert.equal(root.querySelector('h1').textContent, translate('usage.title'));
-  assert.equal(document.title, `${translate('usage.title')} · Nunchi Voice`);
-  assert.equal(linkOf(root), undefined);
-  location.search = '?lang=ko';
-  browser.dom.body.replaceChildren(host);
-});
-
-test('the addresses of the page and of its usage view lead to a saved session and back', async (context) => {
-  const record = sessionRecord({
-    startedAt: '2026-12-31T09:00:00.000Z',
-    turns: [{ role: 'user', text: 'Hello from before' }],
-    notes: ['HTTP 401: bad key'],
-    eventNames: ['setupComplete'],
-  });
-  localStorage.setItem('nunchi-voice.history', JSON.stringify([record]));
-  const { BroadcastChannel: realChannel } = globalThis;
-  context.after(() => {
-    localStorage.removeItem('nunchi-voice.history');
-    Object.assign(globalThis, { BroadcastChannel: realChannel });
-    location.search = '?lang=ko';
-    browser.dom.body.replaceChildren(host);
-  });
-  globalThis.BroadcastChannel = class SilentChannel {};
-  const open = async (search) => {
-    location.search = search;
-    browser.dom.body.replaceChildren();
-    await import(`../src/auto.js?${search}`);
-    await settle(5);
-    return browser.dom.body.childNodes[0];
-  };
-  const linkTo = (root, start) => root.querySelectorAll('a').find((link) => (link.href ?? link.getAttribute('href')).startsWith(start));
-  const hrefOf = (link) => link.href ?? link.getAttribute('href');
-  let address = '';
-  globalThis.history = { state: null, replaceState: (state, unused, next) => (address = next) };
-
-  const playground = await open(`?record=${record.id}&lang=ko`);
-  assert.match(playground.textContent, /Hello from before/);
-  const toUsage = hrefOf(
-    linkTo(
-      playground.descendants().find((node) => node.getAttribute('part') === 'metrics'),
-      '?view=usage',
-    ),
-  );
-  assert.equal(new URLSearchParams(toUsage).get('session'), record.id);
-
-  const usage = await open(toUsage);
-  assert.deepEqual(
-    usage.querySelectorAll('.log-type').map((name) => name.textContent),
-    ['setupComplete'],
-  );
-  assert.equal(new URLSearchParams(hrefOf(linkTo(usage, '?record='))).get('record'), record.id);
-  findByText(usage, 'button', translate('sessions.onlyErrors')).dispatch('click');
-  const chosen = Object.fromEntries(new URLSearchParams(address));
-  assert.deepEqual([chosen.view, chosen.lang, chosen.errors, chosen.session], ['usage', 'ko', 'only', record.id]);
-  assert.equal(findByText(await open(address), 'button', translate('sessions.onlyErrors')).getAttribute('aria-pressed'), 'true', 'a reload keeps the filter');
-
-  assert.match((await open('?record=unknown&lang=ko')).textContent, new RegExp(translate('history.missing')));
-
-  const withoutDemo = await open(`?record=${record.id}&demo=off`);
-  const usageWithoutDemo = await open(
-    hrefOf(
-      linkTo(
-        withoutDemo.descendants().find((node) => node.getAttribute('part') === 'metrics'),
-        '?view=usage',
-      ),
-    ),
-  );
-  assert.equal(new URLSearchParams(hrefOf(linkTo(usageWithoutDemo, '?record='))).get('demo'), 'off', 'a page without the demo stays without it');
 });

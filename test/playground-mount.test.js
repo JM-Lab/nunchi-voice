@@ -36,31 +36,17 @@ test('on a real element it draws inside a shadow root with its own stylesheet, a
   again.destroy();
 });
 
-test('the button to the usage page is there only when the host says where that page is', () => {
-  const usageUrl = '/voice/usage?team=5';
-  const withLink = mountForTest(browser, mountPlayground, { usageUrl });
-  const link = withLink.part('usage-link');
-  assert.deepEqual([link.hidden, link.href, link.target ?? link.getAttribute('target'), link.title], [false, usageUrl, '_blank', 'Usage (new tab)']);
-  const byLanguage = mountForTest(browser, mountPlayground, { usageUrl: ({ language, sessionId }) => `/usage/${language}/${sessionId}` });
-  assert.equal(byLanguage.part('usage-link').href, '/usage/en/null');
-  byLanguage.part('language-toggle').dispatch('click');
-  assert.equal(byLanguage.part('usage-link').href, '/usage/ko/null');
-  byLanguage.playground.destroy();
-  const without = mountForTest(browser, mountPlayground);
-  assert.equal(without.part('usage-link').hidden, true);
-  withLink.playground.destroy();
-  without.playground.destroy();
-});
-
 test('every part the guide names is there to be styled from outside', async () => {
   const page = mountForTest(browser, mountPlayground, { initial: { platformId: 'google' } });
   const guide = readFileSync(new URL('../docs/embedding.md', import.meta.url), 'utf8');
   const partsLine = guide.split('\n').find((line) => line.startsWith('Parts can be styled from outside'));
   const names = [...partsLine.matchAll(/`([a-z-]+)`/g)].map((match) => match[1]);
   assert.equal(names.length, 24);
-  const [toTalk, toCompare] = page.part('screen-switch').querySelectorAll('button');
+  const [toTalk, toCompare, toUsage] = page.part('screen-switch').querySelectorAll('button');
   toCompare.dispatch('click');
   await until(() => page.part('comparison-report'), { what: 'the Compare screen' });
+  toUsage.dispatch('click');
+  assert.equal(page.part('usage').hidden, false);
   assert.deepEqual(
     names.filter((name) => !page.part(name)),
     [],

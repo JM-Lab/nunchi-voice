@@ -157,7 +157,7 @@ const savedRecord = (id, text) => ({
   cost: 0.0123,
 });
 
-function newDrawer({ shown = true, sessionActive = false, usageUrl = null } = {}) {
+function newDrawer({ shown = true, sessionActive = false, onShowAll = null } = {}) {
   const { parts } = newShell();
   const { history: historyStore } = openPlaygroundStorage({ prefix: 'drawer-test', hostStorage: { localStorage: memoryStorage() } });
   const opened = [];
@@ -169,8 +169,8 @@ function newDrawer({ shown = true, sessionActive = false, usageUrl = null } = {}
     formatDate: (isoDate) => isoDate.slice(0, 10),
     engineLabel: () => 'Gemini Live',
     isSessionActive: () => sessionActive,
-    usageUrl,
     onOpenRecord: (recordId) => opened.push(recordId),
+    onShowAll,
   });
   drawer.renderToggle();
   return { parts, historyStore, drawer, opened };
@@ -198,18 +198,20 @@ test('the history drawer opens from its button, lists saved sessions and closes 
   assert.equal(newDrawer({ shown: false }).parts.historyToggle.hidden, true);
 });
 
-test('the drawer lists the latest thirty and links to all of them when there is a page for that', async () => {
-  const { parts, historyStore, drawer } = newDrawer({ usageUrl: '?view=usage' });
+test('the drawer lists the latest thirty and leads to all of them when there is a screen for that', async () => {
+  let shownAll = 0;
+  const { parts, historyStore, drawer } = newDrawer({ onShowAll: () => (shownAll += 1) });
   for (let i = 0; i < 32; i++) historyStore.add({ ...savedRecord(`session-${String(i).padStart(2, '0')}`, `words ${i}`) });
   drawer.setOpen(true);
   await until(() => parts.history.querySelectorAll('.record').length > 0, { what: 'the list' });
   assert.equal(parts.history.querySelectorAll('.record').length, 30);
   assert.match(parts.history.querySelector('.record').textContent, /words 31/);
-  assert.equal(parts.history.querySelector('a').getAttribute('href'), '?view=usage');
+  findByText(parts.history, 'button', 'See all of them with their logs').dispatch('click');
+  assert.equal(shownAll, 1);
   const without = newDrawer();
   without.drawer.setOpen(true);
   await settle();
-  assert.equal(without.parts.history.querySelector('a'), null);
+  assert.equal(findByText(without.parts.history, 'button', 'See all of them with their logs'), null);
 });
 
 test('one session is deleted at once, and deleting all asks first', async () => {

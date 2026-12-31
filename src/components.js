@@ -149,9 +149,9 @@ export function mountUsage(root, options = {}) {
     usageStore,
     historyStore,
     saveFile,
-    recordUrl: (sessionId) => options.recordUrl?.({ language, sessionId }) ?? null,
     view: options.view,
     onViewChange: options.onViewChange,
+    onOpenRecord: options.onOpenRecord,
   });
   return {
     title: mounted.translate('usage.title'),

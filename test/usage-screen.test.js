@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { mountUsage } from '../src/components.js';
 import { createTranslator } from '../src/i18n/index.js';
 import { createUsageScreen } from '../src/playground/usage-screen.js';
+import { openPlaygroundStorage } from '../src/storage/playground-storage.js';
 import { roundTop } from '../src/ui/usage-chart.js';
 import { createMemoryStorage, settle, until } from './helpers/fake-browser.js';
 import { findByText, installFakeDom, texts } from './helpers/fake-dom.js';
@@ -169,7 +170,7 @@ test('a page left open over night shows the new day when someone comes back to i
   clock.now = new Date(2027, 0, 1, 9);
   dom.dispatchDocument('visibilitychange');
   await settle();
-  assert.equal(container.querySelector('.empty').textContent, 'Nothing was used in this period.');
+  assert.equal(container.querySelector('.usage-empty').querySelector('h2').textContent, 'No usage in this period');
 });
 
 test('a measure nothing was counted in has no chart, and a bar is as high as its share of the axis', async () => {
@@ -191,7 +192,7 @@ test('the CSV holds the rows of the chosen period', async () => {
 });
 
 test('deleting asks first, and then nothing is left', async () => {
-  const { container, kept, press } = await openScreen();
+  const { container, kept, press, tiles } = await openScreen();
   press('Delete all usage');
   press('Cancel');
   assert.equal(kept.rows.length, 3);
@@ -200,8 +201,22 @@ test('deleting asks first, and then nothing is left', async () => {
   press('Delete all usage');
   await settle();
   assert.equal(kept.rows.length, 0);
-  assert.equal(container.querySelector('.usage-tiles'), null);
-  assert.match(container.querySelector('.empty').textContent, /^Nothing here yet/);
+  assert.deepEqual(tiles(), ['$0.0000', '0s', '0', '-']);
+  assert.equal(container.querySelector('.usage-empty').querySelector('h2').textContent, 'No usage yet');
+});
+
+test('before anything is used the dashboard stands there with zeros, empty axes and a way to start', async () => {
+  let starts = 0;
+  const { container, press, tiles, buckets } = await openScreen({ rows: [], onStart: () => (starts += 1) });
+  assert.deepEqual(tiles(), ['$0.0000', '0s', '0', '-']);
+  assert.deepEqual(texts(container, '.usage-plot-title'), ['Cost estimate', 'Tokens', 'Conversation time']);
+  assert.deepEqual(texts(container, '.usage-tick').filter(Boolean), ['$0', '0', '0s']);
+  assert.deepEqual([buckets().length, container.querySelectorAll('.usage-segment').length], [7, 0]);
+  assert.deepEqual(texts(container.querySelector('.usage-table'), 'td'), ['No model used']);
+  press('Go to Talk');
+  assert.equal(starts, 1);
+  press('Last 30 days');
+  assert.equal(buckets().length, 30);
 });
 
 test('the saved sessions stay when the usage is deleted', async () => {
@@ -214,10 +229,12 @@ test('the saved sessions stay when the usage is deleted', async () => {
 
 test('an empty period, an empty ledger and a browser that keeps nothing are explained', async () => {
   const older = await openScreen({ rows: ROWS.slice(0, 1) });
-  assert.equal(older.container.querySelector('.empty').textContent, 'Nothing was used in this period.');
+  assert.equal(older.container.querySelector('.usage-empty').querySelector('h2').textContent, 'No usage in this period');
   assert.equal(findByText(older.container, 'button', 'Save as CSV').disabled, true);
+  older.press('Show all dates');
+  assert.equal(older.container.querySelector('.usage-empty'), null);
   const blocked = await openScreen({ rows: [], isPersistent: false });
-  assert.match(blocked.container.textContent, /does not let the page keep data/);
+  assert.match(blocked.container.textContent, /only until you leave this page/);
   assert.equal(findByText(blocked.container, 'button', 'Delete all usage'), null);
 });
 
@@ -239,7 +256,7 @@ test('the mounted page takes the language and the theme chosen in the playground
   const indexedDB = createFakeIndexedDB();
   const host = dom.shadowHost();
   const usage = mountUsage(host, { storagePrefix: 'shop', localStorage, indexedDB, theme: 'light' });
-  await until(() => host.shadowRoot.querySelector('.empty') !== null, { what: 'the page' });
+  await until(() => host.shadowRoot.querySelector('.usage-empty') !== null, { what: 'the page' });
   assert.equal(host.shadowRoot.querySelector('h1').textContent, createTranslator('ko')('usage.title'));
   assert.equal(usage.title, createTranslator('ko')('usage.title'));
   assert.equal(host.shadowRoot.querySelector('.vap').dataset.theme, 'dark');
@@ -292,13 +309,25 @@ test('the list follows the period, a date, a model and the errors, and each can 
 });
 
 test('a session opens in place with its events, and what is added while it runs follows', async () => {
-  const { container, kept, lines } = await openScreen({ records: RECORDS, recordUrl: (sessionId) => `?record=${sessionId}` });
+  const opened = [];
+  let isTalking = true;
+  const { container, kept, lines } = await openScreen({
+    records: RECORDS,
+    canOpenRecord: () => !isTalking,
+    onOpenRecord: (sessionId) => opened.push(sessionId),
+  });
   lines()[2].dispatch('click');
   await settle();
   const logTypes = () => texts(container, '.log-type');
   assert.deepEqual(logTypes(), ['setupComplete']);
   assert.equal(kept.views.at(-1).session, RECORDS[2].id);
-  assert.equal(container.querySelector('.session-detail').querySelector('a').getAttribute('href'), `?record=${RECORDS[2].id}`);
+  const openButton = findByText(container, 'button', 'Open in Talk');
+  assert.deepEqual([openButton.disabled, openButton.title], [true, 'Stop the running session to open a saved one.']);
+  isTalking = false;
+  await kept.tell();
+  assert.deepEqual([openButton.disabled, openButton.title], [false, '']);
+  openButton.dispatch('click');
+  assert.deepEqual(opened, [RECORDS[2].id]);
   assert.equal(findByText(container, 'button', 'Clear'), null, 'a saved log is deleted with its record only');
   const [detail, line] = [container.querySelector('.session-detail'), lines()[2]];
   const grown = async (eventNames, droppedEvents) => {
@@ -369,7 +398,7 @@ test('the answer to an earlier search is dropped when it comes late', async () =
   assert.match(lines()[0].textContent, /HTTP 401/);
 });
 
-test('an address with a session opens it wherever it is, and says so when it is not there', async () => {
+test('a view with a session opens it wherever it is, and says so when it is not there', async () => {
   const older = Array.from({ length: 45 }, (unused, index) =>
     usageRow({ startedAt: `2026-11-${String(1 + (index % 28)).padStart(2, '0')}T0${index % 10}:00:00` }),
   );
@@ -379,6 +408,7 @@ test('an address with a session opens it wherever it is, and says so when it is 
   assert.match(opened.textContent, /Nov 1/);
   assert.match(container.querySelector('.session-detail').textContent, /only what it cost/);
   const gone = await openScreen({ view: { session: 'unknown' } });
+  assert.equal(gone.kept.views.at(-1).session, null, 'the next visit does not look for it again');
   assert.ok(texts(gone.container, 'p').includes('That session is not in this browser.'));
   assert.equal(gone.container.querySelectorAll('p').find(({ textContent }) => textContent.startsWith('That session')).hidden, false);
 });
@@ -395,10 +425,10 @@ test('twenty sessions are listed at a time', async () => {
 test('with records only, the page lists them and says that nothing was used', async () => {
   const { container, lines } = await openScreen({ rows: [], records: RECORDS });
   assert.equal(lines().length, 3);
-  assert.equal(container.querySelector('.empty').textContent, 'Nothing was used in this period.');
+  assert.equal(container.querySelector('.usage-empty').querySelector('h2').textContent, 'No usage yet');
 });
 
-test('a filter that hides the open session closes it, so the address opens the same page again', async () => {
+test('a filter that hides the open session closes it, so the screen opens the same way again', async () => {
   const { container, kept, buckets, lines } = await openScreen({ records: RECORDS });
   lines()[3].dispatch('click');
   await settle();
@@ -408,7 +438,7 @@ test('a filter that hides the open session closes it, so the address opens the s
   assert.deepEqual([date, session], ['2026-12-31', null]);
 });
 
-test('deleting a session that cost nothing takes it out of the address too', async () => {
+test('deleting a session that cost nothing takes it out of the view too', async () => {
   const { container, kept, press, lines } = await openScreen({ records: RECORDS });
   lines()[1].dispatch('click');
   await settle();
@@ -427,4 +457,26 @@ test('taking back the date brings back the numbers of the period', async () => {
   assert.equal(heading(), 'Thursday, December 31');
   press('Thursday, December 31');
   assert.equal(heading(), 'Last 7 days');
+});
+
+test('a host keeps the view of the mounted page and opens a session in its own playground', async () => {
+  const [record] = RECORDS;
+  const storage = { localStorage: createMemoryStorage(), indexedDB: createFakeIndexedDB() };
+  await openPlaygroundStorage({ prefix: 'shop', hostStorage: storage }).history.add(record);
+  const [views, opened] = [[], []];
+  const host = dom.shadowHost();
+  const usage = mountUsage(host, {
+    storagePrefix: 'shop',
+    ...storage,
+    view: { session: record.id },
+    onViewChange: (view) => views.push(view),
+    onOpenRecord: (sessionId) => opened.push(sessionId),
+  });
+  const openButton = () => findByText(host.shadowRoot, 'button', 'Open in Talk');
+  await until(openButton, { what: 'the session of the given view' });
+  openButton().dispatch('click');
+  assert.deepEqual(opened, [record.id]);
+  findByText(host.shadowRoot, 'button', 'Today').dispatch('click');
+  assert.equal(views.at(-1).period, 'today');
+  usage.destroy();
 });

@@ -69,7 +69,6 @@ export interface PlaygroundOptions {
   localStorage?: StorageLike;
   sessionStorage?: StorageLike;
   indexedDB?: IDBFactory | null;
-  usageUrl?: string | ((target: { language: string; sessionId: string | null }) => string) | null;
   credentials?: Record<string, CredentialSource>;
   catalog?: Catalog;
   fields?: Record<string, Record<string, FieldOverride>>;
@@ -81,6 +80,7 @@ export interface PlaygroundOptions {
     history?: boolean;
     about?: boolean;
     comparison?: boolean;
+    usage?: boolean;
     dictation?: boolean;
     defaultPresets?: boolean;
     tools?: boolean;

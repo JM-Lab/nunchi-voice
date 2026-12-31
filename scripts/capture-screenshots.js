@@ -233,8 +233,8 @@ async function captureUsage(theme, baseUrl) {
       .map((row, index) => savedSession(row, { eventCount: Math.round(row.sessionSeconds / 4), notes: index === 1 ? [SAMPLE_REASON] : [] }));
     await page.evaluate(writeUsage(rows));
     await page.evaluate(`localStorage.setItem('nunchi-voice.history', ${asCode(JSON.stringify(records))})`);
-    await page.goto(`${baseUrl}?view=usage&lang=en`, { waitForApp: false });
-    await page.installAppHelpers();
+    await page.goto(`${baseUrl}?lang=en`);
+    await page.evaluate(`inApp('[data-screen="usage"]').click()`);
     await page.waitFor(`${count('.session')} > 0`);
     save(`usage-${theme}.png`, await page.screenshot());
   });

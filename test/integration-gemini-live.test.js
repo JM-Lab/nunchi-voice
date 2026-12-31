@@ -272,6 +272,32 @@ test('a reconnect in the middle of speaking into the message box does not let th
   page.pressSession();
 });
 
+test('opening another screen while speaking into the message box lets the model hear again', async (context) => {
+  const navigatorBefore = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  const { recognitions } = installFakeRecording();
+  Object.defineProperty(globalThis, 'navigator', navigatorBefore);
+  context.after(removeFakeRecording);
+  const { page, socket, microphoneTap } = await startGemini();
+  const isLastSoundSilent = () => {
+    microphoneTap.hear(ONE_SECOND_AT_48K);
+    const lastSound = socket.sent.map(({ realtimeInput }) => realtimeInput?.audio?.data).findLast(Boolean);
+    return Buffer.from(lastSound, 'base64').every((byte) => byte === 0);
+  };
+  page.part('dictate').dispatch('click');
+  await settle(5);
+  recognitions.at(-1).hear('Are you');
+  assert.equal(isLastSoundSilent(), true);
+  page
+    .part('screen-switch')
+    .querySelectorAll('button')
+    .find(({ dataset }) => dataset.screen === 'usage')
+    .dispatch('click');
+  await settle(5);
+  assert.equal(isLastSoundSilent(), false);
+  assert.equal(page.isRunning(), true);
+  page.playground.destroy();
+});
+
 test('a connection closed for silence says so and ends the session, without an error', async () => {
   const { page, socket } = await startGemini();
   callerSpeaks(socket, 'Hello');

@@ -3,8 +3,9 @@ import { createEventLogPanel } from './event-log-panel.js';
 import { messageText } from './format.js';
 import { labelWithIcon } from './icons.js';
 
-export function createSessionDetail({ translate, recordUrl, onDelete }) {
+export function createSessionDetail({ translate, canOpenRecord, onOpenRecord, onDelete }) {
   const node = element('div', { className: 'session-detail' });
+  const openButton = onOpenRecord && element('button', { type: 'button', className: 'ghost', onClick: onOpenRecord }, translate('sessions.openRecord'));
   let log = null;
   let shownEvents = 0;
 
@@ -14,7 +15,7 @@ export function createSessionDetail({ translate, recordUrl, onDelete }) {
     node.replaceChildren(
       ...record.notes.slice(1).map((note) => element('p', { className: 'session-error' }, messageText(note, translate))),
       element('div', { className: 'session-actions' }, [
-        recordUrl ? element('a', { href: recordUrl }, translate('sessions.openRecord')) : null,
+        openButton,
         element('button', { type: 'button', className: 'ghost', onClick: onDelete }, labelWithIcon('trash', translate('sessions.deleteRecord'))),
       ]),
       logBody,
@@ -29,6 +30,10 @@ export function createSessionDetail({ translate, recordUrl, onDelete }) {
       return;
     }
     if (!log) open(record);
+    if (openButton) {
+      openButton.disabled = !canOpenRecord();
+      openButton.title = openButton.disabled ? translate('history.stopFirst') : '';
+    }
     const eventTotal = (record.droppedEvents ?? 0) + record.events.length;
     if (eventTotal > shownEvents) log.add(record.events.slice(shownEvents - eventTotal));
     shownEvents = eventTotal;

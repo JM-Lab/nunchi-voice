@@ -86,11 +86,11 @@ Connection time, reply delay, interruptions, session length, tokens and a cost e
 
 The cost counts up beside the model name while you talk, each time the API reports what was used. It covers every model a session is billed for, also the one that writes down your speech. What has no known price is named and left out, never guessed.
 
-The chart button opens the **usage page**: cost, tokens and time by date and model, for today, the last 7 or 30 days, or everything. Below them is every session, with its raw log when you had it in Talk. Filter by date, model or error, search in the events, or save the numbers as CSV.
+The **Usage** screen shows it over time: cost, tokens and time by date and model, for today, the last 7 or 30 days, or everything. Below them is every session, with its raw log when you had it in Talk. Filter by date, model or error, search in the events, or save the numbers as CSV.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/JM-Lab/nunchi-voice/HEAD/docs/images/usage-dark.png">
-  <img alt="The usage page for the last 7 days: the totals, a chart of cost, tokens and time for each date with a color for each model, a table by model with the cost per minute, and the list of sessions, one of them with its error" src="docs/images/usage-light.png" width="100%">
+  <img alt="The Usage screen for the last 7 days: the totals, a chart of cost, tokens and time for each date with a color for each model, a table by model with the cost per minute, and the list of sessions, one of them with its error" src="docs/images/usage-light.png" width="100%">
 </picture>
 
 These are estimates from paid-tier prices, for what you used in this browser. On Gemini's free tier you pay nothing. A price changed, or you have your own? [Use your own prices](docs/embedding.md#use-your-own-prices).
