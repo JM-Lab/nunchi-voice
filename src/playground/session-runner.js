@@ -114,6 +114,7 @@ export function createSessionRunner({ sessionAudio, credentials, pricesFor, work
     start,
     stop,
     sendText: (text) => run.session?.sendText(text) ?? false,
+    recordApproval: (callId, approval) => run.recorder?.recordApproval(callId, approval),
     answerTool: (callId, answer) => run.session?.answerTool(callId, answer) ?? false,
     applySettings: (settings) => run.session.applySettings(settings),
     toggleSound,

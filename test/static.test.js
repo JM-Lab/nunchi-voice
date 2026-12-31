@@ -21,6 +21,7 @@ const DYNAMIC_KEY_PREFIXES = [
   'tool.say.',
   'tool.pressed.',
   'tool.decide.',
+  'tool.byButton.',
   'tools.phase.',
   'tools.approval.',
   'tools.mode.',

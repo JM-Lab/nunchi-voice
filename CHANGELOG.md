@@ -9,6 +9,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com). Versions foll
 - **Text typed over an answer in the demo no longer mixes two answers**: the answer stops where it was and is marked as interrupted, your message gets an answer of its own, and the rest of the demo conversation follows. Two answers no longer sound at once either.
 - **GPT-Live answers typed text in a bubble of its own**: on the real server, the answer to text typed over another one was added to the bubble of the first. The model may finish its phrase first, and those few words then open the new bubble.
 - **OpenAI Realtime answers text typed over an answer**: the real server refused it while it was still making the first answer, so you got an error and no reply. Now the first answer is cancelled and yours follows. When only its sound was left, that sound now stops too.
+- **A spoken no closes the question**: when the model has answered your no without calling the tool, its card loses the buttons and says "Not run" with your words, and voice mode goes back to listening. Before, the question stayed open for a minute. If you change your mind, the model asks again.
+- **A tool no longer runs on a spoken no**: any words after the question used to count as a yes when the model called the tool again. Now a no declines the call. Words that are neither, and an answer the provider sent no transcript of, make the model ask again for a clear answer, until a clear yes or the button. [What counts as a yes](README.md#tools-your-mcp-servers-by-voice).
+- **The card and the saved session say how a tool was allowed**: with the button, for once or for the session, or by voice with your words, and the same for a no. Before, only a spoken yes showed, and the saved session had neither.
 - **No empty "You" bubble**: typing over an answer of Gemini Live left one behind, and so could a sound that nobody could write down.
 
 ## 0.1.2 (2026-12-31)

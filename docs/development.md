@@ -26,7 +26,7 @@ What the real providers do, checked in Chrome with real keys.
   - It does not report when you stop speaking, so its reply delay is measured for typed messages only.
   - It has no short-lived token. A typed key is used for one request that creates the session (`POST /v1/live/sessions`), and the conversation then runs over WebRTC without it.
   - OpenAI refuses a wrong key here in a way a web page cannot read, so a wrong key shows as "could not reach the provider" with a hint to check the key.
-- **Tools** (2026-12-26). Sample tools on all three engines. A local MCP server, a spoken yes and no, and a destructive tool allowed with its button on `gemini-4-live`, `gpt-realtime-2.1-mini` and `gpt-live-1.2`. Realtime often says a few words before it calls a tool ("let me check"), and asks for your permission after the call. A yes counts from that question on.
+- **Tools** (2026-12-26). Sample tools on all three engines. A local MCP server, a spoken yes and no, and a destructive tool allowed with its button on `gemini-4-live`, `gpt-realtime-2.1-mini` and `gpt-live-1.2`. Realtime often says a few words before it calls a tool ("let me check"), and asks for your permission after the call. A yes counts from that question on. The words that count as a yes or a no are in `src/i18n/answer-words.js`.
 
 ## Develop
 

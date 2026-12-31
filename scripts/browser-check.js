@@ -7,7 +7,7 @@ import { LIVE_SCENARIO_COUNT, runLiveScenarios } from './browser-live-check.js';
 import { openPage, sleep } from './chrome.js';
 import { runLiveCheck } from './live-check.js';
 import { ORDER_TOOLS, createLocalMcpServer } from './local-mcp-server.js';
-import { asCode, startWithKey, stateIs } from './playground-page.js';
+import { SAVED_RECORDS, asCode, startWithKey, stateIs } from './playground-page.js';
 import { SUB_PATH } from './serve.js';
 
 const DESKTOP = { width: 1440, height: 900 };
@@ -609,6 +609,35 @@ async function runServerScenario(baseUrl) {
       await page.evaluate("allInApp('.tool-card')[3].querySelector('.tool-note').textContent.includes('Yes, please.')"),
       'the words that allowed a tool are not on its card',
     );
+
+    const runsBeforeNo = orders.received.length;
+    const noAnswerInProgress = "allInApp('.bubble.partial').length === 0";
+    await callFromModel('call_refused', offered[0]);
+    await page.waitFor(`${cardState(4)} === 'asked' && inApp('.voice-ask').checkVisibility()`);
+    await page.evaluate("fakeProvider.lines.answer('Shall I look it up?')");
+    await page.waitFor(noAnswerInProgress);
+    await page.evaluate("fakeProvider.lines.hear('No, not now, thanks.')");
+    await page.evaluate("fakeProvider.lines.answer('I will not look it up.')");
+    await page.waitFor("!inApp('.voice-ask').checkVisibility() && inApp('.voice-mode').dataset.status === 'listening'");
+    expect(
+      await page.evaluate(
+        "allInApp('.tool-card')[4].querySelector('.tool-decision').hidden && allInApp('.tool-card')[4].querySelector('.tool-note').textContent === 'Not run. You said \"No, not now, thanks.\"'",
+      ),
+      'a spoken no did not close the question on its card',
+    );
+    expect(orders.received.length === runsBeforeNo, 'a tool ran after a spoken no');
+    await page.evaluate("inApp('.voice-end').click()");
+    await page.waitFor(SESSION_ENDED);
+    const keptApprovals = await page.evaluate(`${SAVED_RECORDS}[0].turns.filter((turn) => turn.role === 'tool').map(({ approval }) => approval ?? null)`);
+    const pressed = { by: 'button', decision: 'once' };
+    const expectedApprovals = [
+      pressed,
+      pressed,
+      null,
+      { by: 'voice', decision: 'once', words: 'Yes, please.' },
+      { by: 'voice', decision: 'deny', words: 'No, not now, thanks.' },
+    ];
+    expect(JSON.stringify(keptApprovals) === JSON.stringify(expectedApprovals), `the saved session tells approvals wrong: ${JSON.stringify(keptApprovals)}`);
     expect(page.problems.length === 0, `console problems: ${page.problems.join(' | ')}`);
   } catch (error) {
     failures.push(`mcp server: ${error.message}`);

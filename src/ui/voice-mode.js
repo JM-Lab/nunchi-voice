@@ -1,7 +1,7 @@
 import { element } from './dom.js';
 import { iconButton, labelWithIcon } from './icons.js';
 import { createPressGuard } from './press-guard.js';
-import { approvalNote, decisionButtons, needsDecision, shownText } from './tool-card.js';
+import { answerHintText, decisionButtons, needsDecision, shownText } from './tool-card.js';
 import { createVoiceCanvas } from './voice-canvas.js';
 
 const ACTIVE_HOLD_MS = 350;
@@ -79,7 +79,7 @@ export function createVoiceMode(dialog, { translate, idFor, onLeave, onEnd, onTo
     if (asked) {
       askedName.textContent = [asked.sourceLabel, asked.toolName].filter(Boolean).join(': ');
       askedArgs.textContent = shownText(asked.args);
-      askedNote.textContent = approvalNote(asked.approvalBy, translate);
+      askedNote.textContent = answerHintText(asked.answerHint, translate);
     }
     showStatus(performance.now());
   }

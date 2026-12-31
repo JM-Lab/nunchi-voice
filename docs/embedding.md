@@ -175,7 +175,7 @@ It renders inside a Shadow DOM, so your page's CSS does not reach in and its CSS
 | `onSettingsChange` | none | called with a snapshot whenever the person changes a setting or picks a preset |
 | `onSavePreset` | none | shows a save button. The person names the preset and you get the current snapshot with its `name`; call `setPresets` to list it. |
 | `onDeletePreset` | none | shows a delete button on your presets (not the built-in ones) and hands you `{ id, name }` |
-| `onSessionEnd` | none | called with each finished session record that has at least one turn or note (no key, no audio; values under names like `password` or `token` are replaced with `[REDACTED]`) |
+| `onSessionEnd` | none | called with each finished session record that has at least one turn or note (no key, no audio; a tool call that the person allowed or declined has `approval`: `by` is `voice` or `button`, `decision` is `once`, `session`, `deny` or `none` (the question closed without a clear answer), and `words` holds what was said; values under names like `password` or `token` are replaced with `[REDACTED]`) |
 
 ## Methods
 

@@ -137,6 +137,7 @@ function mountOnce(root, config, onLanguageChange, carried) {
         onCall: (call) => {
           conversation.showToolCall(call);
           voiceMode.showToolCall(call);
+          if (call.approval) runner.recordApproval(call.callId, call.approval);
         },
       })
     : null;

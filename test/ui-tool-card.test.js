@@ -79,12 +79,25 @@ test('a stored session shows its tool calls between the turns', () => {
     notes: [],
     turns: [
       { role: 'user', text: 'Read it' },
-      { role: 'tool', text: '', name: 'files__read', args: '{"path":"a.txt"}', output: 'hello', isError: false, durationMs: 80 },
-      { role: 'tool', text: '', name: 'files__list', args: '{}' },
+      {
+        role: 'tool',
+        text: '',
+        name: 'files__read',
+        args: '{"path":"a.txt"}',
+        output: 'hello',
+        isError: false,
+        durationMs: 80,
+        approval: { by: 'voice', decision: 'once', words: 'Yes, read it.' },
+      },
+      { role: 'tool', text: '', name: 'files__list', args: '{}', approval: { by: 'button', decision: 'deny' } },
       { role: 'bot', text: 'It says hello.' },
     ],
   });
   assert.deepEqual([state(0), state(1)], ['done', 'cancelled']);
+  assert.deepEqual(
+    container.querySelectorAll('.tool-note').map((note) => note.textContent),
+    ['Allowed when you said "Yes, read it."', 'Not run. Declined with the button'],
+  );
   assert.equal(container.querySelectorAll('.bubble').length, 2);
 });
 
@@ -141,19 +154,31 @@ test('a call asked about in the conversation says how to answer, keeps its butto
   const note = (index) => cards()[index].querySelector('.tool-note');
   const buttons = (index) => cards()[index].querySelector('.tool-decision');
   panel.handle(CALL, SUMMARY);
-  panel.showToolCall({ callId: 'c1', state: 'asked', isQuestionOpen: true, approvalBy: 'voice' });
+  panel.showToolCall({ callId: 'c1', state: 'asked', isQuestionOpen: true, answerHint: 'voice' });
   panel.handle({ type: 'tool.result', callId: 'c1', output: 'Ask the user.', isError: false, state: 'asked', durationMs: 0 }, SUMMARY);
   assert.deepEqual([state(0), note(0).textContent, buttons(0).hidden], ['asked', 'You can answer by voice.', false]);
-  panel.showToolCall({ callId: 'c1', state: 'asked', isQuestionOpen: false, approvalBy: 'voice' });
+  panel.showToolCall({ callId: 'c1', state: 'asked', isQuestionOpen: false, answerHint: 'voice' });
   assert.deepEqual([buttons(0).hidden, note(0).hidden], [true, true]);
   panel.handle({ ...CALL, callId: 'c2' }, SUMMARY);
-  panel.showToolCall({ callId: 'c2', state: 'done', allowedWords: 'Yes.' });
+  panel.showToolCall({ callId: 'c2', state: 'done', approval: { by: 'voice', decision: 'once', words: 'Yes.' } });
   assert.equal(note(1).textContent, 'Allowed when you said "Yes."');
-  panel.showToolCall({ callId: 'c2', state: 'done', allowedWords: '' });
-  assert.match(note(1).textContent, /no transcript/);
+  panel.showToolCall({ callId: 'c2', state: 'done', approval: { by: 'button', decision: 'once' } });
+  assert.equal(note(1).textContent, 'Allowed with the button');
   panel.handle({ ...CALL, callId: 'c3' }, SUMMARY);
-  panel.showToolCall({ callId: 'c3', state: 'waiting', waitingFor: 'approval', approvalBy: 'button' });
+  panel.showToolCall({ callId: 'c3', state: 'waiting', waitingFor: 'approval', answerHint: 'button' });
   assert.match(note(2).textContent, /only a button/);
+});
+
+test('a question that was answered with a no loses its buttons and says that nothing ran, and what was said', () => {
+  const { panel, cards } = setup();
+  const note = () => cards()[0].querySelector('.tool-note');
+  panel.handle(CALL, SUMMARY);
+  panel.showToolCall({ callId: 'c1', state: 'asked', isQuestionOpen: true, answerHint: 'yesOrNo' });
+  assert.equal(note().textContent, 'Say yes or no, or press a button.');
+  panel.showToolCall({ callId: 'c1', state: 'asked', isQuestionOpen: false, approval: { by: 'voice', decision: 'deny', words: 'No, not now, thanks.' } });
+  assert.deepEqual([cards()[0].querySelector('.tool-decision').hidden, note().textContent], [true, 'Not run. You said "No, not now, thanks."']);
+  panel.showToolCall({ callId: 'c1', state: 'asked', isQuestionOpen: false, approval: { by: 'voice', decision: 'none', words: '' } });
+  assert.equal(note().textContent, 'Not run.');
 });
 
 test('a card shows the real name of a tool whose sent name had to change', () => {

@@ -3,7 +3,7 @@ import { secondsText } from './format.js';
 import { icon, iconButton } from './icons.js';
 
 const SETTLED_STATES = ['done', 'failed', 'declined', 'cancelled', 'asked'];
-const APPROVAL_HINTS = { voice: 'tool.sayIt', button: 'tool.buttonOnly' };
+const ANSWER_HINTS = { voice: 'tool.sayIt', button: 'tool.buttonOnly', yesOrNo: 'tool.yesOrNo' };
 const DECISIONS = [
   { decision: 'once', className: 'primary' },
   { decision: 'session', className: '' },
@@ -31,8 +31,14 @@ export function decisionButtons({ translate, pressGuard, onDecide }) {
   );
 }
 
-export function approvalNote(approvalBy, translate) {
-  return APPROVAL_HINTS[approvalBy] ? translate(APPROVAL_HINTS[approvalBy]) : '';
+export function answerHintText(answerHint, translate) {
+  return ANSWER_HINTS[answerHint] ? translate(ANSWER_HINTS[answerHint]) : '';
+}
+
+function approvalText({ by, decision, words }, translate) {
+  if (by === 'button') return translate(`tool.byButton.${decision}`);
+  if (decision === 'once') return translate('tool.allowedBy', { words });
+  return words ? translate('tool.notRunBy', { words }) : translate('tool.notRun');
 }
 
 export function needsDecision({ waitingFor, isQuestionOpen }) {
@@ -100,7 +106,7 @@ export function createToolCard({ translate, name, args, pressGuard, onDecide = (
     wire.root,
   ]);
   let isSettled = false;
-  let approval = { isQuestionOpen: false, approvalBy: null, allowedWords: null };
+  let shown = { isQuestionOpen: false, answerHint: null, approval: null };
 
   function showState(state, durationMs) {
     const time = secondsText(durationMs, translate);
@@ -115,22 +121,21 @@ export function createToolCard({ translate, name, args, pressGuard, onDecide = (
   }
 
   function showApproval(waitingFor) {
-    const { isQuestionOpen, approvalBy, allowedWords } = approval;
+    const { isQuestionOpen, answerHint, approval } = shown;
     const isUndecided = needsDecision({ waitingFor, isQuestionOpen });
     if (isUndecided && decisionRow.hidden) pressGuard.restart();
     decisionRow.hidden = !isUndecided;
-    if (allowedWords) showNote(translate('tool.allowedBy', { words: allowedWords }));
-    else if (allowedWords === '') showNote(translate('tool.allowedByVoice'));
-    else showNote(isUndecided ? approvalNote(approvalBy, translate) : '');
+    if (isUndecided) showNote(answerHintText(answerHint, translate));
+    else showNote(approval ? approvalText(approval, translate) : '');
   }
 
   function update({
     state,
     toolName = null,
     waitingFor = null,
-    isQuestionOpen = approval.isQuestionOpen,
-    approvalBy = approval.approvalBy,
-    allowedWords = approval.allowedWords,
+    isQuestionOpen = shown.isQuestionOpen,
+    answerHint = shown.answerHint,
+    approval = shown.approval,
     sourceLabel = '',
     durationMs = null,
     output,
@@ -144,7 +149,7 @@ export function createToolCard({ translate, name, args, pressGuard, onDecide = (
     if (output !== undefined) resultBlock.show(output);
     if (trace) wire.give(trace);
     if (state === 'failed' && reason && reason !== 'toolError') wire.open();
-    approval = { isQuestionOpen, approvalBy, allowedWords };
+    shown = { isQuestionOpen, answerHint, approval };
     showApproval(waitingFor);
     if (isSettled) return;
     isSettled = SETTLED_STATES.includes(state);

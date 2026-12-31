@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createTranslator } from '../src/i18n/index.js';
 import { createToolShelf } from '../src/playground/tool-shelf.js';
+import { createManualClock } from './helpers/manual-clock.js';
 import { createFakeElement, createFakeInspector } from './helpers/fake-inspector.js';
 
 const LOCAL_URL = 'http://localhost:3001/mcp';
@@ -124,13 +125,14 @@ test('a tool can be turned off or made to ask, and the short name of its server 
 const CANCEL = { name: 'cancel', inputSchema: { type: 'object', properties: {} }, annotations: {} };
 const DELETE = { name: 'delete', inputSchema: { type: 'object', properties: {} }, annotations: { destructiveHint: true } };
 
-async function newTalk({ isTalking = () => true, hasLiveModel, tools = [CANCEL, DELETE] } = {}) {
+async function newTalk({ isTalking = () => true, hasLiveModel, tools = [CANCEL, DELETE], clock = createManualClock() } = {}) {
   const said = [];
   const talk = newShelf({
     servers: [{ key: 'local', name: 'Local', url: LOCAL_URL, tools }],
     toolSetup: savedSetup,
     isTalking,
     hasLiveModel,
+    clock,
     onSay: (text) => {
       said.push(text);
       talk.shelf.handle({ type: 'user.final', turnId: `typed-${said.length}`, text, typed: true }, () => {});
@@ -154,11 +156,11 @@ test('while a person talks, the model is told to ask, and a spoken yes lets the 
   await call('c1', 'cancel');
   assert.deepEqual([answers.get('c1').state, answers.get('c1').isError], ['asked', false]);
   assert.match(answers.get('c1').output, /Ask the user/);
-  assert.deepEqual([shown('c1').isQuestionOpen, shown('c1').approvalBy], [true, 'voice']);
+  assert.deepEqual([shown('c1').isQuestionOpen, shown('c1').answerHint], [true, 'voice']);
   hear(MODEL_ASKS, { type: 'user.final', turnId: 'u2', text: 'Yes.' });
   assert.equal(inspector.requests.length, 0);
   await call('c2', 'cancel');
-  assert.deepEqual([answers.get('c2').state, shown('c2').allowedWords], ['done', 'Yes.']);
+  assert.deepEqual([answers.get('c2').state, shown('c2').approval], ['done', { by: 'voice', decision: 'once', words: 'Yes.' }]);
   assert.equal(shown('c1').isQuestionOpen, false);
   assert.equal(inspector.requests.length, 1);
 });
@@ -181,26 +183,28 @@ test('the button of an open question answers for the person, in words the model 
   await call('c2', 'cancel');
   await call('c3', 'cancel');
   assert.deepEqual([answers.get('c2').state, answers.get('c3').state], ['done', 'done']);
+  for (const callId of ['c1', 'c2', 'c3']) assert.deepEqual(shown(callId).approval, { by: 'button', decision: 'session' }, callId);
   const refused = await newTalk();
   await refused.call('c1', 'cancel');
   refused.shelf.decide('c1', 'deny');
   assert.deepEqual(refused.said, ['No, do not do that.']);
+  assert.deepEqual(refused.shown('c1').approval, { by: 'button', decision: 'deny' });
 });
 
 test('a destructive tool is told apart as not done yet, and a spoken yes does not run it', async () => {
   const { call, hear, shown, answers, said, shelf, inspector } = await newTalk();
   await call('c1', 'delete');
   assert.match(answers.get('c1').output, /has not run.*press the button/);
-  assert.deepEqual([shown('c1').state, shown('c1').isQuestionOpen, shown('c1').approvalBy], ['asked', true, 'button']);
+  assert.deepEqual([shown('c1').state, shown('c1').isQuestionOpen, shown('c1').answerHint], ['asked', true, 'button']);
   hear(MODEL_ASKS, { type: 'user.final', turnId: 'u2', text: 'Yes.' });
   await call('c2', 'delete');
-  assert.deepEqual([shown('c2').waitingFor, shown('c2').approvalBy, shown('c1').isQuestionOpen, inspector.requests.length], ['approval', 'button', false, 0]);
+  assert.deepEqual([shown('c2').waitingFor, shown('c2').answerHint, shown('c1').isQuestionOpen, inspector.requests.length], ['approval', 'button', false, 0]);
   shelf.decide('c2', 'deny');
   await call('c3', 'delete');
   shelf.decide('c3', 'once');
   assert.deepEqual(said, ['I pressed the allow button on the screen. Go ahead now.']);
   await call('c4', 'delete');
-  assert.deepEqual([answers.get('c4').state, shown('c4').allowedWords, inspector.requests.length], ['done', null, 1]);
+  assert.deepEqual([answers.get('c4').state, shown('c4').approval, inspector.requests.length], ['done', { by: 'button', decision: 'once' }, 1]);
 });
 
 test('a button pressed for one tool is no answer to the question about another', async () => {
@@ -236,9 +240,65 @@ test('a destructive tool does not hold up a person who types to a live model eit
   typing.shelf.endSession();
 });
 
+test('a tool that runs without asking has no approval to show', async () => {
+  const { call, answers, shown } = await newTalk({ tools: [ECHO] });
+  await call('c1', 'echo');
+  assert.deepEqual([answers.get('c1').state, shown('c1').approval], ['done', undefined]);
+});
+
 test('while nobody talks, a tool that asks waits for the button', async () => {
   const typing = await newTalk({ isTalking: () => false });
   await typing.call('c1', 'cancel');
-  assert.deepEqual([typing.shown('c1').waitingFor, typing.shown('c1').approvalBy], ['approval', null]);
+  assert.deepEqual([typing.shown('c1').waitingFor, typing.shown('c1').answerHint], ['approval', null]);
   typing.shelf.endSession();
+});
+
+const settled = () => new Promise((resolve) => setTimeout(resolve));
+
+test('after a spoken no the card closes with the words when the model has answered, and a new call asks again', async () => {
+  const { call, hear, shown, answers, inspector } = await newTalk();
+  await call('c1', 'cancel');
+  hear(MODEL_ASKS, { type: 'audio.out.end', turnId: 'b1' }, { type: 'user.final', turnId: 'u2', text: 'No, not now, thanks.' });
+  hear({ type: 'bot.partial', turnId: 'b2', delta: 'I will not cancel it.' }, { type: 'audio.out.end', turnId: 'b2' });
+  assert.deepEqual([shown('c1').isQuestionOpen, shown('c1').approval], [false, { by: 'voice', decision: 'deny', words: 'No, not now, thanks.' }]);
+  await call('c2', 'cancel');
+  assert.deepEqual([answers.get('c2').state, shown('c2').isQuestionOpen, inspector.requests.length], ['asked', true, 0]);
+});
+
+test('a model that calls the tool although the person said no is told that the call was declined', async () => {
+  const { call, hear, shown, answers, inspector } = await newTalk();
+  await call('c1', 'cancel');
+  hear(MODEL_ASKS, { type: 'user.final', turnId: 'u2', text: 'No, not now, thanks.' });
+  await call('c2', 'cancel');
+  assert.deepEqual([answers.get('c2').state, shown('c2').approval.words, inspector.requests.length], ['declined', 'No, not now, thanks.', 0]);
+  assert.equal(shown('c1').isQuestionOpen, false);
+});
+
+test('the model asks for a clear answer after every unclear one, until a yes, and none of them runs the tool', async () => {
+  const clock = createManualClock();
+  const { call, hear, shown, answers, inspector } = await newTalk({ clock });
+  await call('c1', 'cancel');
+  hear(MODEL_ASKS, { type: 'user.partial', turnId: 'u2', delta: 'Order seven.' });
+  await call('c2', 'cancel');
+  assert.deepEqual([shown('c1').isQuestionOpen, shown('c2').waitingFor, shown('c2').answerHint], [false, 'approval', 'yesOrNo']);
+  clock.advance(1500);
+  await settled();
+  assert.deepEqual([answers.get('c2').state, shown('c2').isQuestionOpen], ['asked', true]);
+  assert.match(answers.get('c2').output, /did not catch a clear answer.*"yes, go ahead"/);
+  hear({ ...MODEL_ASKS, turnId: 'b2' }, { type: 'user.final', turnId: 'u3', text: 'Order seven.' });
+  await call('c3', 'cancel');
+  assert.deepEqual([answers.get('c3').state, answers.get('c3').output, inspector.requests.length], ['asked', answers.get('c2').output, 0]);
+  hear({ ...MODEL_ASKS, turnId: 'b3' }, { type: 'user.final', turnId: 'u4', text: 'Yes.' });
+  await call('c4', 'cancel');
+  assert.deepEqual([answers.get('c4').state, shown('c3').isQuestionOpen, inspector.requests.length], ['done', false, 1]);
+});
+
+test('a call that is taken back while it waits for words does not lose the yes', async () => {
+  const { call, hear, answers, inspector } = await newTalk();
+  await call('c1', 'cancel');
+  hear(MODEL_ASKS, { type: 'vad.start', turnId: 'u2' });
+  await call('c2', 'cancel');
+  hear({ type: 'tool.cancel', callIds: ['c2'] }, { type: 'user.final', turnId: 'u2', text: 'Yes.' });
+  await call('c3', 'cancel');
+  assert.deepEqual([answers.get('c2').state, answers.get('c3').state, inspector.requests.length], ['cancelled', 'done', 1]);
 });

@@ -73,6 +73,23 @@ test('a tool call is kept between the turns with its arguments, a shortened resu
   assert.equal('output' in turns[2], false, 'a call nobody answered stays without a result');
 });
 
+test('how a tool call was allowed is kept with it: by voice with the words, or with a button', () => {
+  const recorder = createRecorder();
+  recorder.recordEvent({ type: 'tool.call', callId: 'c1', name: 'cancel', args: {} }, NO_LATENCY);
+  recorder.recordEvent({ type: 'tool.call', callId: 'c2', name: 'cancel', args: {} }, NO_LATENCY);
+  recorder.recordApproval('c1', { by: 'voice', decision: 'once', words: 'Yes, my password: hunter22' });
+  recorder.recordApproval('c2', { by: 'button', decision: 'session' });
+  recorder.recordApproval('gone', { by: 'button', decision: 'once' });
+  const { turns } = recorder.finish({ summary: { sessionSeconds: 3 }, cost: null });
+  assert.deepEqual(
+    turns.map((turn) => turn.approval),
+    [
+      { by: 'voice', decision: 'once', words: 'Yes, my password: [REDACTED]' },
+      { by: 'button', decision: 'session' },
+    ],
+  );
+});
+
 test('raw events are kept without audio or empty messages, long strings are cut and only the latest are kept', () => {
   const recorder = createRecorder();
   recorder.recordRaw({ direction: 'client', message: { setup: { model: 'models/gemini-3.8-live' } }, at: 12.4 });

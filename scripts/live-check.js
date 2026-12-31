@@ -219,6 +219,7 @@ async function spokenNo({ page, orders }) {
   await page.evaluate(`scriptedMicrophone.say(${JSON.stringify(orders.clipUrl('no'))})`);
   await page.waitFor(`${FINISHED_ANSWERS} > ${answersBefore}`, { timeoutMs: ANSWER_TIMEOUT_MS });
   if (toolCallsAt(orders, INVOICE_TOOL).length) throw new Error('the tool ran after a spoken no');
+  await page.waitFor(`${cardsOf(INVOICE_TOOL)}.at(-1).querySelector('.tool-decision').hidden`, { timeoutMs: ANSWER_TIMEOUT_MS });
   return `asked "${question}", heard "${await page.evaluate(HEARD_WORDS)}", did not run it, answered "${await page.evaluate(ANSWER_WORDS)}"`;
 }
 

@@ -35,6 +35,11 @@ export function createSessionRecorder({ startedAt, connectionMode, platformId, a
     Object.assign(turns.get(`tool:${callId}`) ?? {}, { output: toolText(output), isError, state, durationMs: Math.round(durationMs) });
   }
 
+  function recordApproval(callId, approval) {
+    const turn = turns.get(`tool:${callId}`);
+    if (turn) turn.approval = { ...approval };
+  }
+
   function recordEvent(event, summary) {
     if (event.type === 'user.partial') turnFor(event.turnId, 'user').text += event.delta;
     if (event.type === 'bot.partial') turnFor(event.turnId, 'bot').text += event.delta;
@@ -85,5 +90,5 @@ export function createSessionRecorder({ startedAt, connectionMode, platformId, a
     return withoutRecordSecrets(record, secrets);
   }
 
-  return { recordEvent, recordRaw, isEmpty, finish };
+  return { recordEvent, recordApproval, recordRaw, isEmpty, finish };
 }

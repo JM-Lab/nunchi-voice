@@ -1,3 +1,5 @@
+import { ANSWER_WORDS } from '../i18n/answer-words.js';
+import { createAnswerReader } from '../lib/answer-meaning.js';
 import { systemClock } from '../lib/clock.js';
 import { createSampleTools } from '../lib/sample-tools.js';
 import { createSpokenApproval } from '../lib/spoken-approval.js';
@@ -45,7 +47,7 @@ export function createToolShelf({
     approve: decideOn,
   });
 
-  const spoken = createSpokenApproval({ clock, onClose: showAgain });
+  const spoken = createSpokenApproval({ clock, meaningOf: createAnswerReader(ANSWER_WORDS), onClose: noteClosedQuestion });
   const servers = createServerScreen({ proxy, ...screen });
 
   function sourceOf(sourceId) {
@@ -67,13 +69,19 @@ export function createToolShelf({
     });
   }
 
+  function notePress(callId, decision) {
+    noteApproval(callId, { approval: { by: 'button', decision } });
+  }
+
   function takeAnswer({ callId }, { decision, words }) {
-    noteApproval(callId, { allowedWords: words ?? null });
+    if (decision === 'laterClearly') noteApproval(callId, { answerHint: 'yesOrNo' });
+    else if (words === undefined) notePress(callId, decision);
+    else noteApproval(callId, { approval: { by: 'voice', decision, words } });
     return decision;
   }
 
-  function askByButton(call, isButtonOnly) {
-    noteApproval(call.callId, { approvalBy: isButtonOnly ? 'button' : null });
+  function askOnScreen(call, answerHint) {
+    noteApproval(call.callId, { answerHint });
     showAgain(call.callId);
     return waitForButton(call);
   }
@@ -82,29 +90,55 @@ export function createToolShelf({
     const call = { ...madeCall, tool };
     const isButtonOnly = tool.annotations.destructiveHint === true;
     const isModelAsking = isTalking() || (isButtonOnly && hasLiveModel());
-    if (!isModelAsking) return askByButton(call, isButtonOnly);
+    const buttonHint = isButtonOnly ? 'button' : null;
+    if (!isModelAsking) return askOnScreen(call, buttonHint);
     const answer = spoken.answerTo(call);
     if (answer) return takeAnswer(call, answer);
     if (!spoken.isAsked(call)) {
-      noteApproval(call.callId, { approvalBy: isButtonOnly ? 'button' : 'voice' });
+      noteApproval(call.callId, { answerHint: isButtonOnly ? 'button' : 'voice' });
       spoken.ask(call, { isButtonOnly });
       return isButtonOnly ? 'laterOnScreen' : 'later';
     }
     const isReplyComing = spoken.whenAnswered(call, (lateAnswer) => undecided.get(call.callId)?.resolve(takeAnswer(call, lateAnswer)));
-    if (isReplyComing) return waitForButton(call);
+    if (isReplyComing) return askOnScreen(call, 'yesOrNo');
     spoken.drop(call);
-    return askByButton(call, isButtonOnly);
+    return askOnScreen(call, buttonHint);
   }
 
   function showAgain(callId) {
     if (madeCalls.has(callId)) noteCall(madeCalls.get(callId));
   }
 
+  function noteClosedQuestion(callId, refusal) {
+    if (refusal) noteApproval(callId, { approval: { by: 'voice', ...refusal } });
+    showAgain(callId);
+  }
+
+  function noteDecided({ callId, state }) {
+    const waiting = undecided.get(callId);
+    undecided.delete(callId);
+    if (waiting && state === 'declined') spoken.drop(waiting.call);
+  }
+
+  function noteAllowedForSession({ callId, sourceId, toolName }) {
+    if (approvals.get(callId)?.approval) return;
+    const entry = proxy.entries().find((candidate) => candidate.sourceId === sourceId && candidate.tool.name === toolName);
+    if (entry?.mode === 'ask') notePress(callId, 'session');
+  }
+
+  function cancel(callId) {
+    const waiting = undecided.get(callId);
+    undecided.delete(callId);
+    if (waiting) spoken.stopWaiting(waiting.call);
+    proxy.cancel(callId);
+  }
+
   function noteCall(call) {
     const { callId, sourceId } = call;
-    if (call.waitingFor !== 'approval') undecided.delete(callId);
     const source = sourceOf(sourceId);
     madeCalls.set(callId, call);
+    if (call.waitingFor !== 'approval') noteDecided(call);
+    if (call.state === 'running') noteAllowedForSession(call);
     onCall({
       ...call,
       ...approvals.get(callId),
@@ -120,8 +154,10 @@ export function createToolShelf({
   }
 
   function decide(callId, decision) {
+    notePress(callId, decision);
     const waiting = undecided.get(callId);
     if (waiting) {
+      undecided.delete(callId);
       spoken.drop(waiting.call);
       waiting.resolve(decision);
       return;
@@ -129,7 +165,7 @@ export function createToolShelf({
     const modelHasToKnow = spoken.decide(callId, decision);
     showAgain(callId);
     if (!modelHasToKnow) return;
-    const place = approvals.get(callId)?.approvalBy === 'button' ? 'pressed' : 'say';
+    const place = approvals.get(callId)?.answerHint === 'button' ? 'pressed' : 'say';
     isTellingDecision = true;
     onSay(translate(`tool.${place}.${decision === 'deny' ? 'deny' : 'allow'}`));
     isTellingDecision = false;
@@ -146,7 +182,7 @@ export function createToolShelf({
   function handle(event, answer) {
     if (!isTellingDecision) spoken.hear(event);
     if (event.type === 'tool.call') run(event, answer);
-    if (event.type === 'tool.cancel') event.callIds.forEach(proxy.cancel);
+    if (event.type === 'tool.cancel') event.callIds.forEach(cancel);
   }
 
   const ownTools = readPageTools(pageTools);

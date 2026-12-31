@@ -1,7 +1,7 @@
 export type ToolMode = 'auto' | 'ask' | 'off';
 export type SourceApproval = 'hint' | 'ask' | 'auto';
 export type SourcePhase = 'idle' | 'connecting' | 'needsSignIn' | 'ready' | 'failed';
-export type ApprovalDecision = 'once' | 'session' | 'later' | 'laterOnScreen' | 'deny';
+export type ApprovalDecision = 'once' | 'session' | 'later' | 'laterClearly' | 'laterOnScreen' | 'deny';
 export type CallState = 'waiting' | 'running' | 'done' | 'failed' | 'declined' | 'cancelled' | 'asked';
 
 export interface ToolAnnotations {

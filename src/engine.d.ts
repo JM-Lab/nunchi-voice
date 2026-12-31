@@ -159,6 +159,7 @@ export function createSessionRecorder(options: {
   tools?: SessionTool[];
 }): {
   recordEvent(event: SessionEvent, summary: MetricsSummary): void;
+  recordApproval(callId: string, approval: { by: 'voice' | 'button'; decision: 'once' | 'session' | 'deny' | 'none'; words?: string }): void;
   recordRaw(entry: RawEntry): void;
   isEmpty(): boolean;
   finish(result: { summary: MetricsSummary; cost: number | null }): Record<string, unknown>;
