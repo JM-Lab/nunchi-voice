@@ -94,7 +94,7 @@
     "globals": "17.15.1",
     "mcp-inspector-web": "0.1.6",
     "prettier": "3.10.3",
-    "typescript": "5.9.3"
+    "typescript": "7.1.2"
   },
   "publishConfig": {
     "access": "public"
