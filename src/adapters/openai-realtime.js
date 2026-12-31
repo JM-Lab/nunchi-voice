@@ -2,6 +2,7 @@ import { LANGUAGE_CODES, OPENAI_REALTIME_DATA } from '../data/engines.js';
 import { addTokenUsage, tokenCost } from '../lib/prices.js';
 import { createRealtimeMockScript } from './mock/realtime-script.js';
 import {
+  askForTextResponse,
   createToolReplies,
   functionCallEvent,
   functionCallOutput,
@@ -17,6 +18,7 @@ import {
 const VAD_TYPES = ['server_vad', 'semantic_vad'];
 const CALLS_PATH = '/v1/realtime/calls';
 const UNLIMITED_OUTPUT_TOKENS = 'inf';
+const NOTHING_TO_CANCEL = 'response_cancel_not_active';
 
 const FIELDS = [
   {
@@ -185,8 +187,18 @@ async function exchangeSdp({ http, credential, request, offerSdp, sendLogged }) 
   return answerSdp;
 }
 
-function textMessages(text) {
-  return [{ type: 'conversation.item.create', item: { type: 'message', role: 'user', content: [{ type: 'input_text', text }] } }, { type: 'response.create' }];
+function isSounding(state) {
+  return [...state.audioStartedResponses].some((responseId) => !state.endedResponses.has(responseId));
+}
+
+function cutAnswerMessages(state) {
+  if (state.toolReplies.openResponses.size > 0) return [{ type: 'response.cancel' }, { type: 'output_audio_buffer.clear' }];
+  return isSounding(state) ? [{ type: 'output_audio_buffer.clear' }] : [];
+}
+
+function textMessages(text, state) {
+  const item = { type: 'message', role: 'user', content: [{ type: 'input_text', text }] };
+  return [...cutAnswerMessages(state), { type: 'conversation.item.create', item }, ...askForTextResponse(state.toolReplies)];
 }
 
 function interruptMessages({ itemId, playedMs }) {
@@ -334,7 +346,7 @@ function normalize(message, state) {
     case 'response.done':
       return responseDoneEvents(message.response, state);
     case 'error':
-      return failureEvents(message.error);
+      return message.error?.code === NOTHING_TO_CANCEL ? [] : failureEvents(message.error);
     default:
       return [];
   }

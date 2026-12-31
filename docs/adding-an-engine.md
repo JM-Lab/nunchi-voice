@@ -34,7 +34,7 @@ An adapter exports one value. This is all the shared code reads.
 | `fields` | The settings. The screen draws the form from these alone. The **i** beside a field shows the text `help.<field key>`, or the one its `helpKey` names when the field works differently on this engine |
 | `openRequest(settings, { tools })` | The request that opens the connection, with the tools declared in the provider's shape when there are any (2.1.1). It never holds a key |
 | `updateMessages(settings)` | Messages that change settings during a session (when `liveSettings` is true) |
-| `textMessages(text, state)` | Messages for typed text (when `textInput` is true). If the server does not say what cut an answer, note in `state` that text was typed over it (`noteTypedText` in `turns.js`) |
+| `textMessages(text, state)` | Messages for typed text (when `textInput` is true). If the server does not say what cut an answer, note in `state` that text was typed over it (`noteTypedText` in `turns.js`). If the server refuses a new answer while it makes one, cancel that one here and ask for the new one in `replyMessages`, as OpenAI Realtime does |
 | `interruptMessages({ itemId, playedMs })` | Messages to send when an answer is cut (`interrupted`). An empty list if the server truncates by itself |
 | `createState()`, `normalize(message, state, at)` | Turns a server message into a list of normalized events. An unknown message gives an empty list |
 | `accumulateUsage`, `estimateCost` | Adds up usage and prices it. For token pricing, use `addTokenUsage` and `tokenCost` from `src/lib/prices.js` |
@@ -79,7 +79,7 @@ When to let the model go on is the part that goes wrong. If one response makes t
 
 ### 2.2 The demo script (`src/adapters/mock/<engine>-script.js`)
 
-It plays the conversation in `src/i18n/mock-content.js` in the shape of the messages the engine really sends. The demo and the tests run this script through the same session code. An engine that takes typed text answers it in `reply`. Wrap each exchange in `turnEntries` (`timeline.js`), with the messages the server sends when an answer is cut: text typed over an answer then cuts it, and the rest of the conversation waits until the typed text is answered. With `farewellMessages`, also return the last event that answers the farewell. When the request declares the tool named in `toolScene`, the script starts with that scene: it makes the call, waits for the answer, speaks the result (or `failedBot` after an error) and carries on with the conversation.
+It plays the conversation in `src/i18n/mock-content.js` in the shape of the messages the engine really sends. The demo and the tests run this script through the same session code. An engine that takes typed text answers it in `reply`. Wrap each exchange in `turnEntries` (`timeline.js`), with the messages the server sends when an answer is cut: text typed over an answer then cuts it, and the rest of the conversation waits until the typed text is answered. When the adapter cancels the answer with a message of its own, say which one it is in `cancelsAnswer(message)`. With `farewellMessages`, also return the last event that answers the farewell. When the request declares the tool named in `toolScene`, the script starts with that scene: it makes the call, waits for the answer, speaks the result (or `failedBot` after an error) and carries on with the conversation.
 
 ### 2.3 Registration and data
 

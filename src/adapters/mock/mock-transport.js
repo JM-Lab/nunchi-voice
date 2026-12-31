@@ -47,10 +47,15 @@ export function createMockTransport({ script, clock = systemClock }) {
     return entries.map((entry) => ({ ...entry, delayMs: entry.delayMs + delayMs }));
   }
 
-  function giveWayTo(reply) {
+  function cutOpenAnswer() {
     const unspoken = takePending((entry) => entry.isAnswer && hasBegun(entry));
-    const laterTurns = takePending((entry) => entry.turn && !hasBegun(entry));
     const cutTurns = new Set(unspoken.map((entry) => entry.turn).filter((turn) => begunAnswers.has(turn)));
+    return [...cutTurns].flatMap((turn) => turn.cutEntries);
+  }
+
+  function giveWayTo(reply) {
+    const cutEntries = cutOpenAnswer();
+    const laterTurns = takePending((entry) => entry.turn && !hasBegun(entry));
     const callerDoneMs = lastDelayMs(pendingEntries((entry) => entry.turn));
     const newTurns = postponed(
       reply.filter((entry) => entry.turn),
@@ -58,12 +63,7 @@ export function createMockTransport({ script, clock = systemClock }) {
     );
     const nextTurnMs = lastDelayMs(newTurns) + TALK_GOES_ON_AFTER_MS;
     const firstLaterMs = Math.min(...laterTurns.map((entry) => entry.delayMs));
-    return [
-      ...[...cutTurns].flatMap((turn) => turn.cutEntries),
-      ...reply.filter((entry) => !entry.turn),
-      ...newTurns,
-      ...postponed(laterTurns, Math.max(0, nextTurnMs - firstLaterMs)),
-    ];
+    return [...cutEntries, ...reply.filter((entry) => !entry.turn), ...newTurns, ...postponed(laterTurns, Math.max(0, nextTurnMs - firstLaterMs))];
   }
 
   function open(request, sessionHandlers) {
@@ -73,6 +73,7 @@ export function createMockTransport({ script, clock = systemClock }) {
   }
 
   function send(message) {
+    if (script.cancelsAnswer?.(message)) schedule(cutOpenAnswer());
     const reply = script.reply(message);
     schedule(reply.some((entry) => entry.isAnswer) ? giveWayTo(reply) : reply);
   }

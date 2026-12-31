@@ -95,6 +95,11 @@ function installFakeProviders(acceptedKey, clientSecret, geminiToken) {
     deliver: (message) => provider.send(message),
     isTypedText: (message) => message.type === 'conversation.item.create' && message.item.type === 'message',
     isTypedRequest: (message) => message.type === 'response.create',
+    isCut: (message) => message.type === 'output_audio_buffer.clear',
+    refusal: {
+      type: 'error',
+      error: { code: 'conversation_already_has_active_response', message: 'Conversation already has an active response in progress' },
+    },
     toolAnswersIn: (message) => (message.item?.type === 'function_call_output' ? 1 : 0),
     continuesAfterTools: (message) => message.type === 'response.create',
     callTools() {
@@ -112,16 +117,22 @@ function installFakeProviders(acceptedKey, clientSecret, geminiToken) {
     answer(words) {
       answerCount += 1;
       const responseId = `resp_alone_${answerCount}`;
+      const doneAs = (status) => ({ type: 'response.done', response: { id: responseId, status, usage: REALTIME_USAGE } });
+      const madeToTheEnd = [
+        { type: 'response.output_audio.done', response_id: responseId },
+        { type: 'response.output_audio_transcript.done', response_id: responseId, transcript: words },
+        doneAs('completed'),
+      ];
+      const isLong = words === REHEARSAL.longAnswer;
       return toneAnswer(
         [
+          { type: 'response.created', response: { id: responseId, status: 'in_progress' } },
           { type: 'response.output_audio_transcript.delta', response_id: responseId, delta: words },
           { type: 'output_audio_buffer.started', response_id: responseId },
-          { type: 'response.output_audio.done', response_id: responseId },
-          { type: 'response.output_audio_transcript.done', response_id: responseId, transcript: words },
-          { type: 'response.done', response: { id: responseId, status: 'completed', usage: REALTIME_USAGE } },
+          ...(isLong ? [] : madeToTheEnd),
         ],
-        [{ type: 'output_audio_buffer.stopped', response_id: responseId }],
-        [{ type: 'output_audio_buffer.stopped', response_id: responseId }],
+        [...(isLong ? madeToTheEnd : []), { type: 'output_audio_buffer.stopped', response_id: responseId }],
+        [{ type: 'output_audio_buffer.cleared', response_id: responseId }, ...(isLong ? [doneAs('cancelled')] : [])],
       );
     },
   };
@@ -187,7 +198,12 @@ function installFakeProviders(acceptedKey, clientSecret, geminiToken) {
     }
     if (lines.isTypedText(message) && JSON.stringify(message).includes('Use your tools')) toolStage = 'asked';
     if (lines.isTypedText(message)) typedAnswer = JSON.stringify(message).includes('tell a story') ? REHEARSAL.longAnswer : REHEARSAL.typedAnswer;
+    if (lines.isCut?.(message)) cutOpenAnswer(lines.deliver);
     if (!lines.isTypedRequest(message)) return;
+    if (lines.refusal && openAnswer) {
+      lines.deliver(lines.refusal);
+      return;
+    }
     cutOpenAnswer(lines.deliver);
     if (toolStage === 'asked') {
       toolStage = 'called';

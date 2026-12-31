@@ -169,5 +169,5 @@ export function createRealtimeMockScript({ dialogue, typedReply, toolScene, voic
     return [];
   }
 
-  return { opening, reply };
+  return { opening, reply, cancelsAnswer: (message) => message.type === 'response.cancel' };
 }

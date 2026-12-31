@@ -139,7 +139,7 @@ test('a failed response and a failed transcription show the reason without endin
 });
 
 test('typed text becomes a user message and a request for a response, and a truncate carries the played time', () => {
-  assert.deepEqual(openaiRealtimeAdapter.textMessages('hello'), [
+  assert.deepEqual(openaiRealtimeAdapter.textMessages('hello', openaiRealtimeAdapter.createState()), [
     { type: 'conversation.item.create', item: { type: 'message', role: 'user', content: [{ type: 'input_text', text: 'hello' }] } },
     { type: 'response.create' },
   ]);
@@ -147,6 +147,50 @@ test('typed text becomes a user message and a request for a response, and a trun
     { type: 'conversation.item.truncate', item_id: 'item_2', content_index: 0, audio_end_ms: 1235 },
   ]);
   assert.equal(openaiRealtimeAdapter.interruptMessages({ itemId: 'item_2', playedMs: -5 })[0].audio_end_ms, 0);
+});
+
+function answerInProgress() {
+  const state = openaiRealtimeAdapter.createState();
+  const receive = (message) => ({
+    events: openaiRealtimeAdapter.normalize(message, state).map((event) => event.type),
+    replies: openaiRealtimeAdapter.replyMessages(message, state).map((reply) => reply.type),
+  });
+  const type = () => openaiRealtimeAdapter.textMessages('hello', state).map((message) => message.type);
+  receive({ type: 'response.created', response: { id: 'resp_1' } });
+  receive({ type: 'output_audio_buffer.started', response_id: 'resp_1' });
+  return { receive, type };
+}
+
+const doneAs = (status) => ({ type: 'response.done', response: { id: 'resp_1', status } });
+const CLEARED = { type: 'output_audio_buffer.cleared', response_id: 'resp_1' };
+
+test('text typed over an answer cancels it, and a new one is asked for once the server has let go of the first', () => {
+  const { receive, type } = answerInProgress();
+  const cutAndSend = ['response.cancel', 'output_audio_buffer.clear', 'conversation.item.create'];
+  assert.deepEqual(type(), cutAndSend);
+  assert.deepEqual(type(), cutAndSend, 'a second text waits for the same answer');
+  assert.deepEqual(receive(CLEARED), { events: [], replies: [] });
+  const cancelled = receive(doneAs('cancelled'));
+  assert.deepEqual(cancelled.events.slice(0, 2), ['interrupted', 'audio.out.end']);
+  assert.deepEqual(cancelled.replies, ['response.create'], 'both texts get one answer');
+  receive({ type: 'response.created', response: { id: 'resp_2' } });
+  assert.deepEqual(receive({ type: 'response.done', response: { id: 'resp_2', status: 'completed' } }).replies, []);
+});
+
+test('text typed when only the sound of an answer is left stops the sound and asks right away', () => {
+  const { receive, type } = answerInProgress();
+  receive(doneAs('completed'));
+  assert.deepEqual(type(), ['output_audio_buffer.clear', 'conversation.item.create', 'response.create']);
+  assert.deepEqual(receive(CLEARED).events, ['interrupted', 'audio.out.end']);
+  assert.deepEqual(type(), ['conversation.item.create', 'response.create'], 'nothing sounds any more');
+});
+
+test('a cancel that comes too late is no error, and the text still gets its answer', () => {
+  const { receive, type } = answerInProgress();
+  type();
+  assert.deepEqual(receive(doneAs('completed')).replies, ['response.create']);
+  assert.deepEqual(receive({ type: 'error', error: { code: 'response_cancel_not_active', message: 'Cancellation failed' } }).events, []);
+  assert.deepEqual(receive({ type: 'error', error: { code: 'server_error', message: 'Overloaded' } }).events, ['error']);
 });
 
 test('the transcript events fill the bubbles, with typed output as text', () => {

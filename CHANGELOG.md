@@ -8,6 +8,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com). Versions foll
 
 - **Text typed over an answer in the demo no longer mixes two answers**: the answer stops where it was and is marked as interrupted, your message gets an answer of its own, and the rest of the demo conversation follows. Two answers no longer sound at once either.
 - **GPT-Live answers typed text in a bubble of its own**: on the real server, the answer to text typed over another one was added to the bubble of the first. The model may finish its phrase first, and those few words then open the new bubble.
+- **OpenAI Realtime answers text typed over an answer**: the real server refused it while it was still making the first answer, so you got an error and no reply. Now the first answer is cancelled and yours follows. When only its sound was left, that sound now stops too.
 - **No empty "You" bubble**: typing over an answer of Gemini Live left one behind, and so could a sound that nobody could write down.
 
 ## 0.1.2 (2026-12-31)

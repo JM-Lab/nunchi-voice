@@ -125,6 +125,25 @@ test('typed text becomes a user message and asks for a response', async () => {
   page.pressSession();
 });
 
+test('text typed over an answer cuts it and is answered in a bubble of its own', async () => {
+  const { page, channel } = await startRealtime();
+  callerSpeaks(channel, 'item_1', 'Tell me a long story');
+  channel.deliver({ type: 'response.created', response: { id: 'resp_1' } });
+  modelStarts(channel, 'resp_1', 'Once upon a time');
+  page.say('Just say pong');
+  assert.deepEqual(channel.sentTypes(), ['response.cancel', 'output_audio_buffer.clear', 'conversation.item.create']);
+  channel.deliver({ type: 'output_audio_buffer.cleared', response_id: 'resp_1' });
+  channel.deliver({ type: 'response.done', response: { id: 'resp_1', status: 'cancelled', usage: USAGE } });
+  assert.equal(channel.sentTypes().at(-1), 'response.create');
+  channel.deliver({ type: 'response.created', response: { id: 'resp_2' } });
+  modelStarts(channel, 'resp_2', 'Po');
+  modelFinishes(channel, 'resp_2', 'Pong');
+  assert.deepEqual(page.bubbleTexts('bot'), ['Once upon a time', 'Pong']);
+  assert.deepEqual(page.bubbleTexts('user'), ['Tell me a long story', 'Just say pong']);
+  assert.ok(page.tags().includes('interrupted'));
+  page.pressSession();
+});
+
 test('speech over an answer marks it interrupted, and the server does the cutting', async () => {
   const { page, channel } = await startRealtime();
   callerSpeaks(channel, 'item_1', 'Tell me a long story');
