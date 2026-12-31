@@ -1,4 +1,5 @@
 import { ACCEPTED_KEY, FAKE_PROVIDERS_SCRIPT, ISSUED_SECRETS } from './browser-fake-providers.js';
+import { SCRIPTED_RECOGNITION, SPOKEN_WORDS } from './browser-fake-recognition.js';
 import { openPage, sleep } from './chrome.js';
 import { SAVED_RECORDS, SAVED_USAGE, click, setField } from './playground-page.js';
 
@@ -6,7 +7,6 @@ const DESKTOP = { width: 1440, height: 900 };
 const LAPTOP = { width: 1024, height: 768 };
 const PHONE = { width: 390, height: 800, mobile: true, scale: 2 };
 const SMALL_PHONE = { width: 360, height: 740, mobile: true, scale: 2 };
-const SPOKEN_WORDS = 'Are you open on the weekend?';
 const AUDIBLE_SAMPLE = 1000;
 const RECORDING_MS = 2500;
 const BETWEEN_STEPS_MS = 620;
@@ -16,21 +16,6 @@ const TWO_PROFILES = [
   ['google', 'gemini-4-live'],
   ['openai', 'gpt-realtime-2.1'],
 ];
-
-const SCRIPTED_RECOGNITION = `
-  class ScriptedRecognition extends EventTarget {
-    static available = async () => 'unavailable';
-    start(track) {
-      if (track?.kind !== 'audio') throw new Error('the recognition was started without the recorded track');
-    }
-    stop() {
-      const result = Object.assign([{ transcript: ${JSON.stringify(SPOKEN_WORDS)} }], { isFinal: true });
-      this.dispatchEvent(Object.assign(new Event('result'), { resultIndex: 0, results: [result] }));
-      this.dispatchEvent(new Event('end'));
-    }
-    abort() {}
-  }
-  window.SpeechRecognition = ScriptedRecognition;`;
 
 const IS_IDLE = "inApp('.compare .composer button[type=submit]').checkVisibility()";
 const LANE_COUNT = "allInApp('.compare-lane').length";

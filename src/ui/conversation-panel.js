@@ -3,6 +3,7 @@ import { messageText } from './format.js';
 import { iconButton, labelWithIcon } from './icons.js';
 import { createPressGuard } from './press-guard.js';
 import { createToolCard } from './tool-card.js';
+import { createVoiceInputButton } from './voice-input-button.js';
 
 const DISCONNECT_KEYS = { idle: 'disconnect.idle', expired: 'disconnect.expired', content: 'disconnect.content' };
 const ENDED_STATES = ['closed', 'failed'];
@@ -12,19 +13,28 @@ function recordedToolState({ isError, state }) {
   return state ?? (isError ? 'failed' : 'done');
 }
 
-export function createConversationPanel(container, { translate, onSendText, onVoiceMode, onToolDecision, onToolOpen, onToolTrace }) {
+export function createConversationPanel(container, { translate, onSendText, onType, dictation = null, onVoiceMode, onToolDecision, onToolOpen, onToolTrace }) {
   const bubbles = new Map();
   const toolCards = new Map();
   const pressGuard = createPressGuard();
   const list = element('div', { className: 'messages' });
   const emptyNote = element('p', { className: 'empty' });
-  const textInput = element('input', { type: 'text', placeholder: translate('conversation.textPlaceholder') });
+  const textInput = element('input', { type: 'text', placeholder: translate('conversation.textPlaceholder'), onInput: onType });
   const sendLabel = translate('conversation.send');
   const sendButton = element(
     'button',
     { type: 'submit', className: 'primary icon-button', title: sendLabel },
     labelWithIcon('send', sendLabel, { textHidden: true }),
   );
+  const dictateButton = createVoiceInputButton({
+    startLabel: translate('dictation.start'),
+    stopLabel: translate('dictation.stop'),
+    part: 'dictate',
+    onStart: dictation?.onStart,
+    onStop: dictation?.onStop,
+  });
+  const dictationProblem = element('p', { className: 'hint strong', role: 'alert', hidden: true });
+  const dictationHint = element('p', { className: 'hint', hidden: true });
   const unsupportedNote = element('p', { className: 'hint', hidden: true }, translate('conversation.textUnsupported'));
   const form = element(
     'form',
@@ -32,21 +42,29 @@ export function createConversationPanel(container, { translate, onSendText, onVo
       className: 'composer',
       onSubmit: (event) => {
         event.preventDefault();
-        if (onSendText(textInput.value)) textInput.value = '';
+        if (!isDictating && onSendText(textInput.value)) textInput.value = '';
       },
     },
-    [textInput, sendButton],
+    [textInput, dictateButton.root, sendButton],
   );
   const voiceButton = onVoiceMode
     ? iconButton('rings', translate('voice.open'), { className: 'icon-button voice-open', part: 'voice-open', onClick: onVoiceMode })
     : null;
   container.replaceChildren(
     list,
-    element('div', { className: 'composer-area' }, [unsupportedNote, element('div', { className: 'composer-row' }, [voiceButton, form].filter(Boolean))]),
+    element('div', { className: 'composer-area' }, [
+      unsupportedNote,
+      element('div', { className: 'composer-row' }, [voiceButton, form].filter(Boolean)),
+      dictationProblem,
+      dictationHint,
+    ]),
   );
   const workingNote = element('p', { className: 'system-note working', role: 'status' }, translate('conversation.working'));
   const standbyNote = element('p', { className: 'system-note neutral standby', role: 'status' }, translate('conversation.standby'));
+  let canType = false;
+  let isDictating = false;
   list.append(emptyNote);
+  dictateButton.root.hidden = true;
 
   function scrollToEnd() {
     list.scrollTop = list.scrollHeight;
@@ -178,8 +196,34 @@ export function createConversationPanel(container, { translate, onSendText, onVo
 
   function setTextInput({ supported, enabled }) {
     unsupportedNote.hidden = supported;
-    textInput.disabled = !supported || !enabled;
-    sendButton.disabled = !supported || !enabled;
+    canType = supported && enabled;
+    showWhatCanBeTyped();
+  }
+
+  function showWhatCanBeTyped() {
+    textInput.disabled = !canType;
+    textInput.readOnly = isDictating;
+    dictateButton.root.disabled = !canType && !isDictating;
+    sendButton.disabled = !canType || isDictating;
+  }
+
+  function showNote(note, text) {
+    note.textContent = text;
+    note.hidden = !text;
+  }
+
+  function showDictation({ isOffered, isListening, isPreparing, placeholder, problemText, hintText }) {
+    isDictating = isListening || isPreparing;
+    dictateButton.show({ isOffered, isListening, isPreparing });
+    textInput.placeholder = placeholder || translate('conversation.textPlaceholder');
+    showNote(dictationProblem, problemText);
+    showNote(dictationHint, hintText);
+    showWhatCanBeTyped();
+  }
+
+  function write(text) {
+    textInput.value = text;
+    textInput.scrollLeft = textInput.scrollWidth;
   }
 
   function setIdleHint(text, { link = null, action = null } = {}) {
@@ -210,5 +254,5 @@ export function createConversationPanel(container, { translate, onSendText, onVo
     for (const note of notes) showError(note);
   }
 
-  return { handle, reset, setTextInput, setIdleHint, showNotice, showRecord, showToolCall };
+  return { handle, reset, setTextInput, setIdleHint, showNotice, showRecord, showToolCall, showDictation, write, text: () => textInput.value };
 }

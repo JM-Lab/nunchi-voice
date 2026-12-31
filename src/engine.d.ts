@@ -77,7 +77,7 @@ export interface Transport {
   open(request: unknown, handlers: Record<string, (...args: any[]) => void>): void;
   send(message: unknown): void;
   close(): void;
-  setMicrophoneMuted?(muted: boolean): void;
+  setMicrophoneMuted?(muted: boolean, options?: { keepsAwake?: boolean }): void;
 }
 
 export interface CostPart {

@@ -1,4 +1,5 @@
 import { ACCEPTED_KEY, FAKE_PROVIDERS_SCRIPT, ISSUED_SECRETS, REFUSED_KEY } from './browser-fake-providers.js';
+import { SCRIPTED_RECOGNITION, SPOKEN_WORDS } from './browser-fake-recognition.js';
 import { openPage } from './chrome.js';
 import {
   AUDIBLE_DECIBELS,
@@ -257,10 +258,47 @@ async function failuresAreReadable(page, expect) {
   await checkNoSecretsKept(page, expect);
 }
 
+const SESSION_TRACK_IS_ON = 'openedStreams[0].getAudioTracks()[0].enabled';
+
+async function speakingIntoTheMessageBox(page, expect) {
+  await page.evaluate(`(() => {
+    window.openedStreams = [];
+    const open = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+    navigator.mediaDevices.getUserMedia = async (constraints) => {
+      openedStreams.push(await open(constraints));
+      return openedStreams.at(-1);
+    };
+  })()`);
+  await page.evaluate(chooseModel('openai', 'gpt-realtime-2.1'));
+  await startWithKey(page, ACCEPTED_KEY);
+  await page.waitFor(stateIs('ready'));
+  await page.evaluate(click('dictate'));
+  await page.waitFor("inApp('[part=\"dictate\"]').dataset.muted === 'true'");
+  expect(!(await page.evaluate(SESSION_TRACK_IS_ON)), 'the model still hears what is said into the message box');
+  expect(await page.evaluate('inApp(\'[part="mic-toggle"]\').disabled'), 'the microphone of the session could be opened while speaking into the box');
+  expect(await page.evaluate('document.documentElement.scrollWidth <= innerWidth'), 'speaking into the box made the page wider than the screen');
+  await page.evaluate(click('dictate'));
+  await page.waitFor("inApp('[part=\"dictate\"]').dataset.muted === 'false'");
+  expect((await page.evaluate("inApp('.composer input').value")) === SPOKEN_WORDS, 'the spoken words are not in the message box');
+  expect(await page.evaluate(SESSION_TRACK_IS_ON), 'the model does not hear again afterwards');
+  expect(await page.evaluate("openedStreams[1].getAudioTracks()[0].readyState === 'ended'"), 'the microphone of the message box stayed open');
+  expect(!(await page.evaluate("fakeProvider.receivedTypes().includes('response.create')")), 'the words were sent without being asked');
+  await page.evaluate("inApp('.composer').requestSubmit()");
+  await page.waitFor("fakeProvider.receivedTypes().includes('response.create')");
+  expect(
+    (await page.evaluate("fakeProvider.received.find((message) => message.type === 'conversation.item.create').item.content[0].text")) === SPOKEN_WORDS,
+    'the spoken words did not arrive as a typed message',
+  );
+  await page.evaluate(click('session-toggle'));
+  await page.waitFor(stateIs('closed'));
+  await checkNoSecretsKept(page, expect);
+}
+
 const LIVE_SCENARIOS = [
   { name: 'realtime over real webrtc', viewport: DESKTOP, language: 'en', run: realtimeOverWebRtc },
   { name: 'gpt-live over real webrtc', viewport: LAPTOP, language: 'en', run: gptLiveOverWebRtc },
   { name: 'gemini over a socket with the real microphone worklet', viewport: PHONE, language: 'en', run: geminiOverWebSocket },
+  { name: 'speaking into the message box', viewport: PHONE, language: 'ko', run: speakingIntoTheMessageBox },
   { name: 'live failures', viewport: DESKTOP, language: 'en', run: failuresAreReadable },
 ];
 
@@ -269,7 +307,7 @@ async function runLiveScenario(scenario, baseUrl) {
   const expect = (condition, message) => {
     if (!condition) failures.push(`${scenario.name}: ${message}`);
   };
-  const page = await openPage({ ...scenario.viewport, fakeMicrophone: true, initScript: FAKE_PROVIDERS_SCRIPT });
+  const page = await openPage({ ...scenario.viewport, fakeMicrophone: true, initScript: `${FAKE_PROVIDERS_SCRIPT}${SCRIPTED_RECOGNITION}` });
   try {
     await page.goto(`${baseUrl}?lang=${scenario.language}`);
     await scenario.run(page, expect);

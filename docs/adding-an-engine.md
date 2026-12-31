@@ -92,7 +92,7 @@ It plays the conversation in `src/i18n/mock-content.js` in the shape of the mess
 
 ### 2.4 A new connection, only when needed
 
-For OpenAI's WebRTC way (exchange SDP, then receive events over a data channel), `liveTransport: 'openai-webrtc'` and `webrtc.exchangeSdp` are enough. Otherwise add a file in `src/transports/` and a line in `LIVE_TRANSPORTS`. A transport has `open(request, handlers)`, `send(message)`, `close()`, `setMicrophoneMuted(muted)` and `capabilities.serverTruncates`. Checking credentials and explaining what is missing is shared code (`src/transports/credential.js`).
+For OpenAI's WebRTC way (exchange SDP, then receive events over a data channel), `liveTransport: 'openai-webrtc'` and `webrtc.exchangeSdp` are enough. Otherwise add a file in `src/transports/` and a line in `LIVE_TRANSPORTS`. A transport has `open(request, handlers)`, `send(message)`, `close()`, `setMicrophoneMuted(muted, { keepsAwake })` (with `keepsAwake` the server must not take the pause for an abandoned session, so send silence if it would) and `capabilities.serverTruncates`. Checking credentials and explaining what is missing is shared code (`src/transports/credential.js`).
 
 ## 3. Checking it
 

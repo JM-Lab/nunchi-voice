@@ -36,7 +36,7 @@ export function createSessionBar({ parts, translate, demoShown, onToggleSession,
     button.dataset.muted = String(muted);
   }
 
-  function renderMutes({ soundMuted, micMuted, micAvailable }) {
+  function renderMutes({ soundMuted, micMuted, micAvailable, micHeld }) {
     renderMute(parts.soundToggle, {
       muted: soundMuted,
       iconName: soundMuted ? 'speakerOff' : 'speaker',
@@ -48,6 +48,7 @@ export function createSessionBar({ parts, translate, demoShown, onToggleSession,
       label: translate(micMuted ? 'audio.unmuteMic' : 'audio.muteMic'),
     });
     parts.micToggle.hidden = !micAvailable;
+    parts.micToggle.disabled = micHeld;
   }
 
   function renderConnection({ connectionMode, sessionActive }) {

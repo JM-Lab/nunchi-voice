@@ -8,8 +8,10 @@ const recognitionClass = () => globalThis.SpeechRecognition ?? globalThis.webkit
 
 const isUnplugged = (track) => track.readyState === 'ended';
 
-export function canRecordQuestions() {
-  return Boolean(globalThis.MediaRecorder && recognitionClass() && globalThis.navigator?.mediaDevices?.getUserMedia);
+const recognizesGivenTrack = () => typeof recognitionClass()?.available === 'function';
+
+export function canRecordSpeech() {
+  return Boolean(globalThis.MediaRecorder && recognizesGivenTrack() && globalThis.navigator?.mediaDevices?.getUserMedia);
 }
 
 export async function recognizesOnDevice(language) {
@@ -104,14 +106,14 @@ function startRecording(stream) {
   return { stop };
 }
 
-export function startQuestionRecorder({ stream, language, isOnDevice, onText, onBroken, clock = systemClock }) {
+export function startSpeechRecorder({ stream, language, isOnDevice, keepsSound, onText, onBroken, clock = systemClock }) {
   const [track] = stream.getTracks();
-  const recording = startRecording(stream);
+  const recording = keepsSound ? startRecording(stream) : null;
   const recognition = startRecognition({ track, language, isOnDevice, onText, onBroken, clock });
   track.addEventListener('ended', onBroken);
 
   async function stop() {
-    const [heard, recorded] = await Promise.all([recognition.stop(), recording.stop()]);
+    const [heard, recorded] = await Promise.all([recognition.stop(), recording?.stop()]);
     stream.getTracks().forEach((track) => track.stop());
     return { ...heard, ...recorded };
   }

@@ -188,16 +188,26 @@ test('muting stops the chunks and tells the server the stream paused; close rele
   const sentBefore = socket.sent.length;
   capture.onChunk('UENN');
   assert.equal(socket.sent.length, sentBefore);
+  transport.setMicrophoneMuted(true, { keepsAwake: true });
+  assert.equal(socket.sent.length, sentBefore, 'a pause that stays awake is not told as the end of the sound');
+  capture.onChunk('UENNUA==');
+  assert.equal(socket.sent.at(-1).realtimeInput.audio.data, 'AAAAAA==');
   transport.close();
   assert.ok(socket.closed && capture.stopped && microphone.track.stopped);
+  const sentAtTheEnd = socket.sent.length;
+  transport.setMicrophoneMuted(true);
+  assert.equal(socket.sent.length, sentAtTheEnd, 'nothing is sent on a closed connection');
 });
 
 test('a server close becomes a readable error and a text frame is read too', async () => {
-  const { socket, messages, errors } = await openTransport();
+  const { transport, socket, messages, errors } = await openTransport();
   socket.fire('message', { data: '{"setupComplete":{}}' });
   assert.deepEqual(messages, [{ setupComplete: {} }]);
   socket.fire('close', { code: 1007, reason: 'API key not valid' });
   assert.deepEqual(errors, ['WebSocket 1007: API key not valid']);
+  const sentBefore = socket.sent.length;
+  transport.setMicrophoneMuted(true);
+  assert.equal(socket.sent.length, sentBefore);
 });
 
 test('the first microphone chunk tells the session when the audio stream started', async () => {

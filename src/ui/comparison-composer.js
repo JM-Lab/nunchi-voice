@@ -1,5 +1,6 @@
 import { element, focusedIn } from './dom.js';
 import { iconButton, labelWithIcon } from './icons.js';
+import { createVoiceInputButton } from './voice-input-button.js';
 
 export function createComparisonComposer(container, { translate, onSend, onRecord, onStopRecording, onDropClip, onDraft, onStop, onSkip }) {
   const status = element('span', { className: 'compare-status-text', role: 'status' });
@@ -8,9 +9,12 @@ export function createComparisonComposer(container, { translate, onSend, onRecor
   const dropButton = iconButton('trash', translate('compare.dropRecording'), { onClick: onDropClip });
   const heardSoFar = element('span', { className: 'compare-heard', role: 'status' });
   const input = element('input', { type: 'text', onInput: () => onDraft(input.value) });
-  const recordButton = iconButton('mic', translate('compare.record'), {
+  const recordButton = createVoiceInputButton({
+    startLabel: translate('compare.record'),
+    stopLabel: translate('compare.stopRecording'),
     part: 'compare-record',
-    onClick: () => (isRecording ? onStopRecording() : onRecord()),
+    onStart: onRecord,
+    onStop: onStopRecording,
   });
   const sendLabel = translate('conversation.send');
   const sendButton = element(
@@ -30,19 +34,9 @@ export function createComparisonComposer(container, { translate, onSend, onRecor
         onSend();
       },
     },
-    [clipBadge, heardSoFar, input, dropButton, recordButton, sendButton, stopButton],
+    [clipBadge, heardSoFar, input, dropButton, recordButton.root, sendButton, stopButton],
   );
   const statusRow = element('div', { className: 'compare-status' }, [status, skipButton]);
-  let isRecording = false;
-
-  function showRecordButton(recording) {
-    if (isRecording === recording) return;
-    isRecording = recording;
-    const label = translate(recording ? 'compare.stopRecording' : 'compare.record');
-    recordButton.replaceChildren(...labelWithIcon(recording ? 'stop' : 'mic', label, { textHidden: true }));
-    recordButton.title = label;
-    recordButton.dataset.muted = String(recording);
-  }
 
   function focusAction() {
     (stopButton.hidden ? sendButton : stopButton).focus();
@@ -53,7 +47,6 @@ export function createComparisonComposer(container, { translate, onSend, onRecor
     const focused = focusedIn(container);
     status.textContent = statusText;
     skipButton.hidden = !isBusy;
-    showRecordButton(recording);
     clipBadge.hidden = !clipText || recording;
     clipBadge.replaceChildren(...(clipText ? labelWithIcon('mic', clipText) : []));
     dropButton.hidden = !clipText || recording;
@@ -63,8 +56,7 @@ export function createComparisonComposer(container, { translate, onSend, onRecor
     input.placeholder = label;
     input.setAttribute('aria-label', label);
     if (input.value !== draft) input.value = draft;
-    recordButton.hidden = !canRecord || isBusy;
-    recordButton.setAttribute('aria-disabled', String(isPreparing));
+    recordButton.show({ isOffered: canRecord && !isBusy, isListening: recording, isPreparing });
     sendButton.hidden = isBusy;
     sendButton.disabled = recording || isPreparing;
     stopButton.hidden = !isBusy;

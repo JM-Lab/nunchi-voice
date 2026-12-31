@@ -169,6 +169,21 @@ test('a muted speaker stays muted after the session, and the microphone mute sta
   runner.stop({ immediate: true });
 });
 
+test('a held microphone stays closed until it is let go, whatever its own mute says', () => {
+  const { clock, runner, start } = runnerFor('gemini-live');
+  start();
+  clock.advance(1000);
+  runner.holdMicrophone(true);
+  assert.deepEqual([runner.micMuted(), runner.isMicrophoneHeld()], [true, true]);
+  runner.toggleMicrophone();
+  runner.holdMicrophone(false);
+  assert.deepEqual([runner.micMuted(), runner.isMicrophoneHeld()], [true, false], 'the mute of the person is kept');
+  runner.stop({ immediate: true });
+  start();
+  assert.equal(runner.micMuted(), false);
+  runner.stop({ immediate: true });
+});
+
 test('stopping while still connecting leaves no record and nothing scheduled', () => {
   const { clock, seen, runner, start } = runnerFor('gemini-live');
   start();

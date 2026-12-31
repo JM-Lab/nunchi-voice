@@ -105,6 +105,7 @@ test('options get defaults, a storage that throws is tolerated, and features are
     history: true,
     about: true,
     comparison: true,
+    dictation: true,
     defaultPresets: true,
     tools: true,
     sampleTools: true,

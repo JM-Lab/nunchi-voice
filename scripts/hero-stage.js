@@ -1,6 +1,6 @@
 export const HERO_STAGE = { width: 1200, height: 700, scale: 1.4 };
 
-const ADDRESS = 'aljal.kr/nunchi';
+const ADDRESS = 'jmlabdev.com/nunchi';
 const DESKTOP = { width: 1040, height: 660, shownWidth: 852 };
 const PHONE = { width: 390, height: 760, shownWidth: 250 };
 const SCALING_SEAM = 4;

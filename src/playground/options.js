@@ -8,6 +8,7 @@ const FEATURE_DEFAULTS = {
   history: true,
   about: true,
   comparison: true,
+  dictation: true,
   defaultPresets: true,
   tools: true,
   sampleTools: true,

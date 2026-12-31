@@ -34,7 +34,7 @@ async function recorded(draft, { words = '', lastWords = '' } = {}) {
 test('a recording is written down from the recorded microphone, trimmed, and kept with its words', async () => {
   const { draft } = draftWith();
   await draft.record();
-  assert.equal(draft.current().phase, 'recording');
+  assert.equal(draft.current().phase, 'listening');
   const [recognition] = fake.recognitions;
   assert.deepEqual(recognition.tracks, fake.microphones, 'it never listens to another microphone');
   assert.equal(recognition.lang, 'ko-KR');
@@ -56,13 +56,13 @@ test('a recording without words is kept for typing them, and one without speech 
   assert.deepEqual([unread.text, unread.problemKey, Boolean(unread.clip)], ['', 'compare.noText', true]);
   fake.recording.bytes = SILENCE;
   const silent = await recorded(draftWith().draft);
-  assert.deepEqual([silent.problemKey, silent.clip, silent.canRecord], ['compare.noSpeech', null, true]);
+  assert.deepEqual([silent.problemKey, silent.clip, silent.canListen], ['dictation.noSpeech', null, true]);
 });
 
 test('words without any recorded sound mean another microphone was heard, so voice is off', async () => {
   fake.recording.bytes = SILENCE;
   const elsewhere = await recorded(draftWith().draft, { words: 'someone else' });
-  assert.deepEqual([elsewhere.problemKey, elsewhere.canRecord], ['compare.voiceUnusable', false]);
+  assert.deepEqual([elsewhere.problemKey, elsewhere.canListen], ['dictation.unusable', false]);
 });
 
 test('recognition that fails or ends at once turns voice off, and a pause does not', async () => {
@@ -70,7 +70,7 @@ test('recognition that fails or ends at once turns voice off, and a pause does n
   await failing.record();
   fake.recognitions.at(-1).fire('error', { error: 'network' });
   await settle();
-  assert.deepEqual([failing.current().phase, failing.current().canRecord], ['typing', false]);
+  assert.deepEqual([failing.current().phase, failing.current().canListen], ['typing', false]);
 
   const { draft: ending } = draftWith();
   await ending.record();
@@ -84,7 +84,7 @@ test('recognition that fails or ends at once turns voice off, and a pause does n
   fake.recognitions.at(-1).fire('error', { error: 'no-speech' });
   fake.recognitions.at(-1).fire('end');
   assert.equal(fake.recognitions.at(-1).tracks.length, 2, 'it listens on');
-  assert.equal(pausing.current().phase, 'recording');
+  assert.equal(pausing.current().phase, 'listening');
   pausing.clear();
 });
 
@@ -107,7 +107,7 @@ test('a question that was typed first is only replaced by a recording that has s
   draft.write('A long question');
   fake.recording.bytes = SILENCE;
   const silent = await recorded(draft);
-  assert.deepEqual([silent.text, silent.problemKey], ['A long question', 'compare.noSpeech']);
+  assert.deepEqual([silent.text, silent.problemKey], ['A long question', 'dictation.noSpeech']);
   fake.recording.bytes = SPOKEN;
   const unread = await recorded(draft);
   assert.deepEqual([unread.text, unread.problemKey, Boolean(unread.clip)], ['A long question', '', true]);
@@ -126,8 +126,8 @@ test('a microphone that goes away ends the recording with what was heard, and vo
   await settle();
   clock.advance(2000);
   await settle();
-  const { phase, canRecord, text } = draft.current();
-  assert.deepEqual([phase, canRecord, text], ['typing', true, 'Are you']);
+  const { phase, canListen, text } = draft.current();
+  assert.deepEqual([phase, canListen, text], ['typing', true, 'Are you']);
 });
 
 test('a refused microphone gives its reason, and an old browser offers typing only', async () => {

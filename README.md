@@ -11,7 +11,7 @@ Talk to **Gemini Live**, **OpenAI Realtime** and **GPT-Live** in one browser tab
 Let the model use your **MCP servers**, local or remote, and allow each action by voice or with a button.<br>
 No server in between, no signup: your key goes straight from your browser to the provider. Works on desktop and mobile.
 
-<a href="https://aljal.kr/nunchi"><img src="docs/try.svg" alt="Try Nunchi Voice now at aljal.kr/nunchi, with your own key" width="340" height="52"></a>
+<a href="https://jmlabdev.com/nunchi"><img src="docs/try.svg" alt="Try Nunchi Voice now at jmlabdev.com/nunchi, with your own key" width="340" height="52"></a>
 
 No key yet? [Get a free Gemini key](https://aistudio.google.com/apikey), or play the demo without one.
 
@@ -22,9 +22,9 @@ No key yet? [Get a free Gemini key](https://aistudio.google.com/apikey), or play
 [![MIT license](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 ![Free to try](https://img.shields.io/badge/Gemini%20Live-free%20tier-brightgreen)
 
-**[Try it now](https://aljal.kr/nunchi)** ([한국어](https://aljal.kr/ko/nunchi)) | [How it works](#how-it-works) | [What you get](#what-you-get) | [Use it](#use-it) | [Engines](#engines) | [Your API key](#your-api-key) | [Embed it](docs/embedding.md) | [Changelog](CHANGELOG.md) | [Report&nbsp;a&nbsp;bug](https://github.com/JM-Lab/nunchi-voice/issues/new/choose)
+**[Try it now](https://jmlabdev.com/nunchi)** ([한국어](https://jmlabdev.com/ko/nunchi)) | [How it works](#how-it-works) | [What you get](#what-you-get) | [Use it](#use-it) | [Engines](#engines) | [Your API key](#your-api-key) | [Embed it](docs/embedding.md) | [Changelog](CHANGELOG.md) | [Report&nbsp;a&nbsp;bug](https://github.com/JM-Lab/nunchi-voice/issues/new/choose)
 
-<a href="https://aljal.kr/nunchi"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/JM-Lab/nunchi-voice/HEAD/docs/images/hero-dark.gif"><img alt="Nunchi Voice playing the same conversation on a desktop and a phone. On the desktop, the words come in under the waveform of the model's voice, beside the settings, the metrics and the raw event log. On the phone, voice mode: a flame and rings that move with the voice, with a caption. The person cuts in, and the answer stops" src="docs/images/hero-light.gif" width="100%"></picture></a>
+<a href="https://jmlabdev.com/nunchi"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/JM-Lab/nunchi-voice/HEAD/docs/images/hero-dark.gif"><img alt="Nunchi Voice playing the same conversation on a desktop and a phone. On the desktop, the words come in under the waveform of the model's voice, beside the settings, the metrics and the raw event log. On the phone, voice mode: a flame and rings that move with the voice, with a caption. The person cuts in, and the answer stops" src="docs/images/hero-light.gif" width="100%"></picture></a>
 
 <sub>The demo: a recorded sample conversation in Gemini Live's real message format. No key needed, and nothing is sent to any API.</sub>
 
@@ -67,6 +67,8 @@ The system prompt, language and pause settings follow you from Gemini to OpenAI 
 
 One tap clears the screen and leaves a flame and rings that move with the real audio: the model's voice and yours. Captions are one more tap away.
 
+To write a message without typing it, press the microphone beside the message box and speak. Your words appear in the box for you to correct and send, and the model does not hear you while you speak into it.
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/JM-Lab/nunchi-voice/HEAD/docs/images/voice-dark.png">
   <img alt="Voice mode: the logo's flame in the middle with a mouth of sound bars, a ring that ripples with the model's voice, an inner ring for your microphone, the status Speaking, an optional caption, and buttons for captions and ending the call" src="docs/images/voice-light.png" width="100%">
@@ -102,7 +104,7 @@ Open **Compare**, add the models you want, each with its own settings, and ask o
   <img alt="The Compare screen: three models side by side, each with its answers to the same questions, and below them the script and a table of reply delays and costs" src="docs/images/compare-light.png" width="100%">
 </picture>
 
-Recording a question needs a browser that can recognize speech while it records, such as Chrome on a desktop. Elsewhere you type.
+Recording a question, like speaking into the message box, needs a browser that can recognize speech from the microphone it is given: Chrome, Edge or Firefox on a computer. Elsewhere you type.
 
 ### Tools: your MCP servers, by voice
 
@@ -131,7 +133,7 @@ No server yet? Turn on **Sample tools**, in the demo too. The connection window,
 
 ### On a phone
 
-Open [aljal.kr/nunchi](https://aljal.kr/nunchi) on your phone. The three panels become tabs, and voice mode fills the screen. Phone browsers allow the microphone only on `https` pages, so [your own copy](#run-it-on-your-computer) needs an https address too.
+Open [jmlabdev.com/nunchi](https://jmlabdev.com/nunchi) on your phone. The three panels become tabs, and voice mode fills the screen. Phone browsers allow the microphone only on `https` pages, so [your own copy](#run-it-on-your-computer) needs an https address too.
 
 <details>
 <summary>See it on a phone</summary>
@@ -165,7 +167,7 @@ The latest 500 sessions are kept with their conversation, settings, metrics and 
 
 ### Try it now, with your own key
 
-**[aljal.kr/nunchi](https://aljal.kr/nunchi)** ([한국어](https://aljal.kr/ko/nunchi)) is the full tool, ready to use on desktop and mobile with nothing to install. Bring your own key: it [goes straight from your browser to the provider](#your-api-key).
+**[jmlabdev.com/nunchi](https://jmlabdev.com/nunchi)** ([한국어](https://jmlabdev.com/ko/nunchi)) is the full tool, ready to use on desktop and mobile with nothing to install. Bring your own key: it [goes straight from your browser to the provider](#your-api-key).
 
 1. Get a free Gemini key at [Google AI Studio](https://aistudio.google.com/apikey). Have an OpenAI key instead? Pick **OpenAI** under **Platform** first.
 2. Press **Add key**, paste it and save. The session starts.
@@ -227,7 +229,8 @@ All three have been checked with real keys in Chrome, with speech and typed text
 
 - **It goes only to the provider.** There is no server of ours in between.
 - **It stays in the browser tab**, in `sessionStorage`, and is gone when you close the tab. Records of your sessions, and what they cost, stay in this browser.
-- **Secret values are hidden.** In the event log and in kept records, a value under a name like `password`, `token` or `apiKey` becomes `[REDACTED]`, and so does the same value of six characters or more where it turns up again. It can miss one, and a secret under any other name is kept as it is, so read a log before you share it. The tool card in the conversation shows what the tool got and gave.
+- **Secret values are hidden.** In the event log and in kept records, a value under a name like `password`, `token` or `apiKey` becomes `[REDACTED]`, and so does the same value of six characters or more where it turns up again. It can miss one, and a secret under any other name is kept as it is, so read a log before you share it. Comparisons hide nothing: they are kept as written, so that they can be asked again. The tool card in the conversation shows what the tool got and gave.
+- **Speaking into a message box uses the speech recognition of your browser**, which may send the sound to the maker of the browser. Talking to the model does not.
 - **It is used to open the session, not to run it.** With Gemini Live and OpenAI Realtime it gets a short-lived token. With GPT-Live it creates the session.
 - **It never appears in the history, the event log or the data a host page receives.**
 - **On Gemini's free tier, Google may use what you send to improve its products**, so do not send anything sensitive.

@@ -57,7 +57,7 @@ test('every part the guide names is there to be styled from outside', async () =
   const guide = readFileSync(new URL('../docs/embedding.md', import.meta.url), 'utf8');
   const partsLine = guide.split('\n').find((line) => line.startsWith('Parts can be styled from outside'));
   const names = [...partsLine.matchAll(/`([a-z-]+)`/g)].map((match) => match[1]);
-  assert.equal(names.length, 22);
+  assert.equal(names.length, 24);
   const [toTalk, toCompare] = page.part('screen-switch').querySelectorAll('button');
   toCompare.dispatch('click');
   await until(() => page.part('comparison-report'), { what: 'the Compare screen' });

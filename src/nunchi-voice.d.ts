@@ -81,6 +81,7 @@ export interface PlaygroundOptions {
     history?: boolean;
     about?: boolean;
     comparison?: boolean;
+    dictation?: boolean;
     defaultPresets?: boolean;
     tools?: boolean;
     sampleTools?: boolean;

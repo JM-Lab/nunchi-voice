@@ -13,6 +13,7 @@ import { CLIENT_INFO } from './lib/meta.js';
 import { isPlainObject } from './lib/plain-object.js';
 import { createSetup } from './lib/setup.js';
 import { createCredentials } from './playground/credentials.js';
+import { createDictation } from './playground/dictation.js';
 import { createFrame } from './playground/frame.js';
 import { createHistoryDrawer } from './playground/history-drawer.js';
 import { createKeyFlow } from './playground/key-flow.js';
@@ -36,6 +37,7 @@ import { createVoiceMode } from './ui/voice-mode.js';
 import { createWaveform } from './ui/waveform.js';
 
 const DEFAULT_ASSET_BASE_URL = new URL('./', import.meta.url).href;
+const OVER_STATES = ['closing', 'failed', 'closed'];
 let mountCount = 0;
 
 function combineViews(...views) {
@@ -106,6 +108,8 @@ function mountOnce({ root, config, storage, onLanguageChange, carried }) {
   const conversation = createConversationPanel(parts.conversation, {
     translate,
     onSendText: (text) => runner.sendText(text),
+    onType: () => dictation?.forgetProblem(),
+    dictation: features.dictation ? { onStart: () => dictation.start(), onStop: () => dictation.finish() } : null,
     onVoiceMode: () => openVoiceMode(),
     onToolDecision: (callId, decision) => tools?.decide(callId, decision),
     onToolOpen: (callId) => showServers(() => tools.openCall(callId)),
@@ -179,6 +183,19 @@ function mountOnce({ root, config, storage, onLanguageChange, carried }) {
     onCost: renderMetrics,
     onEnd: showSessionEnd,
   });
+  const dictation = features.dictation
+    ? createDictation({
+        translate,
+        openMicrophone: () => openMicrophone(setup.microphone()),
+        language: () => setup.snapshot().common.language || globalThis.navigator?.language || language,
+        messageBox: conversation,
+        holdMicrophone: (isHeld) => {
+          if (runner.isMicrophoneHeld() === isHeld) return;
+          runner.holdMicrophone(isHeld);
+          renderAudioToggles();
+        },
+      })
+    : null;
   const keyFlow = createKeyFlow({ dialogElement: parts.keyDialog, translate, idFor, keyStore, onSettled: showKeys, onSaved: continueAfterKey });
   const frame = createFrame({
     parts,
@@ -564,13 +581,19 @@ function mountOnce({ root, config, storage, onLanguageChange, carried }) {
 
   function openVoiceMode({ serversTried = false } = {}) {
     if (!runner.isActive() && !startSession('voice', { serversTried })) return;
+    dictation?.drop();
     history.setOpen(false);
     voiceMode.open();
     renderVoiceMode();
   }
 
   function renderAudioToggles() {
-    sessionBar.renderMutes({ soundMuted: runner.soundMuted(), micMuted: runner.micMuted(), micAvailable: runner.canMuteMicrophone() });
+    sessionBar.renderMutes({
+      soundMuted: runner.soundMuted(),
+      micMuted: runner.micMuted(),
+      micAvailable: runner.canMuteMicrophone(),
+      micHeld: runner.isMicrophoneHeld(),
+    });
     renderVoiceMode();
   }
 
@@ -597,6 +620,7 @@ function mountOnce({ root, config, storage, onLanguageChange, carried }) {
   }
 
   function refreshTextInput() {
+    if (OVER_STATES.includes(runner.state())) dictation?.drop();
     conversation.setTextInput({ supported: setup.adapter().capabilities.textInput, enabled: runner.state() === 'ready' });
   }
 
@@ -765,6 +789,7 @@ function mountOnce({ root, config, storage, onLanguageChange, carried }) {
   renderSetup();
   renderMetrics();
   refreshTextInput();
+  dictation?.render();
   listen();
   finishSignIn();
   if (carried?.screen === 'comparison') screens.select('comparison', { comparisonId: carried.comparisonId });

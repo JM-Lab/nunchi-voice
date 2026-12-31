@@ -39,6 +39,7 @@ export function createSessionRunner({
     state: 'idle',
     soundMuted: false,
     micMuted: false,
+    micHeld: false,
   };
 
   function demoTransport(adapter) {
@@ -103,16 +104,17 @@ export function createSessionRunner({
     if (event.type === 'state' && ENDED_STATES.includes(event.state)) end();
   }
 
-  function start({ connectionMode, platformId, adapter, settings, tools = [], micSettings }) {
+  function start({ connectionMode, platformId, adapter, settings, tools = [], micSettings, usageIds = {} }) {
     run.metrics = createMetrics();
     run.cost = null;
     run.costParts = [];
     run.micMuted = false;
+    run.micHeld = false;
     run.credentialAbort = new AbortController();
     run.recordSavedAt = -Infinity;
     const startedAt = new Date().toISOString();
     const sessionId = newSessionId(startedAt);
-    run.ledger = connectionMode === 'live' ? (usageStore?.openSession({ sessionId, startedAt, platformId, adapterId: adapter.id }) ?? null) : null;
+    run.ledger = connectionMode === 'live' ? (usageStore?.openSession({ sessionId, startedAt, platformId, adapterId: adapter.id, ...usageIds }) ?? null) : null;
     run.recorder = createSessionRecorder({ id: sessionId, startedAt, connectionMode, platformId, adapterId: adapter.id, settings, tools });
     run.transport = connectionMode === 'mock' ? demoTransport(adapter) : liveTransport({ platformId, adapter, settings, tools, micSettings });
     run.session = createSession({ adapter, settings, tools, transport: run.transport, priceBook, clock });
@@ -145,9 +147,11 @@ export function createSessionRunner({
     sessionAudio.setMuted(run.soundMuted);
   }
 
-  function toggleMicrophone() {
-    run.micMuted = !run.micMuted;
-    run.transport?.setMicrophoneMuted?.(run.micMuted);
+  const isMicrophoneClosed = () => run.micMuted || run.micHeld;
+
+  function changeMicrophone(fields) {
+    Object.assign(run, fields);
+    if (run.state !== 'closing') run.transport?.setMicrophoneMuted?.(isMicrophoneClosed(), { keepsAwake: run.micHeld });
   }
 
   return {
@@ -157,7 +161,8 @@ export function createSessionRunner({
     cost: () => run.cost,
     costParts: () => run.costParts,
     soundMuted: () => run.soundMuted,
-    micMuted: () => run.micMuted,
+    micMuted: isMicrophoneClosed,
+    isMicrophoneHeld: () => run.micHeld,
     canMuteMicrophone: () => Boolean(run.transport?.setMicrophoneMuted),
     start,
     stop,
@@ -166,6 +171,7 @@ export function createSessionRunner({
     answerTool: (callId, answer) => run.session?.answerTool(callId, answer) ?? false,
     applySettings: (settings) => run.session.applySettings(settings),
     toggleSound,
-    toggleMicrophone,
+    toggleMicrophone: () => changeMicrophone({ micMuted: !run.micMuted }),
+    holdMicrophone: (isHeld) => changeMicrophone({ micHeld: isHeld }),
   };
 }

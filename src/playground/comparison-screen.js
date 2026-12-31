@@ -451,24 +451,24 @@ export function createComparisonScreen({
     });
   }
 
-  function hintText({ phase, isSupported, isUnusable, hasRecorded, clip }) {
+  function hintText({ phase, isSupported, isUnusable, hasListened, clip }) {
     if (!isSupported) return translate('compare.voiceUnsupported');
-    if (isUnusable) return translate('compare.voiceUnusable');
-    return phase === 'recording' || (hasRecorded && clip) ? translate('compare.soundNotice') : '';
+    if (isUnusable) return translate('dictation.unusable');
+    return phase === 'listening' || (hasListened && clip) ? translate('compare.soundNotice') : '';
   }
 
   function renderComposer() {
     if (!library.current()) return;
     const current = draft.current();
-    const { text, clip, partial, phase, problemKey, canRecord } = current;
+    const { text, clip, partial, phase, problemKey, canListen } = current;
     const hint = hintText(current);
     const problem = view.problemText || (problemKey ? messageText(problemKey, translate) : '');
     composer.update({
       draft: text,
       clipText: clip ? secondsText(clip.durationMs, translate, 1) : '',
-      partial: partial || translate('compare.transcribing', { language: spokenLanguage() }),
-      recording: phase === 'recording',
-      canRecord,
+      partial: partial || translate('dictation.listening', { language: spokenLanguage() }),
+      recording: phase === 'listening',
+      canRecord: canListen,
       isPreparing: phase === 'preparing',
       isBusy: asker.isBusy(),
       statusText: statusText(),

@@ -33,6 +33,8 @@ function durationMs(duration) {
   return Number.isFinite(seconds) ? seconds * 1000 : 0;
 }
 
+const silenceAsLongAs = (pcmBase64) => pcmBase64.replace(/[^=]/g, 'A');
+
 function stopTracks(stream) {
   for (const track of stream?.getTracks() ?? []) track.stop();
 }
@@ -61,6 +63,7 @@ export function createGeminiWebSocketTransport({
   let handlers = null;
   let ready = false;
   let micMuted = false;
+  let sendsSilence = false;
   let sentMicChunks = 0;
   let modelTalking = false;
   let goAwayTimer = null;
@@ -92,10 +95,10 @@ export function createGeminiWebSocketTransport({
   }
 
   function sendMicChunk(pcmBase64) {
-    if (!ready || micMuted || closed) return;
+    if (!ready || (micMuted && !sendsSilence) || closed) return;
     sentMicChunks += 1;
     if (sentMicChunks === 1) noteFirstChunk(pcmBase64);
-    sendNow({ realtimeInput: { audio: { data: pcmBase64, mimeType: MIC_MIME_TYPE } } });
+    sendNow({ realtimeInput: { audio: { data: micMuted ? silenceAsLongAs(pcmBase64) : pcmBase64, mimeType: MIC_MIME_TYPE } } });
   }
 
   async function startMicrophoneStream() {
@@ -165,6 +168,7 @@ export function createGeminiWebSocketTransport({
 
   function receiveClose(event) {
     if (closed) return;
+    ready = false;
     const reason = withoutSecretText(event.reason ?? '', token);
     handlers.onRaw('server', { type: 'websocket.close', code: event.code, reason });
     if (isInactivityClose(event) && handlers.onDisconnect) {
@@ -262,10 +266,11 @@ export function createGeminiWebSocketTransport({
     else pendingMessages.push(message);
   }
 
-  function setMicrophoneMuted(muted) {
+  function setMicrophoneMuted(muted, { keepsAwake = false } = {}) {
     micMuted = muted;
+    sendsSilence = muted && keepsAwake;
     for (const track of microphone?.getTracks() ?? []) track.enabled = !muted;
-    if (!muted || !ready) return;
+    if (!muted || sendsSilence || !ready) return;
     const streamEnd = { realtimeInput: { audioStreamEnd: true } };
     handlers.onRaw('client', streamEnd);
     sendNow(streamEnd);
@@ -273,6 +278,7 @@ export function createGeminiWebSocketTransport({
 
   function close() {
     closed = true;
+    ready = false;
     clearTimer(goAwayTimer);
     capture?.stop();
     socket?.close();

@@ -82,7 +82,7 @@ test('reply delay and interruption tags are added to the answer bubble', () => {
 test('typed text is sent and the box is cleared, and support decides the note and the box', () => {
   const { container, panel, sent } = setup();
   const input = container.querySelector('input');
-  const sendButton = container.querySelector('form').querySelector('button');
+  const sendButton = container.querySelector('form').querySelectorAll('button').at(-1);
   assert.equal(sendButton.textContent, 'Send');
   assert.equal(sendButton.title, 'Send');
   assert.equal(sendButton.querySelector('svg').dataset.icon, 'send');

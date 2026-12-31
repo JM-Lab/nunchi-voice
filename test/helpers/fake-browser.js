@@ -202,6 +202,7 @@ export function installFakeBrowser() {
     const track = {
       enabled: true,
       stopped: false,
+      addEventListener: () => {},
       stop: () => {
         track.stopped = true;
       },
