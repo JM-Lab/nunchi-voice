@@ -1,7 +1,7 @@
 {
   "name": "nunchi-voice",
   "version": "0.1.2",
-  "description": "Voice AI. Bring your own key. What else? The inspector and playground for voice agents: talk to Gemini Live, OpenAI Realtime and GPT-Live in a browser tab and see every event. No server.",
+  "description": "Voice AI. Bring your own key. What else? The inspector and playground for voice agents: talk to Gemini Live, OpenAI Realtime and GPT-Live in a browser tab, compare them side by side, use your MCP servers by voice, and see every event and cost. No server.",
   "keywords": [
     "voice-agent",
     "voice-ai",
@@ -12,7 +12,11 @@
     "inspector",
     "playground",
     "byok",
-    "webrtc"
+    "webrtc",
+    "gpt-live",
+    "mcp",
+    "mcp-client",
+    "model-comparison"
   ],
   "license": "MIT",
   "author": "Jemin Huh",
