@@ -118,7 +118,7 @@ https://jmlabdev.com/nunchi?model=gpt-realtime-2.1&r=com.microsoft/microsoft-lea
 | `r` | an MCP server by its name in the [official MCP registry](https://registry.modelcontextprotocol.io), which is asked for its address when the link is opened |
 | `u` | an MCP server by its address. `https://` can be left out. |
 
-`r` and `u` can be repeated, up to five servers in all. The full page (`nunchi-voice/auto`, `npx nunchi-voice`) reads them by itself. On your own page, pass them on:
+`r` and `u` can be repeated, up to five servers in all. The full page (`nunchi-voice/auto`, `npx nunchi-voice`) reads them by itself. The links it shares open at its own address, or at `jmlabdev.com/nunchi` when it runs on `localhost`, where nobody else could open them. On your own page, pass them on:
 
 ```js
 import { mountPlayground, readSetupLink } from 'nunchi-voice';
@@ -140,11 +140,11 @@ Besides `nunchi-voice/auto` (the tag above), the package has five entry points. 
 
 | Import | What it gives you |
 | --- | --- |
-| `nunchi-voice` | `mountPlayground`: the whole screen |
+| `nunchi-voice` | `mountPlayground`: the whole screen. `readSetupLink`: reads [a link](#open-from-a-link) |
 | `nunchi-voice/engine` | `ADAPTERS`, `findAdapter`, `PLATFORMS`, `createSession`, `createLiveTransport`, `liveAudioDelivery`, `createDemoTransport`, `loadDemoVoice`, `createSampleTools`, `defaultSettings`, `sanitizeSettings`, `createMetrics`, `createSessionRecorder`, `createPriceBook`, `readPrices`, `priceUsage`, `MODEL_PRICES`, `PRICE_TABLE_DATE`: one client for every engine, no screen |
 | `nunchi-voice/audio` | `createSessionAudio`, `openMicrophone`, `microphoneConstraints`, `MICROPHONE_FIELDS`, `createPcmPlayer`, `startPcmCapture`, `createStreamMonitor`, `createLevelAnalyser`: playback, microphone and level meters |
 | `nunchi-voice/components` | `mountConversation`, `mountEventLog`, `mountMetrics`, `mountWaveform`: each screen part in its own Shadow DOM, with the same colors, text and themes as the playground. `mountUsage`: the [Usage screen](#show-what-was-used) on a page of its own |
-| `nunchi-voice/mcp-proxy` | MCP Proxy Web, `createMcpProxy`: offers the tools of MCP servers and of your page to a model as function tools. MCP servers also need `mcp-inspector-web` 0.1.6 or later, passed as `loadInspector`: an earlier one connects a server that a link to your page names (`?u=`) |
+| `nunchi-voice/mcp-proxy` | MCP Proxy Web, `createMcpProxy`: offers the tools of MCP servers and of your page to a model as function tools. MCP servers also need `mcp-inspector-web` 0.1.6 or later, passed as `loadInspector`: an earlier one connects a server that a link to your page names (`?u=`). The server window changes its words while it is open from 0.1.7 on |
 
 ```js
 import { createDemoTransport, createSession, defaultSettings, findAdapter } from 'nunchi-voice/engine';
@@ -261,7 +261,7 @@ It renders inside a Shadow DOM, so your page's CSS does not reach in and its CSS
 
 Colors and fonts are CSS variables you set on the element: `--nunchi-accent`, `--nunchi-accent-fill`, `--nunchi-accent-text`, `--nunchi-bg`, `--nunchi-panel`, `--nunchi-text`, `--nunchi-muted`, `--nunchi-line`, `--nunchi-user-bubble`, `--nunchi-model-bubble`, `--nunchi-user-color`, `--nunchi-model-color`, `--nunchi-warn`, `--nunchi-danger`, `--nunchi-danger-fill`, `--nunchi-shadow`, `--nunchi-radius`, `--nunchi-radius-small`, `--nunchi-font`, `--nunchi-font-size`, `--nunchi-mono-font`. Use `light-dark(light, dark)` for a value that should change with the theme.
 
-Parts can be styled from outside with `::part()`. The buttons are `session-toggle`, `try-demo`, `voice-open`, `dictate`, `compare-record`, `screen-switch`, `connection-switch`, `history-toggle`, `about-toggle`, `theme-toggle`, `language-toggle` and `share-open`. The areas are `title`, `settings`, `setup-guide`, `conversation`, `session-cost`, `metrics`, `event-log`, `history`, `voice-mode`, `key-dialog`, `share-dialog`, `comparison`, `comparison-report`, `profile-dialog` and `usage`. The buttons in the list of a link are `guide-key`, `guide-start`, and for each server `guide-connect-0` and `guide-open-0`, counted from 0.
+Parts can be styled from outside with `::part()`. The buttons are `session-toggle`, `try-demo`, `voice-open`, `dictate`, `compare-record`, `screen-switch`, `connection-switch`, `history-toggle`, `about-toggle`, `theme-toggle`, `language-toggle` and `share-open`. The areas are `title`, `settings`, `setup-guide`, `conversation`, `session-cost`, `metrics`, `event-log`, `history`, `voice-mode`, `key-dialog`, `share-dialog`, `comparison`, `comparison-report`, `profile-dialog` and `usage`. The buttons in the list of a link are `guide-key`, `guide-start`, and for each server `guide-connect-0` and `guide-open-0`, counted from 0. Each tool call in the conversation is a `tool-card`.
 
 ## Keep the real key on your server
 

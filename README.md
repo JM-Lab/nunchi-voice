@@ -8,6 +8,7 @@
 
 **The inspector and playground for voice agents.**<br>
 Talk to **Gemini Live**, **OpenAI Realtime** and **GPT-Live** in one browser tab, and see every event, delay and cost.<br>
+Ask several models the same question and **compare** their answers side by side.<br>
 Let the model use your **MCP servers**, local or remote, and allow each action by voice or with a button.<br>
 No server in between, no signup: your key goes straight from your browser to the provider. Works on desktop and mobile.
 
@@ -84,9 +85,14 @@ Connection time, reply delay, interruptions, session length, tokens and a cost e
 
 ### Cost: as you talk, and over time
 
-The cost counts up beside the model name while you talk, each time the API reports what was used. It covers every model a session is billed for, also the one that writes down your speech. What has no known price is named and left out, never guessed.
+The cost counts up beside the model name while you talk. It covers every model a session is billed for, also the one that writes down your speech. What has no known price is named and left out, never guessed.
 
-The **Usage** screen shows it over time: cost, tokens and time by date and model, for today, the last 7 or 30 days, or everything. Below them is every session, with its raw log when you had it in Talk. Drag over dates in the chart to zoom into them, press a model to see it alone, filter the sessions by error, search in the events, or save the numbers as CSV.
+The **Usage** screen shows it over time:
+
+- **Totals and a chart** of cost, tokens and time by date and model, for today, the last 7 or 30 days, or everything.
+- **Look closer**: drag over dates in the chart to zoom into them, or press a model to see it alone.
+- **Every session below**, with its raw log when you had it in Talk. Filter by error, or search in the events.
+- **Save the numbers** as CSV.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/JM-Lab/nunchi-voice/HEAD/docs/images/usage-dark.png">
@@ -97,7 +103,11 @@ These are estimates from paid-tier prices, for what you used in this browser. On
 
 ### Compare: one question, several models
 
-Open **Compare**, add the models you want, each with its own settings, and ask once. Every model answers in turn in a lane of its own, with its reply delay and cost beside the others. Under each conversation are its metrics and events, and under the lanes the script and the results. Drag an edge to give any of them more room. Type the question, or record it: each model then hears the same recording. The questions become a script you can run again after you change a prompt, a voice or a model, and the earlier results stay.
+Open **Compare**, add the models you want, each with its own settings, and ask once. The models answer in turn, never two at once.
+
+- **Side by side**: each model has a lane of its own, with its answers, reply delay and cost, and its metrics and events below.
+- **The same question for all**: type it, or record it, and each model hears the same recording.
+- **Run it again**: your questions become a script. Change a prompt, a voice or a model and run it once more. The earlier results stay.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/JM-Lab/nunchi-voice/HEAD/docs/images/compare-dark.png">
@@ -121,7 +131,6 @@ Recording a question, like speaking into the message box, needs a browser that c
 - **What counts as a yes** comes from a list of common words in the transcript, in the languages of the settings. A no declines the call. After unclear words, another language or a missing transcript, the model asks again for a clear answer, and nothing runs until a clear yes or the button. A word list does not understand you: a misheard yes, or one with a condition ("sure, once Kim agrees"), can still let the tool run.
 - **Every call is a card to debug**, with its arguments, result, time and raw messages, and whether you allowed it by voice, with which words, or with the button.
 - **The server has to allow the page** (CORS) and speak Streamable HTTP. For servers on your computer, use Chrome or [your own copy](#run-it-on-your-computer). [Which servers work](docs/embedding.md#which-mcp-servers-work).
-- **Let others try your server by voice.** The share button beside **Model settings** gives a link to the chosen model and servers, and a badge for a README: <img src="src/badges/try-small.svg" alt="The small badge: Try it by voice" height="20">. Whoever opens it is led through what is missing, such as their own key, and nothing connects before they say so. [How links work](docs/embedding.md#open-from-a-link).
 
 <details>
 <summary>See the card of a call</summary>
@@ -131,6 +140,34 @@ Recording a question, like speaking into the message box, needs a browser that c
 </details>
 
 No server yet? Turn on **Sample tools**, in the demo too. The connection window, with sign-in, is [MCP Inspector Web](https://github.com/JM-Lab/mcp-inspector-web).
+
+### Share: a link or a badge
+
+Found a setup worth showing? One link opens the page with your model chosen, and with the MCP servers you turned on. Whoever gets it talks with their own key and installs nothing.
+
+1. Pick a model. To share an MCP server too, connect it under **MCP servers**.
+2. Press the share button beside **Model settings**.
+3. Copy the link for a chat or an email, or copy a badge, as **Markdown** for a README or **HTML** for a web page:
+
+<img src="src/badges/try.svg" alt="The large badge: Try it by voice, Nunchi Voice, with your own key" width="300" height="52"> <img src="src/badges/try-small.svg" alt="The small badge: Try it by voice" width="166" height="28">
+
+**Made an MCP server?** Put the badge on its README, and readers can try your server by voice. It needs a public address: a server that only your computer or network can open stays out of the link.
+
+- **What they see**: the model and the servers you chose, and a list of what is still missing, such as their own key or a sign-in. A server is connected only when they press its button.
+- **What is in the link**: the model, and the name or address of each server. Your keys, tokens and prompt are not. An address goes along as it is, so check that it holds no key.
+- **Where it opens**: on the page you shared it from. That is [jmlabdev.com/nunchi](https://jmlabdev.com/nunchi) for the live demo and for a copy on your own computer, and your own site when you host the page there.
+
+<details>
+<summary>See the share window, and what the link opens</summary>
+
+<p align="center">
+<picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/JM-Lab/nunchi-voice/HEAD/docs/images/share-dark.png"><img alt="The share window: the chosen model and an MCP server, the link with a button to copy it, and the badge with buttons to copy it as Markdown or HTML" src="docs/images/share-light.png" width="49%"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/JM-Lab/nunchi-voice/HEAD/docs/images/link-dark.png"><img alt="The page a link opens: a list with the model that was chosen, the MCP server with a button to connect it, and the key that is still missing with a button to add it" src="docs/images/link-light.png" width="49%"></picture>
+</p>
+
+</details>
+
+[How links work](docs/embedding.md#open-from-a-link), also on a page of your own.
 
 ### On a phone
 
@@ -229,21 +266,24 @@ All three have been checked with real keys in Chrome, with speech and typed text
 ## Your API key
 
 - **It goes only to the provider.** There is no server of ours in between.
-- **It stays in the browser tab**, in `sessionStorage`, and is gone when you close the tab. Records of your sessions, and what they cost, stay in this browser.
-- **Secret values are hidden.** In the event log and in kept records, a value under a name like `password`, `token` or `apiKey` becomes `[REDACTED]`, and so does the same value of six characters or more where it turns up again. It can miss one, and a secret under any other name is kept as it is, so read a log before you share it. Comparisons hide nothing: they are kept as written, so that they can be asked again. The tool card in the conversation shows what the tool got and gave.
-- **Speaking into a message box uses the speech recognition of your browser**, which may send the sound to the maker of the browser. Talking to the model does not.
+- **It stays in the browser tab**, in `sessionStorage`, and is gone when you close the tab. It never appears in the history, the event log or the data a host page receives.
 - **It is used to open the session, not to run it.** With Gemini Live and OpenAI Realtime it gets a short-lived token. With GPT-Live it creates the session.
-- **It never appears in the history, the event log or the data a host page receives.**
-- **On Gemini's free tier, Google may use what you send to improve its products**, so do not send anything sensitive.
 - **For paid providers, use a separate project key with a spending limit.**
+
+What else leaves the tab, and what is kept:
+
+- **On Gemini's free tier, Google may use what you send to improve its products**, so do not send anything sensitive.
 - **Tools are part of the conversation**: the descriptions and results of the ones you turn on go to the provider. The sign-in of your MCP servers does not.
+- **Speaking into a message box uses the speech recognition of your browser**, which may send the sound to the maker of the browser. Talking to the model does not.
+- **Records stay in this browser**, and so does what your sessions cost. Values under a name like `password`, `token` or `apiKey` become `[REDACTED]` in the event log and in kept records, and so does the same value of six characters or more where it turns up again.
+- **Read a log before you share it.** The hiding can miss a secret, and one under any other name is kept as it is. The tool card shows what the tool got and gave, and comparisons are kept as written, so that they can be asked again.
 
 In your own app, the key can stay on your server. [Here is how](docs/embedding.md#keep-the-real-key-on-your-server).
 
 ## Next
 
 - xAI Grok Voice.
-- Comparing saved sessions side by side.
+- Comparing two past sessions of Talk. **Compare** puts models side by side on new questions.
 
 ## Feedback
 

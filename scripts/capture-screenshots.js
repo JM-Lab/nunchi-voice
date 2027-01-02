@@ -19,13 +19,17 @@ const HISTORY_CLIP_HEIGHT = 360;
 const SETUP_CLIP_HEIGHT = 580;
 const INSPECT_CLIP_HEIGHT = 608;
 const TOOLS_VIEW = { width: 1280, height: 960, scale: 1.5 };
-const COMPARE_VIEW = { width: 1440, height: 1000, scale: 1.5 };
+const COMPARE_VIEW = { width: 1290, height: 860, scale: 1.5 };
+const COMPARE_RESULTS_ROOM = 80;
+const SHARE_VIEW = { width: 1280, height: 760, scale: 2 };
 const SERVERS_VIEW = { width: 1280, height: 900, scale: 1.5 };
 const USAGE_VIEW = { width: 1280, height: 1180, scale: 1.5 };
 const USAGE_DAYS = 14;
 const SAMPLE_REASON = 'HTTP 429: You exceeded your current quota.';
 const ASK_MARGIN = 12;
 const LOCAL_MCP_PORT = 3001;
+const SHARED_MODEL = 'gpt-realtime-2.1';
+const SHARED_SERVER = 'https://orders.example.com/mcp';
 const CANCEL_TOOL = { ...ORDER_TOOLS[0], name: 'cancel_order', description: 'Cancels an order.', annotations: { readOnlyHint: false } };
 const COMPARISON_SCENE = JSON.parse(readFileSync(new URL('comparison-scene.json', import.meta.url), 'utf8'));
 const OPEN_COMPARE = 'allInApp(\'[part="screen-switch"] button\')[1].click()';
@@ -200,7 +204,26 @@ async function captureCompare(theme, baseUrl) {
     await page.waitFor("allInApp('.compare-lane').length === 3");
     await page.evaluate(LIVE_MODE);
     await page.evaluate("inApp('.compare-debug > summary').click()");
+    const handle = await page.evaluate(
+      "(() => { const box = inApp('.split-handle').getBoundingClientRect(); return { x: box.x + box.width / 2, y: box.y + box.height / 2 }; })()",
+    );
+    await page.dragMouse(handle, handle.y - COMPARE_RESULTS_ROOM);
+    await page.evaluate('appRoot().activeElement?.blur()');
     save(`compare-${theme}.png`, await page.screenshot());
+  });
+}
+
+async function captureShare(theme, baseUrl) {
+  await withPage(SHARE_VIEW, theme, baseUrl, async (page) => {
+    await page.goto(`${baseUrl}?lang=en&model=${SHARED_MODEL}&u=${encodeURIComponent(SHARED_SERVER)}`);
+    await page.waitFor("Boolean(inApp('[part=guide-connect-0]'))");
+    save(`link-${theme}.png`, await page.screenshot('[part="setup-guide"]'));
+    const toolSetup = JSON.stringify({ servers: [{ url: SHARED_SERVER }] });
+    await page.evaluate(`localStorage.setItem('nunchi-voice.saved-tools', ${asCode(toolSetup)})`);
+    await page.goto(`${baseUrl}?lang=en&model=${SHARED_MODEL}`);
+    await page.evaluate("inApp('[part=share-open]').click()");
+    await page.waitFor("inApp('.share-preview img').naturalWidth > 0");
+    save(`share-${theme}.png`, await page.screenshot('[part="share-dialog"]'));
   });
 }
 
@@ -242,7 +265,15 @@ const baseUrl = `http://127.0.0.1:${server.address().port}${SUB_PATH}/`;
 try {
   for (const group of [
     { animation: captureHero },
-    { desktop: captureDesktop, phone: capturePhone, tools: captureTools, servers: captureServers, usage: captureUsage, compare: captureCompare },
+    {
+      desktop: captureDesktop,
+      phone: capturePhone,
+      tools: captureTools,
+      servers: captureServers,
+      usage: captureUsage,
+      compare: captureCompare,
+      share: captureShare,
+    },
   ]) {
     const captures = Object.entries(group).filter(([name]) => !ONLY || ONLY.split(',').includes(name));
     await Promise.all(captures.flatMap(([, capture]) => THEMES.map((theme) => capture(theme, baseUrl))));

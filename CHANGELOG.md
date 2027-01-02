@@ -24,7 +24,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com). Versions foll
 - **The latest 500 sessions are kept, each with its last 3,000 events**, instead of 30 with 300, and they are saved while they run. The history lists the latest 30, and the Usage screen all of them.
 - **What `onSessionEnd` gets is larger**: up to 3,000 events, and `costParts`, which says what the `cost` is made of. A session that was billed but has no words comes too. The `id` is now the start time, a dot and 32 random letters and digits, so take the time from `startedAt`.
 - **An embedded playground also keeps what live sessions used**: time, model, amounts, price and cost, never what was said, in an IndexedDB database named `<storagePrefix>-usage`. It stays when a session is deleted from the history. `features: { history: false }` keeps neither.
-- **Adapters no longer price usage**: `accumulateUsage` and `estimateCost` are gone. Use `priceUsage`, or `cost()` of a session. In `strings`, `metrics.priceTable` takes the place of `metrics.costNote`.
+- **Adapters no longer price usage**: `accumulateUsage` and `estimateCost` are gone. Use `priceUsage`, or `cost()` of a session. In `strings`, `metrics.priceTable` takes the place of `metrics.costNote`, and `tool.allowedByVoice` is gone.
 - **The session history is kept in IndexedDB**, no longer in `localStorage`. The records you have move over by themselves the first time the page opens.
 - **A page that passes its own `localStorage` keeps the history in memory** until it says where with the new `indexedDB` option, so no conversation is written where the page did not ask for it.
 

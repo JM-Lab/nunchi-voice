@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { findByText } from './helpers/fake-dom.js';
 import { createMemoryStorage, installFakeBrowser, settle } from './helpers/fake-browser.js';
 import { OPENAI_KEY, mountForTest } from './helpers/playground-harness.js';
@@ -64,6 +65,22 @@ test('the share window copies a link and a badge of the chosen model, and no key
     `[![${words}](${badges}try-small.svg)](${link})`,
   ]);
   assert.ok(!browser.clipboard.join().includes(OPENAI_KEY));
+});
+
+test('each badge is copied and shown in the README at the size it is drawn', async (context) => {
+  const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
+  const page = mount(context, { sharePageUrl: SHARE_PAGE });
+  page.part('share-open').dispatch('click');
+  const dialog = page.part('share-dialog');
+  for (const [size, file] of Object.entries({ Large: 'try.svg', Small: 'try-small.svg' })) {
+    const drawnSize = read(`src/badges/${file}`).match(/width="\d+" height="\d+"/)[0];
+    findByText(dialog, 'button', size).dispatch('click');
+    findByText(dialog, 'button', 'Copy HTML').dispatch('click');
+    await settle(5);
+    assert.ok(browser.clipboard.at(-1).includes(drawnSize), file);
+    const shownInReadme = read('README.md').match(new RegExp(`<img src="src/badges/${file}"[^>]*>`))[0];
+    assert.ok(shownInReadme.includes(drawnSize), file);
+  }
 });
 
 test('a page that names no address to share has no share button', (context) => {

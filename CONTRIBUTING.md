@@ -1,6 +1,6 @@
 # Contributing
 
-Contributions are welcome, also those written with AI: this project is written that way too. One person maintains it and decides what goes in. A change gets in most easily when it fits what the project is for, is small, and comes with its proof.
+Contributions are welcome. You may use AI to write them, as this project does, as long as you have read the change, understand it, and answer for it yourself. One person maintains it and decides what goes in. A change gets in most easily when it fits what the project is for, is small, and comes with its proof.
 
 ## What this project is for
 
