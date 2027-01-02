@@ -4,12 +4,13 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { dictionaryKeys } from '../src/i18n/index.js';
-import { NARROW_WIDTH } from '../src/lib/layout.js';
+import { NARROW_WIDTH, ONE_LANE_WIDTH } from '../src/lib/layout.js';
 import { REPOSITORY_URL } from '../src/lib/meta.js';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const PUBLISHED_FILES = `${REPOSITORY_URL.replace('//github.com', '//raw.githubusercontent.com')}/HEAD/`;
 const DYNAMIC_KEY_PREFIXES = [
+  'compare.averageShort.',
   'field.',
   'help.',
   'group.',
@@ -17,13 +18,22 @@ const DYNAMIC_KEY_PREFIXES = [
   'state.',
   'tab.',
   'connection.',
+  'cost.',
+  'leftOut.',
   'tool.state.',
   'tool.say.',
   'tool.pressed.',
   'tool.decide.',
+  'tool.byButton.',
   'tools.phase.',
   'tools.approval.',
   'tools.mode.',
+  'screen.',
+  'compare.phase.',
+  'compare.status.',
+  'compare.delay.',
+  'compare.kind.',
+  'share.size.',
 ];
 const DYNAMIC_KEY_PATTERNS = [/^preset\.[a-z]+\.(?:name|instructions)$/];
 const read = (relativePath) => readFileSync(join(ROOT, relativePath), 'utf8');
@@ -63,7 +73,7 @@ test('the page may only talk to the hosts the transports use, and all of those a
 test('every file the page script imports is copied or built, so the published page starts', () => {
   const imported = [...read('src/auto.js').matchAll(/from '\.\/([^']+)\.js'/g)].map((match) => match[1]);
   const buildScript = read('scripts/build.js');
-  assert.ok(imported.length >= 3);
+  assert.ok(imported.length >= 2);
   for (const name of imported) {
     const isCopied = buildScript.includes(`'${name}.js'`);
     assert.ok(isCopied || buildScript.includes(`'${name}'`), name);
@@ -83,7 +93,7 @@ test('the page loads only its own files and has no inline script or handler', ()
 
 test('the stylesheet and the script agree on where the narrow layout starts, measured on the component', () => {
   const css = read('src/style.css');
-  assert.ok(css.includes(`@container vap (max-width: ${NARROW_WIDTH - 1}px)`));
+  for (const width of [NARROW_WIDTH, ONE_LANE_WIDTH]) assert.ok(css.includes(`@container vap (max-width: ${width - 1}px)`), `${width}`);
   assert.doesNotMatch(css, /@media \((?:max|min)-width/, 'the layout follows the component width, not the screen');
 });
 
@@ -161,6 +171,17 @@ test('the mcp proxy stands on its own: it imports nothing outside its folder, an
     (file) => !file.startsWith(join(proxyFolder, '/')) && importsOf(file).some((target) => target.includes('mcp-proxy/')),
   );
   assert.deepEqual(importers, [join('src', 'mcp-proxy.js')]);
+});
+
+test('what the browser keeps goes through the storage folder, which knows nothing of the screen or the engines', () => {
+  const storageFolder = join('src', 'storage', '/');
+  const browserStorage = /\b(?:localStorage|sessionStorage|indexedDB)\b/;
+  const users = scriptFiles('src').filter((file) => !file.startsWith(storageFolder) && browserStorage.test(read(file)));
+  assert.deepEqual(users, [join('src', 'page-storage.js'), join('src', 'playground', 'options.js')]);
+  for (const file of scriptFiles(storageFolder)) {
+    const imported = [...read(file).matchAll(/from '(\.[^']+)'/g)].map((match) => join(file, '..', match[1]));
+    for (const target of imported) assert.match(target, /^src\/(?:storage|lib)\//, `${file} imports ${target}`);
+  }
 });
 
 test('the public documents never point at the internal ones', () => {

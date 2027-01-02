@@ -1,5 +1,6 @@
 import { startPcmCapture } from '../audio/pcm-capture.js';
 import { GEMINI_LIVE_DATA } from '../data/engines.js';
+import { stopTracks } from '../lib/media-tracks.js';
 import { decodePcm16Base64, peakOf } from '../lib/pcm.js';
 import { withoutSecretText } from '../lib/secret.js';
 import { readCredential } from './credential.js';
@@ -33,9 +34,7 @@ function durationMs(duration) {
   return Number.isFinite(seconds) ? seconds * 1000 : 0;
 }
 
-function stopTracks(stream) {
-  for (const track of stream?.getTracks() ?? []) track.stop();
-}
+const silenceAsLongAs = (pcmBase64) => pcmBase64.replace(/[^=]/g, 'A');
 
 export function createGeminiWebSocketTransport({
   getCredential,
@@ -58,10 +57,10 @@ export function createGeminiWebSocketTransport({
   let resumeHandle = null;
   let microphone = null;
   let capture = null;
-  let captureRequested = false;
   let handlers = null;
   let ready = false;
   let micMuted = false;
+  let sendsSilence = false;
   let sentMicChunks = 0;
   let modelTalking = false;
   let goAwayTimer = null;
@@ -93,10 +92,10 @@ export function createGeminiWebSocketTransport({
   }
 
   function sendMicChunk(pcmBase64) {
-    if (!ready || micMuted || closed) return;
+    if (!ready || (micMuted && !sendsSilence) || closed) return;
     sentMicChunks += 1;
     if (sentMicChunks === 1) noteFirstChunk(pcmBase64);
-    sendNow({ realtimeInput: { audio: { data: pcmBase64, mimeType: MIC_MIME_TYPE } } });
+    sendNow({ realtimeInput: { audio: { data: micMuted ? silenceAsLongAs(pcmBase64) : pcmBase64, mimeType: MIC_MIME_TYPE } } });
   }
 
   async function startMicrophoneStream() {
@@ -130,9 +129,6 @@ export function createGeminiWebSocketTransport({
     ready = true;
     readyAt = now();
     while (pendingMessages.length) sendNow(pendingMessages.shift());
-    if (captureRequested) return;
-    captureRequested = true;
-    startMicrophoneStream().catch((error) => fail(error?.message ?? String(error)));
   }
 
   function noteTurn(serverContent) {
@@ -169,6 +165,7 @@ export function createGeminiWebSocketTransport({
 
   function receiveClose(event) {
     if (closed) return;
+    ready = false;
     const reason = withoutSecretText(event.reason ?? '', token);
     handlers.onRaw('server', { type: 'websocket.close', code: event.code, reason });
     if (isInactivityClose(event) && handlers.onDisconnect) {
@@ -249,6 +246,7 @@ export function createGeminiWebSocketTransport({
     }
     microphone = stream;
     onMicrophone(microphone);
+    startMicrophoneStream().catch((error) => fail(error?.message ?? String(error)));
     token = await issueToken(credential);
     if (closed) return;
     setupRequest = request;
@@ -265,10 +263,11 @@ export function createGeminiWebSocketTransport({
     else pendingMessages.push(message);
   }
 
-  function setMicrophoneMuted(muted) {
+  function setMicrophoneMuted(muted, { keepsAwake = false } = {}) {
     micMuted = muted;
+    sendsSilence = muted && keepsAwake;
     for (const track of microphone?.getTracks() ?? []) track.enabled = !muted;
-    if (!muted || !ready) return;
+    if (!muted || sendsSilence || !ready) return;
     const streamEnd = { realtimeInput: { audioStreamEnd: true } };
     handlers.onRaw('client', streamEnd);
     sendNow(streamEnd);
@@ -276,6 +275,7 @@ export function createGeminiWebSocketTransport({
 
   function close() {
     closed = true;
+    ready = false;
     clearTimer(goAwayTimer);
     capture?.stop();
     socket?.close();

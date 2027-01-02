@@ -107,3 +107,22 @@ test('detaching stops sampling and clears the meter', (context) => {
   view.advance(500);
   assert.equal(view.levelText(), 'silent');
 });
+
+test('a wave nobody can see right now keeps its past', (context) => {
+  const { waveform, container, advance } = setup(context.mock.timers);
+  const canvas = container.querySelector('canvas');
+  const source = createSource();
+  const heightsDrawn = [];
+  canvas.getContext('2d').fillRect = (left, top, width, height) => heightsDrawn.push(height);
+  source.amplitude = 0.3;
+  waveform.attach(source);
+  advance(500);
+  source.amplitude = 0;
+  canvas.clientWidth = 0;
+  advance(500);
+  canvas.clientWidth = 300;
+  heightsDrawn.length = 0;
+  advance(50);
+  assert.ok(heightsDrawn.some((height) => height > 10));
+  waveform.detach();
+});

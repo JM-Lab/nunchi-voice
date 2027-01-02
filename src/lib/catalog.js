@@ -1,4 +1,4 @@
-import { MODEL_PRICES, PRICE_TABLE_DATE } from '../data/engines.js';
+import { createPriceBook } from './cost.js';
 import { isPlainObject } from './plain-object.js';
 
 function distinct(values) {
@@ -34,10 +34,9 @@ function choosePlatforms(platformIds, builtInPlatforms) {
   return chosen.length ? chosen : builtInPlatforms;
 }
 
-export function createCatalog({ overrides = {}, builtInPlatforms, adapterIds }) {
+export function createCatalog({ overrides = {}, builtInPlatforms, adapterIds, priceBook = null }) {
   const options = isPlainObject(overrides) ? overrides : {};
   const modelOverrides = isPlainObject(options.models) ? options.models : {};
-  const priceOverrides = isPlainObject(options.prices) ? options.prices : {};
   const platforms = choosePlatforms(options.platforms, builtInPlatforms).map((platform) => readPlatform(platform, modelOverrides[platform.id], adapterIds));
 
   const hasPlatform = (platformId) => platforms.some((platform) => platform.id === platformId);
@@ -56,11 +55,6 @@ export function createCatalog({ overrides = {}, builtInPlatforms, adapterIds }) 
     return distinct(platforms.flatMap((platform) => platform.models.map((model) => model.adapterId)));
   }
 
-  function pricesFor(modelId) {
-    if (isPlainObject(priceOverrides[modelId])) return priceOverrides[modelId];
-    return MODEL_PRICES[modelId] ?? null;
-  }
-
   return {
     platforms,
     hasPlatform,
@@ -68,8 +62,7 @@ export function createCatalog({ overrides = {}, builtInPlatforms, adapterIds }) 
     findModel,
     modelIdsFor,
     adapterIdsInUse,
-    pricesFor,
-    pricesDate: typeof options.pricesDate === 'string' ? options.pricesDate : PRICE_TABLE_DATE,
+    priceBook: priceBook ?? createPriceBook({ prices: options.prices, pricesDate: options.pricesDate }),
     freeKeyUrl: platforms.find((platform) => platform.freeTier)?.keyPageUrl ?? null,
   };
 }

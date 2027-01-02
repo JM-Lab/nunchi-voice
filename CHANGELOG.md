@@ -2,6 +2,45 @@
 
 The format follows [Keep a Changelog](https://keepachangelog.com). Versions follow [semver](https://semver.org). While the version starts with 0, a minor release may change options or exports.
 
+## 0.1.3 (2027-01-02)
+
+### Added
+
+- **Compare models side by side**: the new **Compare** screen puts each model in a lane of its own. Ask once, by typing or by recording your voice, and every model answers in turn, never two at once. You see each answer, how long it took to start and what it cost, with the metrics and events of each model in its lane, sized as you like, and can run the whole script again after changing a model or a setting. Comparisons and your recorded questions stay in this browser. A host can leave the screen out with `features: { comparison: false }`.
+- **Speak into the message box**: the microphone beside it writes what you say as text, for you to correct and send. The model does not hear you meanwhile. It is there in browsers that can recognize the microphone they are given: Chrome, Edge and Firefox on a computer. The sound may go to the speech recognition service of the browser. A host can leave it out with `features: { dictation: false }`.
+- **The cost while you talk**: the line above the conversation shows what the session has cost so far, beside the model name, on a phone too. It changes each time the API reports what was used. The metrics add the input and output tokens.
+- **See what you used**: the new **Usage** screen, beside Talk and Compare, shows cost, tokens and time by date and model, for today, the last 7 or 30 days, or everything, with the cost per minute of each model, and saves the numbers as CSV. Drag over dates in the chart to zoom into them, press one date to see its hours, and press a model to see it alone; Back and Reset return. It counts live sessions in this browser from this version on, also when a tab is closed in the middle of a conversation. You can look at it while you talk. A host can leave the screen out with `features: { usage: false }`.
+- **Every session with its log**: the Usage screen lists the sessions, also failed ones and the demo. They follow the dates and the model you chose; filter them by error, search in their events, and open one to read its raw log. Sessions of Compare are listed with their cost only. From there a saved session opens in Talk, and its cost in Talk leads back to its line.
+- **Open from a link**: an address like `?model=gpt-realtime-2.1&r=com.microsoft/microsoft-learn-mcp` chooses the model and names MCP servers, by their name in the official registry (`r`) or by address (`u`). The conversation then shows what was chosen and what is still missing, one button at a time: connect the server, sign in to it, add your key, start. A server is connected only when you press the button, and one that cannot be says why. See [Open from a link](docs/embedding.md#open-from-a-link).
+- **Share a link or a badge**: the button beside Model settings copies a link to the chosen model and servers, or a badge for a README as Markdown or HTML. Keys, tokens and your prompt are never in it, and servers only your computer can open stay out.
+- **Your own prices**: `npx nunchi-voice --prices my-prices.json`, or the `prices.json` beside `auto.js` in your own copy of `dist/`. An edit counts when you come back to the page, and what was used before keeps its old price. See [Use your own prices](docs/embedding.md#use-your-own-prices).
+- **Host options**: `mountUsage` from `nunchi-voice/components` puts the Usage screen on a page of your own. The playground has two new methods: `openRecord` opens a saved session, and `setPrices` changes the prices. `setupLink` with `readSetupLink` opens links on your page, and `sharePageUrl` adds the share button. `nunchi-voice/engine` has `createPriceBook`, `readPrices` and `priceUsage`, and a session has `cost()`, which says what the cost is made of. See [Show what was used](docs/embedding.md#show-what-was-used).
+
+### Changed
+
+- **Another language changes only the words**: the conversation, the event log, what you typed, the open groups and the connected servers stay as they are, and you can switch during a session. Before, the page was built again and a session locked the button. A host can switch with the new `setLanguage` method and hears of a switch through `onLanguageChange`.
+- **The server window is MCP Inspector Web 0.1.7**: it changes its words with the page while it is open, and a long server address or token has room. In Chrome 159 the tab no longer crashes now and then when the window opens with rows of server cards.
+- **The cost estimate counts every model a session is billed for**: on OpenAI Realtime also the one that writes down your speech, and on GPT-Live the one that takes over reasoning and tool calls. With more than one, each has a line of its own. Estimates can be higher than before for the same conversation. `gemini-3.8-live-extended-thinking`, which showed no cost before, has a price now, and what `gemini-live-1` reads from its cache counts at the lower price.
+- **What has no known price is named, not counted as nothing**: the total then says "or more". This happens on Gemini Live, which counts some tokens without saying what kind they are. When you give a model a price for audio but none for text, its text is now left out this way too.
+- **The latest 500 sessions are kept, each with its last 3,000 events**, instead of 30 with 300, and they are saved while they run. The history lists the latest 30, and the Usage screen all of them.
+- **What `onSessionEnd` gets is larger**: up to 3,000 events, and `costParts`, which says what the `cost` is made of. A session that was billed but has no words comes too. The `id` is now the start time, a dot and 32 random letters and digits, so take the time from `startedAt`.
+- **An embedded playground also keeps what live sessions used**: time, model, amounts, price and cost, never what was said, in an IndexedDB database named `<storagePrefix>-usage`. It stays when a session is deleted from the history. `features: { history: false }` keeps neither.
+- **Adapters no longer price usage**: `accumulateUsage` and `estimateCost` are gone. Use `priceUsage`, or `cost()` of a session. In `strings`, `metrics.priceTable` takes the place of `metrics.costNote`, and `tool.allowedByVoice` is gone.
+- **The session history is kept in IndexedDB**, no longer in `localStorage`. The records you have move over by themselves the first time the page opens.
+- **A page that passes its own `localStorage` keeps the history in memory** until it says where with the new `indexedDB` option, so no conversation is written where the page did not ask for it.
+
+### Fixed
+
+- **Text typed over an answer in the demo no longer mixes two answers**: the answer stops where it was and is marked as interrupted, your message gets an answer of its own, and the rest of the demo conversation follows. Two answers no longer sound at once either.
+- **GPT-Live answers typed text in a bubble of its own**: on the real server, the answer to text typed over another one was added to the bubble of the first. The model may finish its phrase first, and those few words then open the new bubble.
+- **OpenAI Realtime answers text typed over an answer**: the real server refused it while it was still making the first answer, so you got an error and no reply. Now the first answer is cancelled and yours follows. When only its sound was left, that sound now stops too.
+- **A spoken no closes the question**: when the model has answered your no without calling the tool, its card loses the buttons and says "Not run" with your words, and voice mode goes back to listening. Before, the question stayed open for a minute. If you change your mind, the model asks again.
+- **A tool no longer runs on a spoken no**: any words after the question used to count as a yes when the model called the tool again. Now a no declines the call. Words that are neither, and an answer the provider sent no transcript of, make the model ask again for a clear answer, until a clear yes or the button. [What counts as a yes](README.md#tools-your-mcp-servers-by-voice).
+- **The card and the saved session say how a tool was allowed**: with the button, for once or for the session, or by voice with your words, and the same for a no. Before, only a spoken yes showed, and the saved session had neither.
+- **No empty "You" bubble**: typing over an answer of Gemini Live left one behind, and so could a sound that nobody could write down.
+- **Gemini Live hears you from the first moment**: the microphone stream is made ready while the connection is, so what you say right after the start is no longer cut.
+- **A reload keeps the language you switched to**: an address with `?lang=` used to bring the old one back.
+
 ## 0.1.2 (2026-12-31)
 
 ### Changed

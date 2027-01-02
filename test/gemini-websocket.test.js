@@ -121,12 +121,13 @@ test('a key first buys a one-use token, then the socket opens with that token an
   const logged = JSON.stringify(raws);
   assert.ok(!logged.includes(API_KEY) && !logged.includes(ISSUED_TOKEN));
   assert.deepEqual(
-    raws.map((entry) => entry.message.type),
+    raws.map((entry) => entry.message.type).filter((type) => type !== 'microphone.stream'),
     ['http.request', 'http.response', 'websocket.open'],
   );
-  assert.equal(raws[1].message.status, 200);
-  assert.equal(raws[1].message.body.name, '[REDACTED]');
-  assert.match(raws[2].message.url, /access_token=\[REDACTED\]$/);
+  const answer = raws.find((entry) => entry.message.type === 'http.response').message;
+  assert.equal(answer.status, 200);
+  assert.equal(answer.body.name, '[REDACTED]');
+  assert.match(raws.at(-1).message.url, /access_token=\[REDACTED\]$/);
 });
 
 test('a failed token request is a readable error and never falls back to the key in the url', async () => {
@@ -187,16 +188,26 @@ test('muting stops the chunks and tells the server the stream paused; close rele
   const sentBefore = socket.sent.length;
   capture.onChunk('UENN');
   assert.equal(socket.sent.length, sentBefore);
+  transport.setMicrophoneMuted(true, { keepsAwake: true });
+  assert.equal(socket.sent.length, sentBefore, 'a pause that stays awake is not told as the end of the sound');
+  capture.onChunk('UENNUA==');
+  assert.equal(socket.sent.at(-1).realtimeInput.audio.data, 'AAAAAA==');
   transport.close();
   assert.ok(socket.closed && capture.stopped && microphone.track.stopped);
+  const sentAtTheEnd = socket.sent.length;
+  transport.setMicrophoneMuted(true);
+  assert.equal(socket.sent.length, sentAtTheEnd, 'nothing is sent on a closed connection');
 });
 
 test('a server close becomes a readable error and a text frame is read too', async () => {
-  const { socket, messages, errors } = await openTransport();
+  const { transport, socket, messages, errors } = await openTransport();
   socket.fire('message', { data: '{"setupComplete":{}}' });
   assert.deepEqual(messages, [{ setupComplete: {} }]);
   socket.fire('close', { code: 1007, reason: 'API key not valid' });
   assert.deepEqual(errors, ['WebSocket 1007: API key not valid']);
+  const sentBefore = socket.sent.length;
+  transport.setMicrophoneMuted(true);
+  assert.equal(socket.sent.length, sentBefore);
 });
 
 test('the first microphone chunk tells the session when the audio stream started', async () => {
@@ -391,9 +402,13 @@ test('stopping while the microphone stream is still being set up stops it as soo
   assert.equal(socket.sent.length, 1, 'only the setup was sent');
 });
 
-test('a connection that is ready again before the microphone stream exists does not start a second one', async () => {
+test('the microphone stream is made ready before the connection, once, and nothing is sent until then', async () => {
   const { socket, capture, raws } = await openTransport();
+  assert.equal(capture.startCount, 1);
+  capture.onChunk('AAAA');
   socket.fire('open');
+  capture.onChunk('AAAA');
+  assert.equal(socket.sent.filter((message) => message.realtimeInput?.audio).length, 0);
   socket.fire('message', frame({ setupComplete: {} }));
   socket.fire('message', frame({ setupComplete: {} }));
   await settle();
@@ -423,7 +438,8 @@ test("a token request the browser cannot make is one readable error, with the br
     },
   });
   assert.deepEqual(errors, ['error.unreachable']);
-  assert.deepEqual(raws.at(-1), { direction: 'server', message: { type: 'http.failure', path: '/v1beta/auth_tokens', message: 'Load failed' } });
+  const failure = raws.find(({ message }) => message.type === 'http.failure');
+  assert.deepEqual(failure, { direction: 'server', message: { type: 'http.failure', path: '/v1beta/auth_tokens', message: 'Load failed' } });
   assert.equal(socket.url, null);
   assert.equal(JSON.stringify(raws).includes(API_KEY), false);
   assert.equal(microphone.track.stopped, false, 'the session code closes the transport, which lets the microphone go');

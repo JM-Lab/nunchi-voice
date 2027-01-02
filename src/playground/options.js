@@ -1,6 +1,5 @@
 import { APP_NAME } from '../lib/meta.js';
 import { isPlainObject } from '../lib/plain-object.js';
-import { usableStorage } from '../lib/usable-storage.js';
 
 const WINDOW_WORD_PREFIX = 'mcpWindow.';
 const FEATURE_DEFAULTS = {
@@ -8,6 +7,9 @@ const FEATURE_DEFAULTS = {
   demo: true,
   history: true,
   about: true,
+  comparison: true,
+  usage: true,
+  dictation: true,
   defaultPresets: true,
   tools: true,
   sampleTools: true,
@@ -20,19 +22,27 @@ export function readFeatures(candidate) {
   return Object.fromEntries(Object.entries(FEATURE_DEFAULTS).map(([name, fallback]) => [name, typeof source[name] === 'boolean' ? source[name] : fallback]));
 }
 
-export function readOptions(options, defaultAssetBaseUrl) {
+export function readScreenOptions(options, defaultAssetBaseUrl) {
   return {
     language: options.language ?? null,
     strings: options.strings ?? {},
     theme: options.theme ?? null,
     storagePrefix: options.storagePrefix ?? APP_NAME,
     assetBaseUrl: options.assetBaseUrl ?? defaultAssetBaseUrl,
-    localStorage: usableStorage(() => options.localStorage ?? globalThis.localStorage),
-    sessionStorage: usableStorage(() => options.sessionStorage ?? globalThis.sessionStorage),
+    hostStorage: { localStorage: options.localStorage, sessionStorage: options.sessionStorage, indexedDB: options.indexedDB },
+  };
+}
+
+export function readOptions(options, defaultAssetBaseUrl) {
+  return {
+    ...readScreenOptions(options, defaultAssetBaseUrl),
     catalog: options.catalog ?? {},
     fields: options.fields ?? {},
     initial: options.initial ?? null,
+    setupLink: options.setupLink ?? null,
+    sharePageUrl: options.sharePageUrl ?? null,
     presets: options.presets ?? [],
+    onLanguageChange: options.onLanguageChange ?? null,
     onSettingsChange: options.onSettingsChange ?? null,
     onSavePreset: options.onSavePreset ?? null,
     onDeletePreset: options.onDeletePreset ?? null,

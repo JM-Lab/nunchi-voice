@@ -4,7 +4,7 @@ import { createStreamMonitor } from './stream-monitor.js';
 
 const NO_VIEW = { attach: () => {}, detach: () => {} };
 
-export function createSessionAudio({ modelWaveform = NO_VIEW, micWaveform = NO_VIEW } = {}) {
+export function createSessionAudio({ modelWaveform = NO_VIEW, micWaveform = NO_VIEW, audioContext = null } = {}) {
   let context = null;
   let player = null;
   let remoteMonitor = null;
@@ -12,14 +12,14 @@ export function createSessionAudio({ modelWaveform = NO_VIEW, micWaveform = NO_V
   let muted = false;
 
   function beginPcmPlayback() {
-    player = createPcmPlayer();
+    player = createPcmPlayer({ audioContext });
     player.setMuted(muted);
     player.resume();
     modelWaveform.attach(player);
   }
 
   function beginLive() {
-    context = new AudioContext();
+    context = audioContext ?? new AudioContext();
     context.resume().catch(() => {});
   }
 
@@ -48,7 +48,7 @@ export function createSessionAudio({ modelWaveform = NO_VIEW, micWaveform = NO_V
     player?.close();
     remoteMonitor?.close();
     micMonitor?.close();
-    context?.close().catch(() => {});
+    if (!audioContext) context?.close().catch(() => {});
     context = null;
     player = null;
     remoteMonitor = null;

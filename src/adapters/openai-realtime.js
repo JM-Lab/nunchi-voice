@@ -1,7 +1,7 @@
 import { LANGUAGE_CODES, OPENAI_REALTIME_DATA } from '../data/engines.js';
-import { addTokenUsage, tokenCost } from '../lib/prices.js';
 import { createRealtimeMockScript } from './mock/realtime-script.js';
 import {
+  askForTextResponse,
   createToolReplies,
   functionCallEvent,
   functionCallOutput,
@@ -17,6 +17,7 @@ import {
 const VAD_TYPES = ['server_vad', 'semantic_vad'];
 const CALLS_PATH = '/v1/realtime/calls';
 const UNLIMITED_OUTPUT_TOKENS = 'inf';
+const NOTHING_TO_CANCEL = 'response_cancel_not_active';
 
 const FIELDS = [
   {
@@ -185,8 +186,18 @@ async function exchangeSdp({ http, credential, request, offerSdp, sendLogged }) 
   return answerSdp;
 }
 
-function textMessages(text) {
-  return [{ type: 'conversation.item.create', item: { type: 'message', role: 'user', content: [{ type: 'input_text', text }] } }, { type: 'response.create' }];
+function isSounding(state) {
+  return [...state.audioStartedResponses].some((responseId) => !state.endedResponses.has(responseId));
+}
+
+function cutAnswerMessages(state) {
+  if (state.toolReplies.openResponses.size > 0) return [{ type: 'response.cancel' }, { type: 'output_audio_buffer.clear' }];
+  return isSounding(state) ? [{ type: 'output_audio_buffer.clear' }] : [];
+}
+
+function textMessages(text, state) {
+  const item = { type: 'message', role: 'user', content: [{ type: 'input_text', text }] };
+  return [...cutAnswerMessages(state), { type: 'conversation.item.create', item }, ...askForTextResponse(state.toolReplies)];
 }
 
 function interruptMessages({ itemId, playedMs }) {
@@ -223,6 +234,14 @@ function usageFromResponse(response) {
     outputAudioTokens: output.audio_tokens ?? 0,
     outputTextTokens: output.text_tokens ?? 0,
   };
+}
+
+function transcriptionUsageEvents(usage) {
+  if (!usage) return [];
+  if (usage.type === 'duration') return [{ type: 'usage', part: 'transcription', usage: { seconds: usage.seconds } }];
+  const { audio_tokens: inputAudioTokens = 0, text_tokens: inputTextTokens = 0 } = usage.input_token_details ?? {};
+  const inputOtherTokens = Math.max(0, (usage.input_tokens ?? 0) - inputAudioTokens - inputTextTokens);
+  return [{ type: 'usage', part: 'transcription', usage: { inputAudioTokens, inputTextTokens, inputOtherTokens, outputTextTokens: usage.output_tokens ?? 0 } }];
 }
 
 function failureEvents(error) {
@@ -307,7 +326,7 @@ function normalize(message, state) {
     case 'conversation.item.input_audio_transcription.delta':
       return [{ type: 'user.partial', turnId: message.item_id, delta: message.delta }];
     case 'conversation.item.input_audio_transcription.completed':
-      return [{ type: 'user.final', turnId: message.item_id, text: message.transcript }];
+      return [{ type: 'user.final', turnId: message.item_id, text: message.transcript }, ...transcriptionUsageEvents(message.usage)];
     case 'conversation.item.input_audio_transcription.failed':
       return failureEvents(message.error);
     case 'response.output_audio.delta':
@@ -334,7 +353,7 @@ function normalize(message, state) {
     case 'response.done':
       return responseDoneEvents(message.response, state);
     case 'error':
-      return failureEvents(message.error);
+      return message.error?.code === NOTHING_TO_CANCEL ? [] : failureEvents(message.error);
     default:
       return [];
   }
@@ -360,10 +379,9 @@ export const openaiRealtimeAdapter = {
   toolSupport: () => ({ calls: true, chooser: 'voice' }),
   toolAnswerMessages,
   replyMessages,
+  billedModels: (settings) => ({ voice: settings.model, transcription: settings.transcriptionModel }),
   createState,
   normalize,
   audioChunk,
-  accumulateUsage: addTokenUsage,
-  estimateCost: tokenCost,
   createMockScript: createRealtimeMockScript,
 };

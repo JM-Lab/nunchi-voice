@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createTranslator } from '../src/i18n/index.js';
 import { findByText } from './helpers/fake-dom.js';
-import { createMemoryStorage, installFakeBrowser } from './helpers/fake-browser.js';
+import { createMemoryStorage, installFakeBrowser, settle } from './helpers/fake-browser.js';
 
 const browser = installFakeBrowser();
 const translate = createTranslator('ko');
@@ -14,6 +14,8 @@ Object.assign(globalThis, {
   sessionStorage: createMemoryStorage(),
   location: { search: '?lang=ko', href: 'http://localhost/tools/nunchi-voice/' },
 });
+let priceFile = { status: 200, body: { pricesDate: '2027-01-15', prices: { 'gpt-live-1.2': { activePerMinute: 0.04 } } } };
+browser.route('/src/prices.json', () => priceFile);
 await import('../src/auto.js');
 
 const within = (suffix) => host.descendants().find((node) => node.id.endsWith(`-${suffix}`)) ?? null;
@@ -37,6 +39,35 @@ test('the lang query picks the language of the page', () => {
   const sessionButton = host.descendants().find((node) => node.getAttribute('part') === 'session-toggle');
   assert.equal(sessionButton.textContent, translate('control.addKey'));
   assert.notEqual(sessionButton.textContent, 'Add key');
+});
+
+test('another language is written into an address that names one, and into no other', () => {
+  const toggle = host.descendants().find((node) => node.getAttribute('part') === 'language-toggle');
+  const addresses = [];
+  globalThis.history = { state: null, replaceState: (state, unused, address) => addresses.push(address) };
+  const { href } = location;
+  location.href = 'http://localhost/?lang=ko&demo=off';
+  toggle.dispatch('click');
+  location.href = href;
+  toggle.dispatch('click');
+  assert.deepEqual(addresses, ['http://localhost/?lang=en&demo=off']);
+});
+
+test('a link chooses the model and names a server, and the page shares its public address from this computer', async (context) => {
+  const { href } = location;
+  context.after(() => {
+    Object.assign(location, { search: '?lang=ko', href });
+    browser.dom.body.replaceChildren(host);
+  });
+  Object.assign(location, { search: '?model=gpt-live-1.2&u=mcp.example.com/mcp' });
+  browser.dom.body.replaceChildren();
+  await import('../src/auto.js?linked');
+  const [root] = browser.dom.body.childNodes;
+  const part = (name) => root.descendants().find((node) => node.getAttribute('part') === name);
+  assert.equal(part('setup-guide').querySelector('.guide-line').textContent, 'https://mcp.example.com/mcp');
+  assert.ok(part('session-model').textContent.includes('gpt-live-1.2'));
+  part('share-open').dispatch('click');
+  assert.equal(part('share-dialog').querySelector('input').value, 'https://jmlabdev.com/nunchi?model=gpt-live-1.2');
 });
 
 test('the page offers the demo, and its address can take it away', async () => {
@@ -83,4 +114,33 @@ test('a preset saved on the page is offered at once, chosen, and gone again when
   findByText(settings(), 'button', translate('preset.delete')).dispatch('click');
   assert.equal(presetNames().includes('Kept by the page'), false);
   assert.deepEqual(JSON.parse(localStorage.getItem('nunchi-voice.saved-presets')), []);
+});
+
+test('the page reads the prices beside its script, again when the person comes back, and keeps them when the file is broken', async (context) => {
+  const warnings = context.mock.method(console, 'warn', () => {});
+  const lastWarning = () => warnings.mock.calls.at(-1)?.arguments[0];
+  const priceTable = () => host.descendants().find((node) => node.className === 'hint price-table').textContent;
+  const comeBack = async (nextFile) => {
+    priceFile = nextFile;
+    browser.firePage('focus');
+    await settle(5);
+  };
+  await settle(5);
+  assert.match(priceTable(), /2027-01-15/);
+  const request = browser.requests.find(({ url }) => url.endsWith('/prices.json'));
+  assert.equal(request.url, new URL('../src/prices.json', import.meta.url).href);
+  await comeBack({ status: 200, body: { pricesDate: '2027-02-01', prices: { 'gpt-live-1.2': { activePerMinute: 0.03 }, mine: { perMinute: 1 } } } });
+  assert.match(priceTable(), /2027-02-01/);
+  assert.equal(lastWarning(), 'prices.json: mine: there is no rate called perMinute');
+  for (const broken of [
+    { status: 404, body: {} },
+    { status: 200, body: 'null' },
+    { status: 200, body: '{ nothing' },
+    { status: 200, body: [] },
+  ]) {
+    const warningCount = warnings.mock.callCount();
+    await comeBack(broken);
+    assert.match(priceTable(), /2027-02-01/);
+    assert.ok(warnings.mock.callCount() > warningCount);
+  }
 });

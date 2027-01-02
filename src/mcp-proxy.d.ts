@@ -1,7 +1,7 @@
 export type ToolMode = 'auto' | 'ask' | 'off';
 export type SourceApproval = 'hint' | 'ask' | 'auto';
 export type SourcePhase = 'idle' | 'connecting' | 'needsSignIn' | 'ready' | 'failed';
-export type ApprovalDecision = 'once' | 'session' | 'later' | 'laterOnScreen' | 'deny';
+export type ApprovalDecision = 'once' | 'session' | 'later' | 'laterClearly' | 'laterOnScreen' | 'deny';
 export type CallState = 'waiting' | 'running' | 'done' | 'failed' | 'declined' | 'cancelled' | 'asked';
 
 export interface ToolAnnotations {
@@ -136,7 +136,9 @@ export interface ServerScreenOptions {
 
 export interface ServerScreen {
   open(sourceIdOrUrl: string, where?: { tab?: 'tools' | 'prompts' | 'resources' | 'debug'; item?: string; values?: Record<string, unknown> }): boolean;
+  connect(url: string): Promise<void>;
   setTheme(theme?: 'light' | 'dark'): void;
+  setLanguage(language: string, words?: Record<string, string>): void;
   destroy(): void;
 }
 
@@ -144,6 +146,8 @@ export interface McpProxy {
   mountServers(element: HTMLElement, options?: ServerScreenOptions): Promise<ServerScreen>;
   connect(server: { url: string; headers?: Record<string, string>; name?: string; alias?: string }): Promise<ToolSource>;
   connectSaved(): Promise<ToolSource[]>;
+  findServer(url: string): ToolSource | null;
+  findInRegistry(name: string, options?: { registryUrl?: string | null }): Promise<{ name: string; url: string; headerNames: string[] }>;
   addTools(id: string, tools: PageTool[], options?: { label?: string; approval?: SourceApproval; enabled?: boolean }): void;
   removeSource(id: string): boolean;
   ready(options?: { timeoutMs?: number }): Promise<{ ready: string[]; missing: string[] }>;
@@ -154,7 +158,7 @@ export interface McpProxy {
   sources(): ToolSource[];
   entries(): ToolEntry[];
   calls(): ToolCall[];
-  showTrace(element: HTMLElement, trace: CallTrace, options?: { language?: string }): Promise<{ destroy(): void }>;
+  showTrace(element: HTMLElement, trace: CallTrace, options?: { language?: string }): Promise<{ setLanguage(language: string): void; destroy(): void }>;
   setSource(id: string, changes: { alias?: string; approval?: SourceApproval; enabled?: boolean }): boolean;
   setToolMode(sourceId: string, toolName: string, mode: ToolMode | null): boolean;
   setCallTimeout(callTimeoutMs: number | null): void;

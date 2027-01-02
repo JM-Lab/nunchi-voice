@@ -1,4 +1,5 @@
 import { systemClock } from './clock.js';
+import { createCostMeter, createPriceTable } from './cost.js';
 import { createEmitter } from './emitter.js';
 import { changedKeys, keysNeedingRestart } from './fields.js';
 import { createRecordSecrets } from './record-secrets.js';
@@ -6,15 +7,16 @@ import { createRecordSecrets } from './record-secrets.js';
 const TICK_MS = 250;
 const FAREWELL_WAIT_MS = 3000;
 
-export function createSession({ adapter, settings, transport, tools = [], prices = null, clock = systemClock }) {
+export function createSession({ adapter, settings, transport, tools = [], prices = null, priceBook = null, clock = systemClock }) {
   const logSecrets = createRecordSecrets();
   const emitter = createEmitter();
   const adapterState = adapter.createState();
+  const voicePrices = createPriceTable({ prices: { [settings.model]: prices } });
+  const costMeter = createCostMeter({ currentPrices: () => priceBook?.current() ?? voicePrices });
   const openToolCalls = new Map();
   let currentSettings = { ...settings };
   let startedAt = 0;
   let tickTimer = null;
-  let usageTotals = {};
   let speakingBot = null;
   let typedTurnCount = 0;
   let farewellTimer = null;
@@ -55,6 +57,11 @@ export function createSession({ adapter, settings, transport, tools = [], prices
     emitter.emit('event', { type: 'state', state: 'closed', at: elapsedMs() });
   }
 
+  function billedModel(part) {
+    const models = adapter.billedModels?.(currentSettings, tools) ?? { voice: currentSettings.model };
+    return models[part];
+  }
+
   function noteState(state) {
     if (state === 'ready') live = true;
     if (state === 'failed') live = false;
@@ -66,14 +73,14 @@ export function createSession({ adapter, settings, transport, tools = [], prices
       return;
     }
     if (event.type === 'state') noteState(event.state);
-    if (event.type === 'usage') usageTotals = adapter.accumulateUsage(usageTotals, event.usage);
+    if (event.type === 'usage') costMeter.record({ ...event, model: billedModel(event.part ?? 'voice') });
     if (event.type === 'tool.call') openToolCalls.set(event.callId, { name: event.name, calledAt: event.at });
     emitter.emit('event', event);
     if (event.type === 'audio.out.start') speakingBot = { turnId: event.turnId, itemId: event.itemId, startedAt: event.at };
     if (event.type === 'interrupted' && speakingBot?.turnId === event.turnId) truncateAnswer(speakingBot, event.at);
     if (event.type === 'audio.out.end' && speakingBot?.turnId === event.turnId) speakingBot = null;
     if (event.type === 'tool.cancel') event.callIds.forEach((callId) => openToolCalls.delete(callId));
-    if (event.type === 'usage') emitter.emit('cost', adapter.estimateCost(usageTotals, prices));
+    if (event.type === 'usage') emitter.emit('cost', costMeter.report().dollars);
   }
 
   function handleAdapterEvents(events, at) {
@@ -149,7 +156,7 @@ export function createSession({ adapter, settings, transport, tools = [], prices
   function sendText(text) {
     if (!adapter.capabilities.textInput || closed || closing || failed || !text.trim()) return false;
     typedTurnCount += 1;
-    for (const message of adapter.textMessages(text)) send(message);
+    for (const message of adapter.textMessages(text, adapterState)) send(message);
     handleEvent({ type: 'user.final', turnId: `typed-${typedTurnCount}`, text, typed: true, at: elapsedMs() });
     return true;
   }
@@ -193,5 +200,5 @@ export function createSession({ adapter, settings, transport, tools = [], prices
     farewellTimer = clock.setTimeout(finish, FAREWELL_WAIT_MS);
   }
 
-  return { on: emitter.on, start, sendText, answerTool, applySettings, close };
+  return { on: emitter.on, cost: costMeter.report, start, sendText, answerTool, applySettings, close };
 }

@@ -7,6 +7,7 @@ import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createStaticServer, resolveFile } from '../bin/static-server.js';
 import { SUB_PATH } from '../scripts/serve.js';
+import { MODEL_PRICES, PRICE_TABLE_DATE } from '../src/data/engines.js';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const ENTRY_NAMES = ['nunchi-voice', 'engine', 'audio', 'components'];
@@ -14,9 +15,9 @@ const BUILT_FILES = [
   'index.html',
   'auto.js',
   'auto.d.ts',
-  'saved-presets.js',
-  'saved-tool-setup.js',
+  'page-storage.js',
   'page.css',
+  'prices.json',
   'nunchi-voice.js.map',
   'style.css',
   'mcp-inspector.css',
@@ -47,6 +48,7 @@ test('the build writes one folder with every file the page needs and only relati
     assert.ok(entry('nunchi-voice').includes('import.meta.url'), 'assets are found next to the bundle, wherever the host page lives');
     assert.match(entry('nunchi-voice'), /export\s*\{[^}]*mountPlayground/);
     assert.match(entry('engine'), /createSession/);
+    assert.deepEqual(JSON.parse(readFileSync(join(outdir, 'prices.json'), 'utf8')), { pricesDate: PRICE_TABLE_DATE, prices: MODEL_PRICES });
     const licenses = readFileSync(join(outdir, 'THIRD-PARTY-LICENSES.txt'), 'utf8');
     for (const bundled of ['mcp-inspector-web', '@modelcontextprotocol/client', 'zod']) assert.match(licenses, new RegExp(`^${bundled} \\d`, 'm'), bundled);
     for (const chunk of chunkFiles) {
@@ -93,7 +95,8 @@ test('the dev server serves files with their types, redirects the bare sub-path 
   writeFileSync(join(root, 'app.js'), 'export {};');
   writeFileSync(join(root, 'mock-voice', 'clip.m4a'), 'audio');
   writeFileSync(join(root, 'data.bin'), 'bytes');
-  const server = createStaticServer({ root, subPath: '/tools/app' });
+  writeFileSync(join(root, 'mine.txt'), 'first');
+  const server = createStaticServer({ root, subPath: '/tools/app', pricesFile: join(root, 'mine.txt') });
   await new Promise((resolveListening) => server.listen(0, '127.0.0.1', resolveListening));
   const base = `http://127.0.0.1:${server.address().port}`;
   const typeOf = async (path) => {
@@ -106,6 +109,9 @@ test('the dev server serves files with their types, redirects the bare sub-path 
     assert.deepEqual(await typeOf('/tools/app/mock-voice/clip.m4a'), [200, 'audio/mp4']);
     assert.deepEqual(await typeOf('/tools/app/data.bin'), [200, 'application/octet-stream']);
     assert.equal((await typeOf('/tools/app/missing.js'))[0], 404);
+    assert.deepEqual(await typeOf('/tools/app/prices.json'), [200, 'application/json']);
+    writeFileSync(join(root, 'mine.txt'), 'second');
+    assert.equal(await (await fetch(`${base}/tools/app/prices.json`)).text(), 'second', 'the price file is read anew each time');
     assert.equal((await typeOf('/'))[0], 404);
     for (const path of ['//', '//[']) assert.equal((await typeOf(path))[0], 404, 'an address that is none does not stop the server');
     const redirect = await fetch(`${base}/tools/app`, { redirect: 'manual' });

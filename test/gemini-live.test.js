@@ -1,10 +1,20 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildGeminiSetup, geminiLiveAdapter } from '../src/adapters/gemini-live.js';
-import { GEMINI_LIVE_DATA, MODEL_PRICES } from '../src/data/engines.js';
+import { GEMINI_LIVE_DATA } from '../src/data/engines.js';
 import { defaultSettings } from '../src/lib/fields.js';
 
 const DEFAULTS = defaultSettings(geminiLiveAdapter.fields);
+const NO_TOKENS = {
+  inputAudioTokens: 0,
+  inputTextTokens: 0,
+  inputOtherTokens: 0,
+  cachedAudioTokens: 0,
+  cachedTextTokens: 0,
+  outputAudioTokens: 0,
+  outputTextTokens: 0,
+  outputOtherTokens: 0,
+};
 
 function normalizer() {
   const state = geminiLiveAdapter.createState();
@@ -105,6 +115,19 @@ test('an interruption starts the next user turn before closing the reply, and th
   assert.deepEqual(normalize({ serverContent: { inputTranscription: { text: 'Sorry' } } }, 1700), [{ type: 'user.partial', turnId: 'user-2', delta: 'Sorry' }]);
 });
 
+test('an answer cut by typed text opens no caller turn, and speech over the next answer still does', () => {
+  const state = geminiLiveAdapter.createState();
+  const normalize = (message, at) => geminiLiveAdapter.normalize(message, state, at);
+  normalize({ serverContent: { outputTranscription: { text: 'For forty years, Thomas' } } }, 900);
+  geminiLiveAdapter.textMessages('Reply with one word', state);
+  normalize({ serverContent: { outputTranscription: { text: ' kept his watch' } } }, 1450);
+  assert.deepEqual(types(normalize({ serverContent: { interrupted: true } }, 1500)), ['interrupted', 'audio.out.end', 'bot.final']);
+  assert.deepEqual(types(normalize({ serverContent: { turnComplete: true } }, 1510)), []);
+  normalize({ serverContent: { outputTranscription: { text: 'Pong, and' } } }, 1900);
+  assert.deepEqual(types(normalize({ serverContent: { interrupted: true } }, 2300)), ['vad.start', 'interrupted', 'audio.out.end', 'bot.final']);
+  assert.deepEqual(types(normalize({ serverContent: { inputTranscription: { text: 'Wait' } } }, 2500)), ['user.partial'], 'late words join the turn');
+});
+
 test('words transcribed while the model talks close with the answer and leave the next speech start alone', () => {
   const normalize = normalizer();
   normalize({ serverContent: { inputTranscription: { text: 'Hi' } } }, 100);
@@ -158,7 +181,7 @@ test('every audio part of a message is handed to playback', () => {
   assert.equal(geminiLiveAdapter.audioChunk({ setupComplete: {} }), null);
 });
 
-test('usage adds up per modality and cost uses the model price', () => {
+test('usage is reported per modality, with the thinking counted as text', () => {
   const [usageEvent] = normalizer()({
     usageMetadata: {
       promptTokensDetails: [
@@ -169,22 +192,43 @@ test('usage adds up per modality and cost uses the model price', () => {
       thoughtsTokenCount: 100,
     },
   });
-  const totals = geminiLiveAdapter.accumulateUsage(geminiLiveAdapter.accumulateUsage({}, usageEvent.usage), usageEvent.usage);
-  assert.deepEqual(totals, {
-    inputAudioTokens: 2000,
-    inputTextTokens: 400,
-    cachedAudioTokens: 0,
-    cachedTextTokens: 0,
-    outputAudioTokens: 1000,
-    outputTextTokens: 200,
+  assert.deepEqual(usageEvent, {
+    type: 'usage',
+    usage: { ...NO_TOKENS, inputAudioTokens: 1000, inputTextTokens: 200, outputAudioTokens: 500, outputTextTokens: 100 },
   });
-  const expected = (2000 * 3 + 400 * 0.75 + 1000 * 12 + 200 * 4.5) / 1_000_000;
-  assert.ok(Math.abs(geminiLiveAdapter.estimateCost(totals, MODEL_PRICES[DEFAULTS.model]) - expected) < 1e-12);
-  assert.equal(geminiLiveAdapter.estimateCost(totals, MODEL_PRICES['gemini-3.8-live-extended-thinking'] ?? null), null, 'no published price, no guess');
+});
+
+test('usage tells the cached part of the input, and the tokens the server counts without naming their kind', () => {
+  const [{ usage }] = normalizer()({
+    usageMetadata: {
+      promptTokenCount: 3889,
+      promptTokensDetails: [{ modality: 'TEXT', tokenCount: 943 }],
+      toolUsePromptTokenCount: 10,
+      cachedContentTokenCount: 640,
+      cacheTokensDetails: [
+        { modality: 'TEXT', tokenCount: 600 },
+        { modality: 'AUDIO', tokenCount: 40 },
+      ],
+      responseTokenCount: 170,
+      responseTokensDetails: [{ modality: 'AUDIO', tokenCount: 52 }],
+      thoughtsTokenCount: 44,
+      totalTokenCount: 4113,
+    },
+  });
+  assert.deepEqual(usage, {
+    inputAudioTokens: 0,
+    inputTextTokens: 943,
+    inputOtherTokens: 2956,
+    cachedAudioTokens: 40,
+    cachedTextTokens: 600,
+    outputAudioTokens: 52,
+    outputTextTokens: 44,
+    outputOtherTokens: 118,
+  });
 });
 
 test('typed text goes in as realtime input', () => {
-  assert.deepEqual(geminiLiveAdapter.textMessages('hello'), [{ realtimeInput: { text: 'hello' } }]);
+  assert.deepEqual(geminiLiveAdapter.textMessages('hello', geminiLiveAdapter.createState()), [{ realtimeInput: { text: 'hello' } }]);
 });
 
 test('the thinking level field follows the thinking models in the data file', () => {
@@ -223,9 +267,7 @@ test('a voice activity of a kind this adapter does not know changes nothing', ()
 
 test('usage with parts left out counts what is there, and an error without words still shows', () => {
   const normalize = normalizer();
-  assert.deepEqual(normalize({ usageMetadata: {} }), [
-    { type: 'usage', usage: { inputAudioTokens: 0, inputTextTokens: 0, outputAudioTokens: 0, outputTextTokens: 0 } },
-  ]);
+  assert.deepEqual(normalize({ usageMetadata: {} }), [{ type: 'usage', usage: NO_TOKENS }]);
   const [{ usage }] = normalize({
     usageMetadata: {
       promptTokensDetails: [{ tokenCount: 7 }, { modality: 'AUDIO' }],
@@ -233,11 +275,7 @@ test('usage with parts left out counts what is there, and an error without words
       thoughtsTokenCount: 5,
     },
   });
-  assert.deepEqual(
-    usage,
-    { inputAudioTokens: 0, inputTextTokens: 7, outputAudioTokens: 0, outputTextTokens: 8 },
-    'a part with no modality counts as text, and thoughts as output text',
-  );
+  assert.deepEqual(usage, { ...NO_TOKENS, inputTextTokens: 7, outputTextTokens: 8 }, 'a part with no modality counts as text, and thoughts as output text');
   assert.deepEqual(normalize({ error: {} }), [{ type: 'error', message: 'error.unknown' }]);
   assert.deepEqual(normalize({ error: { message: '' } }), [{ type: 'error', message: 'error.unknown' }]);
 });

@@ -1,11 +1,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createPreferences } from '../src/lib/preferences.js';
+import { createPreferences } from '../src/storage/preferences.js';
+import { createValueStore } from '../src/storage/value-store.js';
 import { createMemoryStorage } from './helpers/fake-browser.js';
+
+const openPreferences = (storage) => createPreferences({ values: createValueStore({ storage, prefix: 'prefs-test' }) });
 
 test('a choice is read back only when it is one of the allowed values', () => {
   const store = createMemoryStorage();
-  const preferences = createPreferences({ store, prefix: 'prefs-test' });
+  const preferences = openPreferences(store);
   assert.equal(preferences.read('theme', ['light', 'dark']), null);
   assert.equal(preferences.write('theme', 'dark'), true);
   assert.equal(store.getItem('prefs-test.theme'), 'dark', 'names carry the prefix');
@@ -15,7 +18,7 @@ test('a choice is read back only when it is one of the allowed values', () => {
 });
 
 test('a flag is on only after it was written on', () => {
-  const preferences = createPreferences({ store: createMemoryStorage(), prefix: 'prefs-test' });
+  const preferences = openPreferences(createMemoryStorage());
   assert.equal(preferences.readFlag('captions'), false);
   preferences.writeFlag('captions', true);
   assert.equal(preferences.readFlag('captions'), true);
@@ -25,7 +28,7 @@ test('a flag is on only after it was written on', () => {
 
 test('an object comes back as an object whatever was stored', () => {
   const store = createMemoryStorage();
-  const preferences = createPreferences({ store, prefix: 'prefs-test' });
+  const preferences = openPreferences(store);
   assert.deepEqual(preferences.readObject('mic'), {});
   preferences.write('mic', { echoCancellation: false });
   assert.deepEqual(preferences.readObject('mic'), { echoCancellation: false });
@@ -42,7 +45,7 @@ test('a storage that refuses to write is reported, not thrown', () => {
       throw new Error('QuotaExceededError');
     },
   };
-  const preferences = createPreferences({ store: full, prefix: 'prefs-test' });
+  const preferences = openPreferences(full);
   assert.equal(preferences.write('theme', 'dark'), false);
   assert.equal(preferences.writeFlag('captions', true), false);
 });

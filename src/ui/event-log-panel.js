@@ -1,7 +1,8 @@
-import { element } from './dom.js';
+import { element, setWords } from './dom.js';
 import { isPlainObject } from '../lib/plain-object.js';
 import { isQuietEntry, shortenLongStrings } from '../lib/raw-log.js';
 import { iconButton, labelWithIcon } from './icons.js';
+import { rewrite } from './words.js';
 
 const MAX_ROWS = 3000;
 const AUDIO_PREVIEW = { over: 96, keep: 24 };
@@ -43,16 +44,16 @@ function previewText(entry) {
   return findText(message, PREVIEW_TEXT_DEPTH);
 }
 
-export function createEventLogPanel(container, { translate }) {
+export function createEventLogPanel(container, { translate, isSaved = false, keepsQuiet = true }) {
   const entries = [];
   const filters = { text: '', direction: 'all', hideAudio: true };
   const list = element('ol', { className: 'log-rows' });
-  const emptyNote = element('p', { className: 'empty' }, translate('log.empty'));
-  const copyButton = iconButton('copy', translate('log.copy'));
+  const emptyNote = element('p', { className: 'empty' }, () => translate('log.empty'));
+  const copyButton = iconButton('copy', () => translate('log.copy'));
 
   function showCopyState(iconName, label) {
     copyButton.replaceChildren(...labelWithIcon(iconName, label, { textHidden: true }));
-    copyButton.title = label;
+    setWords(copyButton, 'title', label);
   }
 
   function matches(entry) {
@@ -79,8 +80,7 @@ export function createEventLogPanel(container, { translate }) {
     entry.row.append(entry.detail);
   }
 
-  function append({ direction, message, at, audio = false }) {
-    emptyNote.remove();
+  function addRow({ direction, message, at, audio = false }) {
     const arrow = direction === 'client' ? '↑' : '↓';
     const row = element('li', { className: `log-row ${direction}` });
     const entry = { direction, message, at, audio, row, detail: null };
@@ -96,12 +96,28 @@ export function createEventLogPanel(container, { translate }) {
     entries.push(entry);
     list.append(row);
     if (entries.length > MAX_ROWS) entries.shift().row.remove();
-    if (!row.hidden) list.scrollTop = list.scrollHeight;
+    return row;
+  }
+
+  function scrollToEnd() {
+    list.scrollTop = list.scrollHeight;
+  }
+
+  function append(entry) {
+    if (!keepsQuiet && isQuietEntry(entry)) return;
+    emptyNote.remove();
+    if (!addRow(entry).hidden) scrollToEnd();
+  }
+
+  function add(savedEntries) {
+    if (savedEntries.length) emptyNote.remove();
+    savedEntries.forEach(addRow);
   }
 
   function reset() {
     entries.length = 0;
     list.replaceChildren();
+    rewrite(emptyNote);
     list.before(emptyNote);
   }
 
@@ -113,14 +129,25 @@ export function createEventLogPanel(container, { translate }) {
           () => false,
         )
       : false;
-    showCopyState(copied ? 'check' : 'copy', translate(copied ? 'log.copied' : 'log.copyFailed'));
-    setTimeout(() => showCopyState('copy', translate('log.copy')), COPIED_NOTE_MS);
+    showCopyState(copied ? 'check' : 'copy', () => translate(copied ? 'log.copied' : 'log.copyFailed'));
+    setTimeout(() => showCopyState('copy', () => translate('log.copy')), COPIED_NOTE_MS);
   });
 
+  const hideAudioCheck = element('label', { className: 'inline-check' }, [
+    element('input', {
+      type: 'checkbox',
+      checked: true,
+      onChange: (event) => {
+        filters.hideAudio = event.target.checked;
+        refreshVisibility();
+      },
+    }),
+    () => translate('log.hideAudio'),
+  ]);
   const toolbar = element('div', { className: 'log-toolbar' }, [
     element('input', {
       type: 'search',
-      placeholder: translate('log.filter'),
+      placeholder: () => translate('log.filter'),
       onInput: (event) => {
         filters.text = event.target.value.trim().toLowerCase();
         refreshVisibility();
@@ -135,25 +162,20 @@ export function createEventLogPanel(container, { translate }) {
         },
       },
       [
-        element('option', { value: 'all' }, translate('log.directionAll')),
-        element('option', { value: 'client' }, translate('log.directionClient')),
-        element('option', { value: 'server' }, translate('log.directionServer')),
+        element('option', { value: 'all' }, () => translate('log.directionAll')),
+        element('option', { value: 'client' }, () => translate('log.directionClient')),
+        element('option', { value: 'server' }, () => translate('log.directionServer')),
       ],
     ),
-    element('label', { className: 'inline-check' }, [
-      element('input', {
-        type: 'checkbox',
-        checked: true,
-        onChange: (event) => {
-          filters.hideAudio = event.target.checked;
-          refreshVisibility();
-        },
-      }),
-      translate('log.hideAudio'),
-    ]),
-    element('div', { className: 'log-actions' }, [copyButton, iconButton('trash', translate('log.clear'), { onClick: reset })]),
+    keepsQuiet ? hideAudioCheck : null,
+    element('div', { className: 'log-actions' }, [copyButton, isSaved ? null : iconButton('trash', () => translate('log.clear'), { onClick: reset })]),
   ]);
 
-  container.replaceChildren(element('h2', {}, translate('log.title')), toolbar, emptyNote, list);
-  return { append, reset };
+  container.replaceChildren(
+    element('h2', {}, () => translate('log.title')),
+    toolbar,
+    emptyNote,
+    list,
+  );
+  return { append, add, reset, scrollToEnd };
 }

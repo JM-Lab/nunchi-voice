@@ -1,9 +1,24 @@
-import { MOCK_TURN_GAP_MS, cutWordCount, groupPieces, latencyForTurn, speakingMs, spokenWords, startingAt, wordPieces } from './timeline.js';
+import { MODEL_PRICES } from '../../data/engines.js';
+import { MOCK_TURN_GAP_MS, cutWordCount, groupPieces, latencyForTurn, speakingMs, spokenWords, startingAt, turnEntries, wordPieces } from './timeline.js';
 
 const FIRST_TURN_AT_MS = 1400;
 const TOOL_CALL_AFTER_MS = 480;
+const CUT_AFTER_MS = 80;
 
-function userTurnEntries(text, startMs, itemId) {
+function transcriptionUsage(model, durationMs, pieceCount) {
+  if (!MODEL_PRICES[model]?.audioInputPerMillion) return { type: 'duration', seconds: Math.ceil(durationMs / 1000) };
+  const inputTokens = Math.round(durationMs / 100);
+  const outputTokens = pieceCount * 3;
+  return {
+    type: 'tokens',
+    input_tokens: inputTokens,
+    input_token_details: { audio_tokens: inputTokens, text_tokens: 0 },
+    output_tokens: outputTokens,
+    total_tokens: inputTokens + outputTokens,
+  };
+}
+
+function userTurnEntries({ text, startMs, itemId, currentTranscriptionModel }) {
   const pieces = groupPieces(wordPieces(text), 2);
   const durationMs = speakingMs(text);
   const stopMs = startMs + durationMs;
@@ -12,12 +27,21 @@ function userTurnEntries(text, startMs, itemId) {
     const delayMs = startMs + Math.round(((index + 1) * durationMs) / pieces.length);
     entries.push({ delayMs, message: { type: 'conversation.item.input_audio_transcription.delta', item_id: itemId, content_index: 0, delta: piece } });
   });
+  const transcribed = { type: 'conversation.item.input_audio_transcription.completed', item_id: itemId, content_index: 0, transcript: text };
   entries.push(
     { delayMs: stopMs, message: { type: 'input_audio_buffer.speech_stopped', item_id: itemId, audio_end_ms: stopMs } },
     { delayMs: stopMs + 20, message: { type: 'input_audio_buffer.committed', item_id: itemId } },
-    { delayMs: stopMs + 260, message: { type: 'conversation.item.input_audio_transcription.completed', item_id: itemId, content_index: 0, transcript: text } },
+    {
+      delayMs: stopMs + 260,
+      messageNow: () => ({ ...transcribed, usage: transcriptionUsage(currentTranscriptionModel(), durationMs, pieces.length) }),
+    },
   );
   return { entries, stopMs, inputTokens: Math.round(durationMs / 100) };
+}
+
+function cancelledEntry({ delayMs, responseId, reason, usage }) {
+  const response = { id: responseId, status: 'cancelled', status_details: { type: 'cancelled', reason }, usage };
+  return { delayMs, message: { type: 'response.done', response } };
 }
 
 function responseEntries({ text, voice, startMs, latencyMs, responseId, itemId, inputTokens, cutAfterWords = null }) {
@@ -37,17 +61,17 @@ function responseEntries({ text, voice, startMs, latencyMs, responseId, itemId, 
     input_token_details: { audio_tokens: inputTokens, text_tokens: 120 },
     output_token_details: { audio_tokens: Math.round(spoken.durationMs / 50), text_tokens: spoken.words.length * 2 },
   };
+  const cutEntries = [cancelledEntry({ delayMs: CUT_AFTER_MS, responseId, reason: 'client_cancelled', usage })];
   if (cutAfterWords !== null) {
-    const cancelled = { id: responseId, status: 'cancelled', status_details: { type: 'cancelled', reason: 'turn_detected' }, usage };
-    entries.push({ delayMs: endMs + 10, message: { type: 'response.done', response: cancelled } });
-    return { entries, endMs };
+    entries.push(cancelledEntry({ delayMs: endMs + 10, responseId, reason: 'turn_detected', usage }));
+    return { entries, endMs, cutEntries };
   }
   entries.push(
     { delayMs: endMs, message: { type: 'response.output_audio.done', ...ids } },
     { delayMs: endMs + 10, message: { type: 'response.output_audio_transcript.done', ...ids, transcript: text } },
     { delayMs: endMs + 30, message: { type: 'response.done', response: { id: responseId, status: 'completed', usage } } },
   );
-  return { entries, endMs };
+  return { entries, endMs, cutEntries };
 }
 
 function callEntries({ toolScene, startMs, responseId, inputTokens }) {
@@ -86,6 +110,8 @@ export function createRealtimeMockScript({ dialogue, typedReply, toolScene, voic
   let typedItemCount = 0;
   let toolAnswer = null;
   let resumeAtMs = null;
+  let transcriptionModel = null;
+  const currentTranscriptionModel = () => transcriptionModel;
 
   function nextResponseIds() {
     responseCount += 1;
@@ -96,7 +122,7 @@ export function createRealtimeMockScript({ dialogue, typedReply, toolScene, voic
     const entries = [];
     let cursorMs = startMs;
     dialogue.forEach((turn, index) => {
-      const user = userTurnEntries(turn.user, cursorMs, `item_user_${index + 1}`);
+      const user = userTurnEntries({ text: turn.user, startMs: cursorMs, itemId: `item_user_${index + 1}`, currentTranscriptionModel });
       const cutAfterWords = turn.bargeIn ? cutWordCount(turn.bot) : null;
       const bot = responseEntries({
         text: turn.bot,
@@ -107,17 +133,17 @@ export function createRealtimeMockScript({ dialogue, typedReply, toolScene, voic
         cutAfterWords,
         ...nextResponseIds(),
       });
-      entries.push(...user.entries, ...bot.entries);
+      entries.push(...turnEntries({ kept: user.entries, answer: bot.entries, cutEntries: bot.cutEntries }));
       cursorMs = turn.bargeIn ? bot.endMs : bot.endMs + MOCK_TURN_GAP_MS;
     });
     return entries;
   }
 
   function toolSceneEntries() {
-    const user = userTurnEntries(toolScene.user, FIRST_TURN_AT_MS, 'item_user_tool');
+    const user = userTurnEntries({ text: toolScene.user, startMs: FIRST_TURN_AT_MS, itemId: 'item_user_tool', currentTranscriptionModel });
     const call = callEntries({ toolScene, startMs: user.stopMs, responseId: nextResponseIds().responseId, inputTokens: user.inputTokens });
     resumeAtMs = call.callAtMs;
-    return [...user.entries, ...call.entries];
+    return [...turnEntries({ kept: user.entries }), ...turnEntries({ kept: call.entries })];
   }
 
   function toolReplyEntries() {
@@ -126,11 +152,13 @@ export function createRealtimeMockScript({ dialogue, typedReply, toolScene, voic
     const bot = responseEntries({ text, voice, startMs, latencyMs: latencyForTurn(0), inputTokens: 0, ...nextResponseIds() });
     toolAnswer = null;
     resumeAtMs = null;
-    return startingAt([...bot.entries, ...dialogueEntries(bot.endMs + MOCK_TURN_GAP_MS)], startMs);
+    const spokenResult = turnEntries({ answer: bot.entries, cutEntries: bot.cutEntries });
+    return startingAt([...spokenResult, ...dialogueEntries(bot.endMs + MOCK_TURN_GAP_MS)], startMs);
   }
 
   function opening(request) {
     const session = request.body.session;
+    transcriptionModel = session.audio.input.transcription.model;
     const hasToolScene = session.tools?.some((tool) => tool.name === toolScene.tool);
     return [
       { delayMs: 380, message: { type: 'session.created', session } },
@@ -140,7 +168,10 @@ export function createRealtimeMockScript({ dialogue, typedReply, toolScene, voic
   }
 
   function reply(message) {
-    if (message.type === 'session.update') return [{ delayMs: 60, message: { type: 'session.updated', session: message.session } }];
+    if (message.type === 'session.update') {
+      transcriptionModel = message.session.audio?.input?.transcription?.model ?? transcriptionModel;
+      return [{ delayMs: 60, message: { type: 'session.updated', session: message.session } }];
+    }
     if (message.type === 'conversation.item.truncate') {
       return [
         { delayMs: 40, message: { type: 'conversation.item.truncated', item_id: message.item_id, content_index: 0, audio_end_ms: message.audio_end_ms } },
@@ -156,10 +187,11 @@ export function createRealtimeMockScript({ dialogue, typedReply, toolScene, voic
     }
     if (message.type === 'response.create' && toolAnswer) return toolReplyEntries();
     if (message.type === 'response.create') {
-      return responseEntries({ text: typedReply, voice, startMs: 0, latencyMs: latencyForTurn(responseCount), inputTokens: 0, ...nextResponseIds() }).entries;
+      const bot = responseEntries({ text: typedReply, voice, startMs: 0, latencyMs: latencyForTurn(responseCount), inputTokens: 0, ...nextResponseIds() });
+      return turnEntries({ answer: bot.entries, cutEntries: bot.cutEntries });
     }
     return [];
   }
 
-  return { opening, reply };
+  return { opening, reply, cancelsAnswer: (message) => message.type === 'response.cancel' };
 }

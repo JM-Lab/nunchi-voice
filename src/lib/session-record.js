@@ -1,11 +1,11 @@
 import { isQuietEntry, shortenLongStrings } from './raw-log.js';
 import { createRecordSecrets, withoutRecordSecrets } from './record-secrets.js';
 
-const MAX_RECORD_EVENTS = 300;
+const MAX_RECORD_EVENTS = 3000;
 const MAX_LOGGED_STRING = 4000;
 const MAX_TOOL_TEXT = 2000;
 
-export function createSessionRecorder({ startedAt, connectionMode, platformId, adapterId, settings, tools = [] }) {
+export function createSessionRecorder({ startedAt, id = startedAt, connectionMode, platformId, adapterId, settings, tools = [] }) {
   const turns = new Map();
   const notes = [];
   const events = [];
@@ -33,6 +33,11 @@ export function createSessionRecorder({ startedAt, connectionMode, platformId, a
 
   function recordToolResult({ callId, output, isError, state, durationMs }) {
     Object.assign(turns.get(`tool:${callId}`) ?? {}, { output: toolText(output), isError, state, durationMs: Math.round(durationMs) });
+  }
+
+  function recordApproval(callId, approval) {
+    const turn = turns.get(`tool:${callId}`);
+    if (turn) turn.approval = { ...approval };
   }
 
   function recordEvent(event, summary) {
@@ -64,9 +69,9 @@ export function createSessionRecorder({ startedAt, connectionMode, platformId, a
     return turns.size === 0 && notes.length === 0;
   }
 
-  function finish({ summary, cost }) {
+  function finish({ summary, cost, costParts = [] }) {
     const record = {
-      id: startedAt,
+      id,
       startedAt,
       durationMs: Math.round(summary.sessionSeconds * 1000),
       connectionMode,
@@ -79,11 +84,12 @@ export function createSessionRecorder({ startedAt, connectionMode, platformId, a
       notes,
       summary: { ...summary },
       cost,
+      costParts,
       events,
       droppedEvents,
     };
     return withoutRecordSecrets(record, secrets);
   }
 
-  return { recordEvent, recordRaw, isEmpty, finish };
+  return { recordEvent, recordApproval, recordRaw, isEmpty, finish };
 }

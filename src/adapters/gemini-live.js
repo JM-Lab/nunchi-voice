@@ -1,5 +1,4 @@
 import { GEMINI_LIVE_DATA, LANGUAGE_CODES } from '../data/engines.js';
-import { addTokenUsage, tokenCost } from '../lib/prices.js';
 import { createGeminiMockScript } from './mock/gemini-script.js';
 import {
   addBotText,
@@ -8,11 +7,13 @@ import {
   createTurns,
   cutBotTurn,
   finalizeUserTurn,
+  noteTypedText,
   openBotTurn,
   openUserTurn,
   stopUserTurn,
   userIsSpeaking,
   userTurnIsOpen,
+  wasTypedOver,
 } from './turns.js';
 
 const SENSITIVITY_OPTIONS = ['default', 'high', 'low'];
@@ -111,7 +112,8 @@ function openRequest(settings, { tools } = {}) {
   return { setup: buildGeminiSetup(settings, tools) };
 }
 
-function textMessages(text) {
+function textMessages(text, state) {
+  noteTypedText(state);
   return [{ realtimeInput: { text } }];
 }
 
@@ -178,9 +180,13 @@ function workEvents(interactionStatus, state) {
   return [];
 }
 
+function interruptedEvents(state, at) {
+  return userIsSpeaking(state) || wasTypedOver(state) ? cutBotTurn(state) : bargeIn(state, at);
+}
+
 function serverContentEvents(serverContent, state, at) {
   const events = [];
-  if (serverContent.interrupted) events.push(...(userIsSpeaking(state) ? cutBotTurn(state) : bargeIn(state, at)));
+  if (serverContent.interrupted) events.push(...interruptedEvents(state, at));
   if (serverContent.inputTranscription?.text) events.push(...inputTranscriptEvents(serverContent.inputTranscription.text, state, at));
   if (audioParts(serverContent).length) events.push(...openBotTurn(state));
   if (serverContent.outputTranscription?.text) events.push(...outputTranscriptEvents(serverContent.outputTranscription.text, state, at));
@@ -224,8 +230,13 @@ function tokensByModality(details) {
   return counts;
 }
 
+function tokensOutside(counts, total) {
+  return Math.max(0, (total ?? 0) - counts.audio - counts.text);
+}
+
 function usageEvents(usageMetadata) {
   const input = tokensByModality(usageMetadata.promptTokensDetails);
+  const cached = tokensByModality(usageMetadata.cacheTokensDetails);
   const output = tokensByModality(usageMetadata.responseTokensDetails);
   return [
     {
@@ -233,8 +244,12 @@ function usageEvents(usageMetadata) {
       usage: {
         inputAudioTokens: input.audio,
         inputTextTokens: input.text,
+        inputOtherTokens: tokensOutside(input, usageMetadata.promptTokenCount) + (usageMetadata.toolUsePromptTokenCount ?? 0),
+        cachedAudioTokens: cached.audio,
+        cachedTextTokens: cached.text,
         outputAudioTokens: output.audio,
         outputTextTokens: output.text + (usageMetadata.thoughtsTokenCount ?? 0),
+        outputOtherTokens: tokensOutside(output, usageMetadata.responseTokenCount),
       },
     },
   ];
@@ -280,7 +295,5 @@ export const geminiLiveAdapter = {
   normalize,
   noteMicrophoneStart,
   audioChunk,
-  accumulateUsage: addTokenUsage,
-  estimateCost: tokenCost,
   createMockScript: createGeminiMockScript,
 };

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { withoutSecretText } from '../src/lib/secret.js';
-import { usableStorage } from '../src/lib/usable-storage.js';
+import { usableStorage } from '../src/storage/usable-storage.js';
 
 test('a storage the browser lets us read is used as it is', () => {
   const store = { getItem: () => null, setItem: () => {}, removeItem: () => {} };

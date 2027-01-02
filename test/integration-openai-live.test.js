@@ -70,6 +70,9 @@ test('a typed key creates the session with the offer inside, and the conversatio
   assert.equal(page.metric(METRIC.contextRatio), '25%');
   assert.equal(page.metric(METRIC.cost), '$0.0250', 'thirty seconds at five cents a minute');
   assert.equal(page.metric(METRIC.botTurns), '1');
+  assert.equal(page.part('session-cost').textContent, 'Cost estimate $0.0250', 'the running cost is beside the model');
+  const [running] = await page.storedUsage();
+  assert.deepEqual([running.model, running.usage.seconds, running.dollars], ['gpt-live-1.2', 30, 0.025], 'the ledger does not wait for the end');
 
   page.pressSession();
   assert.equal(page.sessionState(), 'closing');
@@ -82,8 +85,12 @@ test('a typed key creates the session with the offer inside, and the conversatio
   assert.equal(page.isRunning(), false);
   assert.equal(peer.closed, true);
   assert.equal(page.metric(METRIC.cost), '$0.0350', 'the final usage is counted');
+  assert.equal(page.part('session-cost').hidden, true);
   assert.deepEqual(page.notes(), [], 'a close the user asked for is not a disconnect');
-  const [record] = page.storedRecords();
+  const [record] = await page.storedRecords();
+  const [spent, ...others] = await page.storedUsage();
+  assert.deepEqual([spent.startedAt, spent.dollars, others.length], [record.startedAt, record.cost, 0]);
+  assert.equal(JSON.stringify(spent).includes('store open'), false, 'the ledger holds no words of the conversation');
   assert.equal(record.adapterId, 'openai-live');
   assert.deepEqual(
     record.turns.map((turn) => [turn.role, turn.text]),
@@ -93,7 +100,16 @@ test('a typed key creates the session with the offer inside, and the conversatio
       ['user', 'Thanks'],
     ],
   );
-  assert.deepEqual(secretsIn(page.everythingKept()), []);
+  assert.deepEqual(secretsIn(await page.everythingKept()), []);
+});
+
+test('a session that was billed without a word is saved with its cost', async () => {
+  const { page, channel } = await startLive();
+  channel.deliver({ type: 'session.usage.updated', usage: { seconds: 30, paused_seconds: 0 } });
+  page.pressSession();
+  serverCloses(channel, 'close_requested', { seconds: 30, paused_seconds: 0 });
+  const [record] = await page.storedRecords();
+  assert.deepEqual([record.turns, record.notes, record.cost], [[], [], 0.025]);
 });
 
 test('the offer waits until the browser has gathered its network paths, and carries them', async () => {
@@ -122,7 +138,7 @@ test('a second press while ending does not wait for the server', async () => {
   page.pressSession();
   assert.equal(page.sessionState(), 'closed');
   assert.equal(peer.closed, true);
-  assert.equal(page.storedRecords().length, 1);
+  assert.equal((await page.storedRecords()).length, 1);
 });
 
 test('typed text is handed to the model as a thought to answer aloud', async () => {
@@ -169,6 +185,14 @@ test('standby settings go into the request, and the screen follows pause and wak
   page.pressSession();
 });
 
+test('the prices of the host are the ones a session is counted with', async () => {
+  const { page, channel } = await startLive({ catalog: { prices: { [LIVE_MODEL]: { activePerMinute: 2 } } } });
+  channel.deliver({ type: 'session.usage.updated', usage: { seconds: 30 } });
+  assert.equal(page.metric(METRIC.cost), '$1.0000');
+  page.pressSession();
+  page.pressSession();
+});
+
 test('a task the model hands to a backend is declined, said on the screen, and the session goes on', async () => {
   const { page, channel } = await startLive();
   channel.deliver({ type: 'session.delegation.created', delegation: { id: 'dlg_1', target: 'client', instructions: 'Look up the order.' } });
@@ -197,7 +221,7 @@ test('a session the server ends says why, and the screen ends with it', async ()
     assert.equal(page.isRunning(), false, reason);
     assert.equal(page.sessionButton(), 'Start', reason);
     assert.equal(peer.closed, true, reason);
-    assert.equal(page.storedRecords().length, 1, reason);
+    assert.equal((await page.storedRecords()).length, 1, reason);
   }
 });
 
@@ -206,6 +230,8 @@ test('an error event shows its message, and a refused key is one readable error'
   channel.deliver({ type: 'error', error: { type: 'invalid_request_error', message: 'Unknown event type.' } });
   assert.deepEqual(page.notes(), ['Error: Unknown event type.']);
   assert.equal(page.sessionState(), 'ready');
+  const [savedAtOnce] = await page.storedRecords();
+  assert.deepEqual(savedAtOnce.notes, ['Unknown event type.'], 'an error is kept before the session ends');
   page.pressSession();
   page.pressSession();
   const refused = mountLive();
@@ -232,7 +258,7 @@ test("a request the browser is not allowed to make is explained, with the browse
   assert.ok(page.logTypes().includes('http.failure'));
   assert.equal(browser.microphones.at(-1).stopped, true);
   assert.equal(browser.peers.at(-1).closed, true);
-  assert.deepEqual(secretsIn(page.everythingKept()), []);
+  assert.deepEqual(secretsIn(await page.everythingKept()), []);
 });
 
 test('an answer without a connection description is a readable error', async () => {
@@ -275,5 +301,5 @@ test('a short-lived token cannot open this engine, and the page says so without 
   assert.equal(page.isRunning(), false);
   assert.equal(page.sessionState(), 'failed');
   assert.deepEqual(page.notes(), ['Error: This engine cannot connect with the kind of key or token it was given.']);
-  assert.equal(page.everythingKept().includes('ek_token_that_live_cannot_use'), false);
+  assert.equal((await page.everythingKept()).includes('ek_token_that_live_cannot_use'), false);
 });

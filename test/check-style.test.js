@@ -109,6 +109,6 @@ test('dashes are reported in every file and Korean only in code outside src/i18n
 });
 
 test('absolute asset paths in html are reported', () => {
-  const html = '<script src="/app.js"></script>\n<link href="./app.css">\n<a href="https://aljal.kr/">x</a>\n';
+  const html = '<script src="/app.js"></script>\n<link href="./app.css">\n<a href="https://example.com/">x</a>\n';
   assert.deepEqual(messagesFor(html, 'src/index.html'), ['1: absolute asset path (use ./)']);
 });

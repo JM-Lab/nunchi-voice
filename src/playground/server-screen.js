@@ -1,11 +1,11 @@
 const CONNECT_TIMEOUT_MS = 5000;
 
-export function createServerScreen({ proxy, element, options, theme }) {
+export function createServerScreen({ proxy, element, options, speech, theme }) {
   let mounting = null;
   let shownTheme = theme;
 
   function mounted() {
-    mounting ??= proxy.mountServers(element, { ...options, theme: shownTheme }).catch((error) => {
+    mounting ??= proxy.mountServers(element, { ...options, ...speech(), theme: shownTheme }).catch((error) => {
       mounting = null;
       throw error;
     });
@@ -34,6 +34,14 @@ export function createServerScreen({ proxy, element, options, theme }) {
     if (sourceId) screen.open(sourceId, place);
   }
 
+  async function connect(url) {
+    const screen = await mounted();
+    await screen.connect(url);
+    const server = proxy.findServer(url);
+    if (server && !server.enabled) proxy.setSource(server.id, { enabled: true });
+    return Boolean(server);
+  }
+
   async function finishSignIn() {
     await mounted();
     return proxy.sources().find((source) => source.phase === 'connecting') ?? null;
@@ -44,5 +52,22 @@ export function createServerScreen({ proxy, element, options, theme }) {
     if (mounting) (await mounting).setTheme(newTheme);
   }
 
-  return { open, isWaiting, connectSaved, finishSignIn, setTheme, isMounted: () => mounting !== null };
+  async function respeak() {
+    const screen = await mounting?.catch(() => null);
+    const { lang, ui } = speech();
+    screen?.setLanguage(lang, ui);
+  }
+
+  return {
+    open,
+    connect,
+    find: proxy.findServer,
+    findInRegistry: proxy.findInRegistry,
+    isWaiting,
+    connectSaved,
+    finishSignIn,
+    setTheme,
+    respeak,
+    isMounted: () => mounting !== null,
+  };
 }

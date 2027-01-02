@@ -1,26 +1,36 @@
-import { MAX_HISTORY_RECORDS } from '../lib/history-store.js';
+import { MAX_HISTORY_RECORDS } from '../storage/history-store.js';
+import { setWords } from '../ui/dom.js';
 import { renderHistoryPanel } from '../ui/history-panel.js';
 import { labelWithIcon } from '../ui/icons.js';
+import { onRewrite } from '../ui/words.js';
 
-export function createHistoryDrawer({ parts, translate, historyStore, shown, formatDate, engineLabel, isSessionActive, onOpenRecord }) {
+export function createHistoryDrawer({ parts, translate, historyStore, shown, formatDate, engineLabel, isSessionActive, onOpenRecord, onShowAll }) {
   let confirmingClear = false;
+
+  function copyRecord(recordId) {
+    const json = historyStore.read(recordId).then((record) => new Blob([JSON.stringify(record, null, 2)], { type: 'text/plain' }));
+    navigator.clipboard?.write([new ClipboardItem({ 'text/plain': json })]).catch(() => {});
+  }
 
   function confirmClear(confirming) {
     confirmingClear = confirming;
     render();
   }
 
-  function render() {
+  async function render() {
+    if (!shown) return;
+    const records = await historyStore.list();
     renderHistoryPanel(parts.history, {
       translate,
-      records: historyStore.list(),
+      records,
       maxRecords: MAX_HISTORY_RECORDS,
       sessionActive: isSessionActive(),
       confirmingClear,
       formatDate,
       engineLabel,
-      onOpen: onOpenRecord,
-      onCopy: (record) => navigator.clipboard?.writeText(JSON.stringify(record, null, 2)).catch(() => {}),
+      onShowAll,
+      onOpen: (record) => onOpenRecord(record.id),
+      onCopy: (record) => copyRecord(record.id),
       onDelete: (record) => {
         historyStore.remove(record.id);
         render();
@@ -43,11 +53,12 @@ export function createHistoryDrawer({ parts, translate, historyStore, shown, for
   }
 
   function renderToggle() {
-    parts.historyToggle.replaceChildren(...labelWithIcon('clock', translate('history.title'), { textHidden: true }));
-    parts.historyToggle.title = translate('history.title');
+    parts.historyToggle.replaceChildren(...labelWithIcon('clock', () => translate('history.title'), { textHidden: true }));
+    setWords(parts.historyToggle, 'title', () => translate('history.title'));
     parts.historyToggle.hidden = !shown;
   }
 
+  onRewrite(parts.history, 'drawer', () => parts.history.childNodes.length && render());
   parts.historyToggle.addEventListener('click', () => setOpen(parts.history.hidden));
 
   return { render, renderToggle, setOpen };

@@ -1,20 +1,18 @@
 import { createKeyDialog } from '../ui/key-dialog.js';
 
-const REASON_KEYS = { voice: 'key.neededForVoice' };
+const REASON_KEYS = { voice: 'key.neededForVoice', comparison: 'key.neededForComparison' };
 
 export function createKeyFlow({ dialogElement, translate, idFor, keyStore, onSettled, onSaved }) {
   let prompt = null;
   const dialog = createKeyDialog(dialogElement, { translate, idFor, onSave: save, onClear: clear, onCancel: settle });
 
   function ask({ platform, afterSave, returnFocus }) {
-    const platformLabel = translate(platform.labelKey);
     const reasonKey = REASON_KEYS[afterSave];
     prompt = { platformId: platform.id, afterSave };
     dialog.open({
       platform,
-      platformLabel,
       hasKey: Boolean(keyStore.read(platform.id)),
-      reason: reasonKey ? translate(reasonKey, { platform: platformLabel }) : '',
+      reason: reasonKey ? () => translate(reasonKey, { platform: translate(platform.labelKey) }) : '',
       returnFocus,
     });
   }
@@ -30,7 +28,7 @@ export function createKeyFlow({ dialogElement, translate, idFor, keyStore, onSet
   function save({ value }) {
     const { platformId } = prompt;
     if (!keyStore.write(platformId, value || keyStore.read(platformId))) {
-      dialog.warn(translate('key.storageBlocked'));
+      dialog.warn(() => translate('key.storageBlocked'));
       return;
     }
     onSaved(settle());

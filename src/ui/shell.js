@@ -42,6 +42,7 @@ export function createShell(target, { idFor, stylesheetUrl }) {
     element('section', { className: 'panel conversation', dataset: { tab: 'conversation' } }, [
       element('div', { className: 'conversation-head' }, [
         part('sessionModel', 'span', { className: 'session-model' }),
+        part('sessionCost', 'span', { className: 'session-cost', hidden: true }),
         element('div', { className: 'session-controls' }, [
           part('sessionState', 'span', { className: 'state', role: 'status' }),
           part('soundToggle', 'button', { type: 'button', className: 'ghost icon-button' }),
@@ -53,6 +54,7 @@ export function createShell(target, { idFor, stylesheetUrl }) {
         part('modelWave', 'div', { className: 'waveform' }),
         part('micWave', 'div', { className: 'waveform mic-wave' }),
       ]),
+      part('setupGuide', 'section', { className: 'guide', hidden: true }),
       part('conversation', 'div', { className: 'conversation-body' }),
     ]),
     element('aside', { className: 'panel debug', dataset: { tab: 'debug' } }, [part('metrics', 'div'), part('eventLog', 'div', { className: 'event-log' })]),
@@ -62,21 +64,26 @@ export function createShell(target, { idFor, stylesheetUrl }) {
     element('header', { className: 'topbar' }, [
       element('div', { className: 'brand' }, [brandMark(), part('title', 'h1')]),
       element('div', { className: 'header-tools' }, [
-        part('connectionSwitch', 'div', { className: 'segmented', role: 'group' }),
+        part('screenSwitch', 'div', { className: 'segmented screen-switch', role: 'group' }),
+        part('connectionSwitch', 'div', { className: 'segmented connection-switch', role: 'group' }),
         part('historyToggle', 'button', { type: 'button', className: 'ghost icon-button', 'aria-expanded': 'false', 'aria-controls': idFor('history') }),
         part('aboutToggle', 'button', { type: 'button', className: 'ghost icon-button', 'aria-expanded': 'false', 'aria-controls': idFor('about') }),
-        part('themeToggle', 'button', { type: 'button', className: 'ghost icon-button theme-toggle' }),
-        part('languageToggle', 'button', { type: 'button', className: 'ghost collapsible language-toggle' }),
+        part('themeToggle', 'button', { type: 'button', className: 'ghost icon-button' }),
+        part('languageToggle', 'button', { type: 'button', className: 'ghost collapsible' }),
       ]),
     ]),
     part('about', 'section', { className: 'about', hidden: true }),
     part('modeNotice', 'p', { className: 'notice' }),
     part('tabs', 'nav', { className: 'tabs', role: 'tablist' }),
     panelsSection,
+    part('comparison', 'main', { className: 'compare', hidden: true }),
+    part('usage', 'main', { className: 'usage', hidden: true }),
     part('history', 'aside', { className: 'drawer', hidden: true }),
     part('voiceMode', 'dialog', { className: 'voice-mode' }),
+    part('profileDialog', 'dialog', { className: 'profile-dialog' }),
     part('keyDialog', 'dialog', { className: 'key-dialog' }),
     part('mcpDialog', 'dialog', { className: 'mcp-dialog' }),
+    part('shareDialog', 'dialog', { className: 'key-dialog share-dialog' }),
   ]);
   const stylesheet = stylesheetUrl ? element('link', { rel: 'stylesheet', href: stylesheetUrl }) : null;
   target.replaceChildren(...[stylesheet, parts.scope].filter(Boolean));

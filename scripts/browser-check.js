@@ -1,13 +1,18 @@
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { createStaticServer } from '../bin/static-server.js';
+import { createTranslator } from '../src/i18n/index.js';
 import { mockContentFor } from '../src/i18n/mock-content.js';
 import { ACCEPTED_KEY, FAKE_PROVIDERS_SCRIPT } from './browser-fake-providers.js';
+import { COMPARISON_SCENARIO_COUNT, runComparisonScenarios } from './browser-comparison-check.js';
 import { LIVE_SCENARIO_COUNT, runLiveScenarios } from './browser-live-check.js';
+import { USAGE_SCENARIO_COUNT, runUsageScenarios } from './browser-usage-check.js';
 import { openPage, sleep } from './chrome.js';
 import { runLiveCheck } from './live-check.js';
 import { ORDER_TOOLS, createLocalMcpServer } from './local-mcp-server.js';
-import { asCode, startWithKey, stateIs } from './playground-page.js';
+import { asCode, click, count, savedRecordsOf, startWithKey, stateIs, textOf } from './playground-page.js';
 import { SUB_PATH } from './serve.js';
 
 const DESKTOP = { width: 1440, height: 900 };
@@ -64,6 +69,17 @@ const OPEN_HELP_FITS = `(() => {
   return Boolean(box) && box.left >= 0 && box.top >= 0 && box.right <= window.innerWidth && box.bottom <= window.innerHeight;
 })()`;
 
+const EARLIER_RECORD_ID = '2026-01-01T00:00:00.000Z';
+const OPEN_NEWER_DATABASE = `new Promise((resolve, reject) => {
+  const request = indexedDB.open('nunchi-voice-sessions', 2);
+  request.onsuccess = () => {
+    request.result.close();
+    resolve();
+  };
+  request.onerror = () => reject(request.error);
+  request.onblocked = () => reject(new Error('the open page holds the database'));
+})`;
+
 const LOWEST_CONTRAST = 4.5;
 const contrastOf = (selector) => `(() => {
   const brightness = (color) => color.match(/[\\d.]+/g).slice(0, 3)
@@ -82,11 +98,7 @@ const helpTarget = (helpIndex) => `(async () => {
   const box = button.getBoundingClientRect();
   return { x: box.x + box.width / 2, y: box.y + box.height / 2, bubbleId: button.popoverTargetElement.id };
 })()`;
-const click = (part) => `inApp('[part="${part}"]').click()`;
-const count = (selector) => `allInApp(${JSON.stringify(selector)}).length`;
-const textOf = (selector) => `inApp(${JSON.stringify(selector)})?.textContent ?? null`;
 const displayOf = (selector) => `getComputedStyle(inApp(${JSON.stringify(selector)})).display`;
-const savedRecords = (prefix) => `JSON.parse(localStorage.getItem('${prefix}.history') ?? '[]')`;
 
 function listenOnAnyPort(httpServer) {
   return new Promise((resolvePort) => httpServer.listen(0, '127.0.0.1', () => resolvePort(httpServer.address().port)));
@@ -188,13 +200,14 @@ async function checkSession(page, expect, content) {
 }
 
 async function checkHistory(page, expect, prefix) {
-  const records = await page.evaluate(savedRecords(prefix));
+  const records = await page.evaluate(savedRecordsOf(prefix));
   expect(records.length === 1, `expected one saved session, found ${records.length}`);
   await page.evaluate(click('history-toggle'));
+  await page.waitFor(`${count('[part="history"] .record')} >= 1`);
   expect((await page.evaluate(count('[part="history"] .record'))) === 1, 'the history drawer does not list the session');
   await checkLayout(page, expect, 'history drawer');
   await page.evaluate('inApp(\'[part="history"] .record-open\').click()');
-  expect(await page.evaluate('inApp(\'[part="history"]\').hidden'), 'opening a record did not close the drawer');
+  await page.waitFor('inApp(\'[part="history"]\').hidden').catch(() => expect(false, 'opening a record did not close the drawer'));
   expect((await page.evaluate(count('.bubble'))) === records[0]?.turns.length, 'the reopened record shows a different number of turns');
   expect((await page.evaluate(count('.system-note.neutral'))) === 1, 'the reopened record has no heading');
 }
@@ -216,7 +229,7 @@ async function checkVoiceMode(page, expect, prefix) {
   await page.evaluate("[...inApp('[part=\"voice-mode\"]').querySelectorAll('button')].find((button) => button.classList.contains('voice-end')).click()");
   expect(!(await page.evaluate('inApp(\'[part="voice-mode"]\').open')), 'ending voice mode left it open');
   await page.waitFor(SESSION_ENDED).catch(() => expect(false, 'the voice session did not end'));
-  expect((await page.evaluate(savedRecords(prefix))).length === 2, 'the voice session was not saved as its own record');
+  expect((await page.evaluate(savedRecordsOf(prefix))).length === 2, 'the voice session was not saved as its own record');
 }
 
 async function runScenario(scenario, baseUrl) {
@@ -264,7 +277,7 @@ async function runToolScenario(scenario, baseUrl) {
     expect(await page.evaluate(`${SAMPLE_TOOLS_SWITCH}.disabled`), 'the tools can be switched while a session runs');
     await page.evaluate(click('session-toggle'));
     await page.waitFor(SESSION_ENDED);
-    const [record] = await page.evaluate(savedRecords('nunchi-voice'));
+    const [record] = await page.evaluate(savedRecordsOf('nunchi-voice'));
     expect(
       record?.turns.some((turn) => turn.role === 'tool' && turn.isError === false),
       'the record has no tool call',
@@ -368,7 +381,7 @@ async function runEmbedded(baseUrl) {
     expect((await loudestMeterLevel(page)) > -60, 'the demo voice did not load from the bundle folder');
     await page.evaluate('window.playground.destroy()');
     expect((await page.evaluate('appRoot().childNodes.length')) === 0, 'destroy left the component on the page');
-    expect((await page.evaluate(savedRecords('host-test'))).length === 1, 'the session was not saved under the host prefix');
+    expect((await page.evaluate(savedRecordsOf('host-test'))).length === 1, 'the session was not saved under the host prefix');
     expect(page.problems.length === 0, `console problems: ${page.problems.join(' | ')}`);
   } catch (error) {
     failures.push(`embedded on another page: ${error.message}`);
@@ -464,7 +477,7 @@ async function runReadmePage() {
     expect((await loudestMeterLevel(page)) > -60, 'the demo voice did not load from the other origin');
     await page.evaluate(click('session-toggle'));
     await page.waitFor(SESSION_ENDED);
-    expect((await page.evaluate(savedRecords('nunchi-voice'))).length === 1, 'the session was not kept in the history');
+    expect((await page.evaluate(savedRecordsOf('nunchi-voice'))).length === 1, 'the session was not kept in the history');
     expect(page.problems.length === 0, `console problems: ${page.problems.join(' | ')}`);
   } catch (error) {
     failures.push(`the page in the readme: ${error.message}`);
@@ -609,9 +622,111 @@ async function runServerScenario(baseUrl) {
       await page.evaluate("allInApp('.tool-card')[3].querySelector('.tool-note').textContent.includes('Yes, please.')"),
       'the words that allowed a tool are not on its card',
     );
+
+    const runsBeforeNo = orders.received.length;
+    const noAnswerInProgress = "allInApp('.bubble.partial').length === 0";
+    await callFromModel('call_refused', offered[0]);
+    await page.waitFor(`${cardState(4)} === 'asked' && inApp('.voice-ask').checkVisibility()`);
+    await page.evaluate("fakeProvider.lines.answer('Shall I look it up?')");
+    await page.waitFor(noAnswerInProgress);
+    await page.evaluate("fakeProvider.lines.hear('No, not now, thanks.')");
+    await page.evaluate("fakeProvider.lines.answer('I will not look it up.')");
+    await page.waitFor("!inApp('.voice-ask').checkVisibility() && inApp('.voice-mode').dataset.status === 'listening'");
+    expect(
+      await page.evaluate(
+        "allInApp('.tool-card')[4].querySelector('.tool-decision').hidden && allInApp('.tool-card')[4].querySelector('.tool-note').textContent === 'Not run. You said \"No, not now, thanks.\"'",
+      ),
+      'a spoken no did not close the question on its card',
+    );
+    expect(orders.received.length === runsBeforeNo, 'a tool ran after a spoken no');
+    await page.evaluate("inApp('.voice-end').click()");
+    await page.waitFor(SESSION_ENDED);
+    const [spokenRecord] = await page.evaluate(savedRecordsOf('nunchi-voice'));
+    const keptApprovals = spokenRecord?.turns.filter((turn) => turn.role === 'tool').map(({ approval }) => approval ?? null);
+    const pressed = { by: 'button', decision: 'once' };
+    const expectedApprovals = [
+      pressed,
+      pressed,
+      null,
+      { by: 'voice', decision: 'once', words: 'Yes, please.' },
+      { by: 'voice', decision: 'deny', words: 'No, not now, thanks.' },
+    ];
+    expect(JSON.stringify(keptApprovals) === JSON.stringify(expectedApprovals), `the saved session tells approvals wrong: ${JSON.stringify(keptApprovals)}`);
     expect(page.problems.length === 0, `console problems: ${page.problems.join(' | ')}`);
   } catch (error) {
     failures.push(`mcp server: ${error.message}`);
+  } finally {
+    await page.close();
+    orders.server.close();
+  }
+  return failures;
+}
+
+async function runLanguageChange(baseUrl) {
+  const failures = [];
+  const expect = (condition, message) => {
+    if (!condition) failures.push(`another language: ${message}`);
+  };
+  const orders = createLocalMcpServer();
+  const address = `http://localhost:${await listenOnAnyPort(orders.server)}/mcp`;
+  const page = await openPage({ ...DESKTOP, fakeMicrophone: true, initScript: FAKE_PROVIDERS_SCRIPT });
+  const messageBox = "inApp('.composer input')";
+  const offered = (language, count) => asCode(createTranslator(language)('mcp.offered', { count }));
+  const onPage = `({
+    shell: inApp('.vap') === window.shellBefore,
+    state: inApp('[part="session-state"]').dataset.state,
+    bubbles: allInApp('.bubble').map((bubble) => bubble.querySelector('.text').textContent).join(),
+    typed: ${messageBox}.value,
+    caret: ${messageBox}.selectionStart,
+    isFocused: appRoot().activeElement === ${messageBox},
+    scroll: inApp('[part="settings"]').scrollTop,
+    trace: inApp('.tool-trace').open && inApp('.tool-trace-body').textContent.includes('tools/call'),
+  })`;
+  try {
+    await page.goto(`${baseUrl}?lang=en`);
+    await page.evaluate('inApp(\'[id$="-mcp-open"]\').click()');
+    await page.waitFor("Boolean(inApp('.mcp-screen input[name=url]'))");
+    await page.evaluate(`(() => { const field = inApp('.mcp-screen input[name=url]'); field.focus(); field.value = ${asCode(address)}; })()`);
+    await page.pressEnter();
+    await page.waitFor(`inApp('.mcp-offered').textContent === ${offered('en', 2)}`);
+    await page.evaluate("inApp('.mcp-head button').click()");
+    await startWithKey(page, ACCEPTED_KEY);
+    await page.waitFor(stateIs('ready'));
+    const [name] = await page.evaluate(
+      'fakeProvider.socket().sent[0].setup.tools.flatMap((group) => group.functionDeclarations ?? []).map((tool) => tool.name)',
+    );
+    await page.evaluate("fakeProvider.lines.hear('Where is my order?')");
+    await page.evaluate(`fakeProvider.socket().deliver(${JSON.stringify({ toolCall: { functionCalls: [{ id: 'call', name, args: { order_id: '42' } }] } })})`);
+    await page.waitFor("inApp('.tool-card')?.dataset.state === 'done'");
+    await page.evaluate("inApp('.tool-trace').open = true");
+    await page.waitFor("inApp('.tool-trace-body').textContent.includes('tools/call')");
+    await page.evaluate(`(() => {
+      window.shellBefore = inApp('.vap');
+      inApp('[part="settings"]').scrollTop = 200;
+      ${messageBox}.value = 'half typed';
+      ${messageBox}.focus();
+      ${messageBox}.setSelectionRange(4, 4);
+    })()`);
+    const before = await page.evaluate(onPage);
+    const { length: requestsBefore } = orders.received;
+    const translate = createTranslator('ko');
+    await page.evaluate(click('language-toggle'));
+    await page.waitFor(`inApp('.mcp-offered').textContent === ${offered('ko', 2)}`);
+    await sleep(RESIZE_SETTLE_MS);
+    const after = await page.evaluate(onPage);
+    expect(JSON.stringify(after) === JSON.stringify(before), `the page did not stay as it was: ${JSON.stringify({ before, after })}`);
+    expect(before.shell && before.scroll > 0 && before.isFocused && before.bubbles.includes('order'), `nothing was there to keep: ${JSON.stringify(before)}`);
+    expect(orders.received.length === requestsBefore, 'the server was asked again');
+    expect((await page.evaluate("inApp('.tool-trace summary').textContent")) === translate('tool.trace'), 'a tool card kept the old language');
+    expect((await page.evaluate("inApp('.vap').lang")) === 'ko', 'the page does not say its language');
+    await checkLayout(page, expect, 'after the change');
+    await page.evaluate(click('session-toggle'));
+    await page.waitFor(SESSION_ENDED);
+    await page.goto(await page.evaluate('location.href'));
+    expect((await page.evaluate("inApp('.vap').lang")) === 'ko', 'a reload went back to the language in the address');
+    expect(page.problems.length === 0, `console problems: ${page.problems.join(' | ')}`);
+  } catch (error) {
+    failures.push(`another language: ${error.message}`);
   } finally {
     await page.close();
     orders.server.close();
@@ -753,10 +868,11 @@ async function runTwoTabs(baseUrl) {
     await page.evaluate("inApp('.mcp-head button').click()");
     await talkInDemo();
     await page.evaluate(click('history-toggle'));
+    await page.waitFor(`${count('[part="history"] .record')} >= 1`);
     expect((await page.evaluate(count('[part="history"] .record'))) === 2, 'the history does not list the sessions of both tabs');
 
     await page.goto(`${baseUrl}?lang=en`);
-    expect((await page.evaluate(savedRecords('nunchi-voice'))).length === 2, 'a session of one tab was lost');
+    expect((await page.evaluate(savedRecordsOf('nunchi-voice'))).length === 2, 'a session of one tab was lost');
     const presetNames = await page.evaluate('[...inApp(\'[id$="-preset"]\').options].map((option) => option.textContent)');
     expect(presetNames.includes('First') && presetNames.includes('Second'), `a preset of one tab was lost: ${presetNames.join()}`);
     expect(await page.evaluate(`${SAMPLE_TOOLS_SWITCH}.checked`), 'the tools switched on in one tab are off again');
@@ -767,6 +883,42 @@ async function runTwoTabs(baseUrl) {
   } finally {
     await page.close();
     orders.server.close();
+  }
+  return failures;
+}
+
+async function runKeptRecords(baseUrl) {
+  const failures = [];
+  const expect = (condition, message) => {
+    if (!condition) failures.push(`kept records: ${message}`);
+  };
+  const page = await openPage(DESKTOP);
+  const savedRecords = () => page.evaluate(savedRecordsOf('nunchi-voice'));
+  try {
+    await page.goto(`${baseUrl}?lang=en`);
+    await page.evaluate(chooseEngine('google', 'gemini-3.8-live'));
+    await page.evaluate(click('session-toggle'));
+    await page.waitFor(`${count('.bubble.bot')} >= 1`);
+    await page.goto(`${baseUrl}?lang=en&again`);
+    const [left] = await savedRecords();
+    expect(left?.turns.length > 0 && left.events.length > 0, 'a page left during a session lost its record');
+
+    await page.evaluate(`localStorage.setItem('nunchi-voice.history', ${asCode(JSON.stringify([{ ...left, id: EARLIER_RECORD_ID }]))})`);
+    await page.goto(`${baseUrl}?lang=en`);
+    await page.evaluate(click('history-toggle'));
+    await page.waitFor(`${count('[part="history"] .record')} >= 2`).catch(() => expect(false, 'a record of an earlier version is not listed'));
+    expect((await page.evaluate("localStorage.getItem('nunchi-voice.history')")) === null, 'the earlier record stayed in local storage');
+
+    await page.evaluate(OPEN_NEWER_DATABASE);
+    await page.evaluate('inApp(\'[part="history"] .record-actions button:last-child\').click()');
+    await page.waitFor(`${count('[part="history"] .record')} === 1`).catch(() => expect(false, 'a tab with an older database stopped working'));
+    const ids = (await savedRecords()).map((record) => record.id);
+    expect(ids.join() === EARLIER_RECORD_ID, `the wrong records are left: ${ids.join()}`);
+    expect(page.problems.length === 0, `console problems: ${page.problems.join(' | ')}`);
+  } catch (error) {
+    failures.push(`kept records: ${error.message}`);
+  } finally {
+    await page.close();
   }
   return failures;
 }
@@ -782,6 +934,7 @@ async function runPageLink(baseUrl) {
   try {
     for (const query of [`?lang=en&u=${address}`, `?lang=en&u=${address}&code=a&state=b`]) {
       await page.goto(`${baseUrl}${query}`);
+      expect(await page.evaluate("Boolean(inApp('[part=guide-connect-0]'))"), `the page does not ask about the server of a link: ${query}`);
       await page.evaluate('inApp(\'[id$="-mcp-open"]\').click()');
       await page.waitFor("Boolean(inApp('.mcp-screen input[name=url]'))");
       await sleep(LINK_WAIT_MS);
@@ -798,13 +951,120 @@ async function runPageLink(baseUrl) {
   return failures;
 }
 
+async function runSetupLink(baseUrl, { viewport, token }) {
+  const failures = [];
+  const expect = (condition, message) => {
+    if (!condition) failures.push(`setup link${token ? ' with a token' : ''}: ${message}`);
+  };
+  const orders = createLocalMcpServer({ token });
+  const address = `http://localhost:${await listenOnAnyPort(orders.server)}/mcp`;
+  const page = await openPage({ ...viewport, fakeMicrophone: true, initScript: FAKE_PROVIDERS_SCRIPT });
+  const press = (name) => page.evaluate(`inApp('[part=guide-${name}]').click()`);
+  const guideHas = (text) => `inApp('[part=setup-guide]').textContent.includes(${JSON.stringify(text)})`;
+  try {
+    await page.goto(`${baseUrl}?lang=en&model=gemini-live-1&u=${encodeURIComponent(address)}`);
+    await checkLayout(page, expect, 'the guide of a link');
+    expect(await page.evaluate("inApp('[part=session-model]').textContent.includes('gemini-live-1')"), 'the model of the link is not chosen');
+    await press('connect-0');
+    if (token) {
+      await page.waitFor("Boolean(inApp('[part=guide-open-0]'))");
+      await press('open-0');
+      await page.waitFor("Boolean(inApp('.mcp-screen .mcpi-auth-note, .mcp-screen input[type=password]'))");
+      expect(await page.evaluate("inApp('[part=mcp-dialog]').open"), 'the sign-in does not open the server window');
+      await page.evaluate("inApp('.mcp-head button').click()");
+      expect(await page.evaluate("appRoot().activeElement?.closest('[part=setup-guide]') !== null"), 'the closed window does not lead back to the guide');
+    } else {
+      await page.waitFor(guideHas('2 tools for the voice'));
+      await checkLayout(page, expect, 'the guide with a server connected');
+      await press('key');
+      await page.evaluate(`inApp('input[id$="-key-input"]').value = ${asCode(ACCEPTED_KEY)}`);
+      await page.pressEnter();
+      await page.waitFor("inApp('[part=guide-start]')?.className === 'primary'");
+      await press('start');
+      await page.waitFor(stateIs('ready'));
+      expect(
+        (await page.evaluate('fakeProvider.socket().sent[0].setup.tools.flatMap((group) => group.functionDeclarations ?? []).length')) === 2,
+        'the tools of the server of a link were not offered',
+      );
+      expect(await page.evaluate("inApp('[part=setup-guide]').hidden"), 'the guide stays during a session');
+    }
+    await page.evaluate("inApp('[part=share-open]').click()");
+    await checkLayout(page, expect, 'the share window');
+    expect(await page.evaluate("inApp('.share-preview img').naturalWidth > 0"), 'the badge has no picture');
+    expect(await page.evaluate("!inApp('[id$=-share-link]').value.includes('localhost')"), 'a server of this computer is in a shared link');
+    expect(
+      page.problems.every((problem) => token && problem.includes('401')),
+      `console problems: ${page.problems.join(' | ')}`,
+    );
+  } catch (error) {
+    failures.push(`setup link${token ? ' with a token' : ''}: ${error.message}`);
+  } finally {
+    await page.close();
+    orders.server.close();
+  }
+  return failures;
+}
+
+async function runPriceFile() {
+  const failures = [];
+  const expect = (condition, message) => condition || failures.push(`price file: ${message}`);
+  const directory = mkdtempSync(join(tmpdir(), 'nunchi-voice-prices-'));
+  const pricesFile = join(directory, 'prices.json');
+  const priceVoice = (activePerMinute, pricesDate) =>
+    writeFileSync(pricesFile, JSON.stringify({ pricesDate, prices: { 'gpt-live-1.2': { activePerMinute } } }));
+  const comeBack = "window.dispatchEvent(new Event('focus'))";
+  const shows = (text) => `inApp('.price-table').textContent.includes('${text}')`;
+  priceVoice(6, '2027-01-15');
+  const priceServer = createStaticServer({ subPath: SUB_PATH, pricesFile });
+  const address = `http://127.0.0.1:${await listenOnAnyPort(priceServer)}${SUB_PATH}/?lang=en`;
+  const page = await openPage(DESKTOP);
+  try {
+    await page.goto(address);
+    await page.waitFor(shows('2027-01-15'));
+    await page.evaluate(chooseEngine('openai', 'gpt-live-1.2'));
+    await page.evaluate(click('session-toggle'));
+    await page.waitFor("inApp('[part=\"metrics\"]').textContent.includes('$')");
+    priceVoice(60, '2027-02-01');
+    await page.evaluate(comeBack);
+    await page.waitFor("allInApp('dt.cost-part small').length === 1");
+    expect(await page.evaluate(shows('2027-02-01')), 'the new prices are not named');
+    expect((await page.evaluate(textOf('dt.cost-part small'))).includes('2027-01-15'), 'the first line does not say which prices it was counted with');
+    expect(page.problems.length === 0, `console problems: ${page.problems.join(' | ')}`);
+    rmSync(pricesFile);
+    await page.evaluate(comeBack);
+    await sleep(300);
+    expect(await page.evaluate(shows('2027-02-01')), 'a price file that is gone changed the prices');
+  } catch (error) {
+    failures.push(`price file: ${error.message}`);
+  } finally {
+    await page.close();
+    priceServer.close();
+    rmSync(directory, { recursive: true, force: true });
+  }
+  return failures;
+}
+
 const server = createStaticServer({ subPath: SUB_PATH });
 const baseUrl = `http://127.0.0.1:${await listenOnAnyPort(server)}${SUB_PATH}/`;
 const CHECKS = {
   screens: { size: SCENARIOS.length, run: () => SCENARIOS.map((scenario) => runScenario(scenario, baseUrl)) },
   tools: { size: TOOL_SCENARIOS.length, run: () => TOOL_SCENARIOS.map((scenario) => runToolScenario(scenario, baseUrl)) },
-  servers: { size: 4, run: () => [runServerScenario(baseUrl), runHostTools(baseUrl), runTwoTabs(baseUrl), runPageLink(baseUrl)] },
-  hosts: { size: 4, run: () => [runTurnedPhone(baseUrl), runEmbedded(baseUrl), runParts(baseUrl), runReadmePage()] },
+  servers: {
+    size: 8,
+    run: () => [
+      runServerScenario(baseUrl),
+      runLanguageChange(baseUrl),
+      runHostTools(baseUrl),
+      runTwoTabs(baseUrl),
+      runKeptRecords(baseUrl),
+      runPageLink(baseUrl),
+      runSetupLink(baseUrl, { viewport: PHONE, token: null }),
+      runSetupLink(baseUrl, { viewport: DESKTOP, token: 'local-check' }),
+    ],
+  },
+  hosts: { size: 5, run: () => [runTurnedPhone(baseUrl), runEmbedded(baseUrl), runParts(baseUrl), runReadmePage(), runPriceFile()] },
+  usage: { size: USAGE_SCENARIO_COUNT, run: () => [runUsageScenarios(baseUrl)] },
+  comparison: { size: COMPARISON_SCENARIO_COUNT, run: () => runComparisonScenarios(baseUrl, checkLayout) },
   live: { size: LIVE_SCENARIO_COUNT + 1, run: () => [runLiveScenarios(baseUrl), rehearseLiveCheck(baseUrl)] },
 };
 const only = process.argv.find((argument) => argument.startsWith('--only='))?.slice('--only='.length);

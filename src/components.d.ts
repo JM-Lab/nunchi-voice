@@ -1,5 +1,6 @@
 import type { WaveformView } from './audio.js';
 import type { RawEntry, Session } from './engine.js';
+import type { StorageLike } from './nunchi-voice.js';
 
 export interface PartOptions {
   language?: string | null;
@@ -35,6 +36,33 @@ export interface MetricsPart {
   destroy(): void;
 }
 
+export interface UsageRange {
+  from: string;
+  to: string;
+}
+
+export interface UsageView {
+  period: 'today' | 'week' | 'month' | 'all';
+  zoom: UsageRange[];
+  model: string | null;
+  onlyErrors: boolean;
+  session: string | null;
+}
+
+export interface UsageOptions extends PartOptions {
+  storagePrefix?: string;
+  localStorage?: StorageLike;
+  indexedDB?: IDBFactory | null;
+  onOpenRecord?: (sessionId: string) => void;
+  view?: Partial<UsageView>;
+  onViewChange?: (view: UsageView) => void;
+}
+
+export interface UsagePart {
+  title: string;
+  destroy(): void;
+}
+
 export interface WaveformPart extends WaveformView {
   destroy(): void;
 }
@@ -42,4 +70,5 @@ export interface WaveformPart extends WaveformView {
 export function mountConversation(element: HTMLElement, options?: ConversationOptions): ConversationPart;
 export function mountEventLog(element: HTMLElement, options?: PartOptions): EventLogPart;
 export function mountMetrics(element: HTMLElement, options?: PartOptions & { pricesDate?: string }): MetricsPart;
+export function mountUsage(element: HTMLElement, options?: UsageOptions): UsagePart;
 export function mountWaveform(element: HTMLElement, options?: PartOptions & { kind?: 'model' | 'microphone' }): WaveformPart;

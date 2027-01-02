@@ -153,7 +153,11 @@ class FakeElement extends FakeNode {
     this.attributes = new Map();
     this.listeners = new Map();
     this.dataset = {};
-    this.style = {};
+    this.style = {
+      setProperty(name, value) {
+        this[name] = value;
+      },
+    };
     this.classList = new FakeClassList(this);
   }
 
@@ -226,6 +230,7 @@ class FakeElement extends FakeNode {
         .slice(1)
         .split('.')
         .every((name) => this.classList.contains(name));
+    if (selector.startsWith('[data-')) return selector.slice('[data-'.length, -1) in this.dataset;
     return this.tagName === selector.toUpperCase();
   }
 
@@ -244,9 +249,15 @@ export function installFakeDom() {
   const fakeDocument = {
     body,
     addEventListener: (eventName, listener) => documentListeners.set(eventName, [...(documentListeners.get(eventName) ?? []), listener]),
+    removeEventListener: (eventName, listener) =>
+      documentListeners.set(
+        eventName,
+        (documentListeners.get(eventName) ?? []).filter((known) => known !== listener),
+      ),
     documentElement: new FakeElement('html'),
     title: '',
     createElement: (tagName) => new FakeElement(tagName),
+    createTextNode: (text) => new FakeText(text),
     createElementNS: (namespace, tagName) => new FakeElement(tagName),
     getElementById: (id) => body.querySelector(`#${id}`),
   };

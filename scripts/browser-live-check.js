@@ -1,10 +1,12 @@
 import { ACCEPTED_KEY, FAKE_PROVIDERS_SCRIPT, ISSUED_SECRETS, REFUSED_KEY } from './browser-fake-providers.js';
+import { SCRIPTED_RECOGNITION, SPOKEN_WORDS } from './browser-fake-recognition.js';
 import { openPage } from './chrome.js';
 import {
   AUDIBLE_DECIBELS,
   EVERYTHING_KEPT,
   NOTES,
   SAVED_RECORDS,
+  SAVED_USAGE,
   SESSION_IDLE,
   chooseModel,
   click,
@@ -15,6 +17,7 @@ import {
   setField,
   startWithKey,
   stateIs,
+  textOf,
 } from './playground-page.js';
 
 const DESKTOP = { width: 1440, height: 900 };
@@ -24,12 +27,37 @@ const COMMON_PROMPT = 'Answer in one short sentence.';
 const MIC_CHUNK_BYTES = { atLeast: 3200, atMost: 3400 };
 const SECRETS = [ACCEPTED_KEY, REFUSED_KEY, ...ISSUED_SECRETS];
 const REPLY_DELAY_TAG = '.bubble.bot .tag:not(.warn)';
+const COST_IN_VIEW = `(() => {
+  const box = inApp('[part="session-cost"]').getBoundingClientRect();
+  return box.width > 0 && box.left >= 0 && box.right <= window.innerWidth && box.top >= 0 && box.bottom <= window.innerHeight;
+})()`;
 const GOODBYES_HEARD = "fakeProvider.receivedTypes().filter((type) => type === 'session.close').length";
+const SESSION_TRACK_IS_ON = 'openedStreams[0].getAudioTracks()[0].enabled';
+const USAGE_NOTICES = 'window.usageNotices';
+const LISTEN_FROM_ANOTHER_DOCUMENT = `(async () => {
+  const frame = document.createElement('iframe');
+  frame.hidden = true;
+  document.body.append(frame);
+  ${USAGE_NOTICES} = 0;
+  window.usageChannel = new frame.contentWindow.BroadcastChannel('nunchi-voice-usage');
+  window.usageChannel.onmessage = () => { ${USAGE_NOTICES} += 1; };
+})()`;
 
 async function checkNoSecretsKept(page, expect) {
   const kept = await page.evaluate(EVERYTHING_KEPT);
   const found = SECRETS.filter((secret) => kept.includes(secret));
   expect(found.length === 0, `a key or token was kept in storage, the log or the conversation (${found.length})`);
+}
+
+async function checkUsageKept(page, expect) {
+  await page.waitFor(`${USAGE_NOTICES} > 0`, { timeoutMs: 3000 }).catch(() => expect(false, 'another document was not told that the usage changed'));
+  const [row, ...others] = await page.evaluate(SAVED_USAGE);
+  expect(others.length === 0 && row?.dollars > 0 && row.usage.seconds === 30, `the running session is not in the usage ledger once: ${JSON.stringify(row)}`);
+  expect(
+    (await page.evaluate(textOf('[part="session-cost"]'))).endsWith(`$${row?.dollars.toFixed(4)}`),
+    'the cost beside the model is not the one in the ledger',
+  );
+  return row;
 }
 
 async function realtimeOverWebRtc(page, expect) {
@@ -92,6 +120,7 @@ async function gptLiveOverWebRtc(page, expect) {
   await page.evaluate(setField('preset', 'default.quick', 'change'));
   await page.evaluate(setField('field-instructions', COMMON_PROMPT, 'input'));
   await page.evaluate(chooseModel('openai', 'gpt-live-1.2'));
+  await page.evaluate(LISTEN_FROM_ANOTHER_DOCUMENT);
   await startWithKey(page, ACCEPTED_KEY);
   await page.waitFor(stateIs('ready'));
   expect(await page.evaluate("fakeProvider.liveOffer.includes('a=candidate')"), 'the offer was sent before the browser had gathered its network paths');
@@ -106,6 +135,7 @@ async function gptLiveOverWebRtc(page, expect) {
     fakeProvider.send({ type: 'session.usage.updated', usage: { active_seconds: 30, seconds: 30, paused_seconds: 0 }, context_window: { usage_ratio: 0.25 } });
   })()`);
   await page.waitFor(`${count('.bubble.bot')} >= 1`);
+  const firstRow = await checkUsageKept(page, expect);
   expect((await page.evaluate(lastText('.bubble.user .text'))) === 'Is the store open?', 'words written down after the answer began did not join the sentence');
   expect((await page.evaluate(lastText('.bubble.bot .text'))) === 'Yes, until nine.', 'the transcript pieces did not build an answer');
   expect((await page.evaluate(count(REPLY_DELAY_TAG))) === 0, 'a reply delay is shown though the provider never said when the caller stopped');
@@ -134,6 +164,11 @@ async function gptLiveOverWebRtc(page, expect) {
   await page
     .waitFor(`${GOODBYES_HEARD} === 2`, { timeoutMs: 3000 })
     .catch(() => expect(false, 'leaving the page did not ask the provider to close the session'));
+  const usageRows = await page.evaluate(SAVED_USAGE);
+  expect(
+    usageRows[0]?.id === firstRow?.id && new Set(usageRows.map(({ sessionId }) => sessionId)).size === usageRows.length,
+    'the ledger mixes up the sessions',
+  );
   await checkNoSecretsKept(page, expect);
 }
 
@@ -160,7 +195,11 @@ async function geminiOverWebSocket(page, expect) {
   })()`);
   await page.waitFor(`${count('.bubble.bot')} >= 1`);
   expect((await loudest(page, 'model-wave')) > AUDIBLE_DECIBELS, 'the pcm answer never moved the model meter');
-  await page.evaluate('fakeProvider.socket().deliver({ serverContent: { turnComplete: true } })');
+  await page.evaluate(`fakeProvider.socket().deliver({
+    serverContent: { turnComplete: true },
+    usageMetadata: { promptTokensDetails: [{ modality: 'AUDIO', tokenCount: 1000 }], responseTokensDetails: [{ modality: 'AUDIO', tokenCount: 500 }] },
+  })`);
+  await page.waitFor(COST_IN_VIEW, { timeoutMs: 3000 }).catch(() => expect(false, 'the running cost is not in view beside the model on a phone'));
 
   await page.evaluate(`(() => {
     const socket = fakeProvider.socket();
@@ -219,10 +258,45 @@ async function failuresAreReadable(page, expect) {
   await checkNoSecretsKept(page, expect);
 }
 
+async function speakingIntoTheMessageBox(page, expect) {
+  await page.evaluate(`(() => {
+    window.openedStreams = [];
+    const open = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+    navigator.mediaDevices.getUserMedia = async (constraints) => {
+      openedStreams.push(await open(constraints));
+      return openedStreams.at(-1);
+    };
+  })()`);
+  await page.evaluate(chooseModel('openai', 'gpt-realtime-2.1'));
+  await startWithKey(page, ACCEPTED_KEY);
+  await page.waitFor(stateIs('ready'));
+  await page.evaluate(click('dictate'));
+  await page.waitFor("inApp('[part=\"dictate\"]').dataset.muted === 'true'");
+  expect(!(await page.evaluate(SESSION_TRACK_IS_ON)), 'the model still hears what is said into the message box');
+  expect(await page.evaluate('inApp(\'[part="mic-toggle"]\').disabled'), 'the microphone of the session could be opened while speaking into the box');
+  expect(await page.evaluate('document.documentElement.scrollWidth <= innerWidth'), 'speaking into the box made the page wider than the screen');
+  await page.evaluate(click('dictate'));
+  await page.waitFor("inApp('[part=\"dictate\"]').dataset.muted === 'false'");
+  expect((await page.evaluate("inApp('.composer input').value")) === SPOKEN_WORDS, 'the spoken words are not in the message box');
+  expect(await page.evaluate(SESSION_TRACK_IS_ON), 'the model does not hear again afterwards');
+  expect(await page.evaluate("openedStreams[1].getAudioTracks()[0].readyState === 'ended'"), 'the microphone of the message box stayed open');
+  expect(!(await page.evaluate("fakeProvider.receivedTypes().includes('response.create')")), 'the words were sent without being asked');
+  await page.evaluate("inApp('.composer').requestSubmit()");
+  await page.waitFor("fakeProvider.receivedTypes().includes('response.create')");
+  expect(
+    (await page.evaluate("fakeProvider.received.find((message) => message.type === 'conversation.item.create').item.content[0].text")) === SPOKEN_WORDS,
+    'the spoken words did not arrive as a typed message',
+  );
+  await page.evaluate(click('session-toggle'));
+  await page.waitFor(stateIs('closed'));
+  await checkNoSecretsKept(page, expect);
+}
+
 const LIVE_SCENARIOS = [
   { name: 'realtime over real webrtc', viewport: DESKTOP, language: 'en', run: realtimeOverWebRtc },
   { name: 'gpt-live over real webrtc', viewport: LAPTOP, language: 'en', run: gptLiveOverWebRtc },
   { name: 'gemini over a socket with the real microphone worklet', viewport: PHONE, language: 'en', run: geminiOverWebSocket },
+  { name: 'speaking into the message box', viewport: PHONE, language: 'ko', run: speakingIntoTheMessageBox },
   { name: 'live failures', viewport: DESKTOP, language: 'en', run: failuresAreReadable },
 ];
 
@@ -231,7 +305,7 @@ async function runLiveScenario(scenario, baseUrl) {
   const expect = (condition, message) => {
     if (!condition) failures.push(`${scenario.name}: ${message}`);
   };
-  const page = await openPage({ ...scenario.viewport, fakeMicrophone: true, initScript: FAKE_PROVIDERS_SCRIPT });
+  const page = await openPage({ ...scenario.viewport, fakeMicrophone: true, initScript: `${FAKE_PROVIDERS_SCRIPT}${SCRIPTED_RECOGNITION}` });
   try {
     await page.goto(`${baseUrl}?lang=${scenario.language}`);
     await scenario.run(page, expect);

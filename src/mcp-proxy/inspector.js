@@ -23,7 +23,7 @@ export async function drawTrace({ loadInspector, element, trace, language }) {
   const request = trace.events.find((event) => event.type === 'http') ?? trace.events[0];
   if (request) view.show(request.seq);
   element.replaceChildren(view.el);
-  return { destroy: view.destroy };
+  return { destroy: view.destroy, setLanguage: (newLanguage) => view.setLang?.(newLanguage) };
 }
 
 export function mountInspector({ mount, element, theme, stylesheetUrl, options, onChange }) {
@@ -41,7 +41,14 @@ export function mountInspector({ mount, element, theme, stylesheetUrl, options, 
 
   setTheme(theme);
   element.addEventListener('mcpi:change', onChange);
-  const inspector = mount(element, { ...QUIET_OPTIONS, ...options });
+  const ui = { ...options.ui };
+  const inspector = mount(element, { ...QUIET_OPTIONS, ...options, ui });
+
+  function setLanguage(newLanguage, words = {}) {
+    for (const key of Object.keys(ui)) delete ui[key];
+    Object.assign(ui, words);
+    inspector.setLang?.(newLanguage);
+  }
 
   function destroy() {
     element.removeEventListener('mcpi:change', onChange);
@@ -55,6 +62,7 @@ export function mountInspector({ mount, element, theme, stylesheetUrl, options, 
     open: (keyOrAddress, where) => inspector.open(keyOrAddress, where),
     request: (...args) => inspector.request(...args),
     setTheme,
+    setLanguage,
     destroy,
   };
 }

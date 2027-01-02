@@ -2,15 +2,14 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { PLATFORMS } from '../src/adapters/index.js';
 import { createTranslator } from '../src/i18n/index.js';
-import { createHistoryStore } from '../src/lib/history-store.js';
-import { createKeyStore } from '../src/lib/key-store.js';
-import { createPreferences } from '../src/lib/preferences.js';
 import { createFrame } from '../src/playground/frame.js';
 import { createHistoryDrawer } from '../src/playground/history-drawer.js';
 import { createKeyFlow } from '../src/playground/key-flow.js';
 import { createPresetShelf } from '../src/playground/preset-shelf.js';
 import { CONNECTION_MODES, DEMO_ICON, createSessionBar } from '../src/playground/session-bar.js';
+import { openPlaygroundStorage } from '../src/storage/playground-storage.js';
 import { createShell } from '../src/ui/shell.js';
+import { settle, until } from './helpers/fake-browser.js';
 import { findByText, installFakeDom, texts } from './helpers/fake-dom.js';
 
 const dom = installFakeDom();
@@ -49,13 +48,12 @@ function useColorScheme(context, { dark }) {
 
 function newFrame({ languages = ['en', 'ko'], hostTheme = null, aboutShown = true, storage = memoryStorage() } = {}) {
   const { parts } = newShell();
-  const preferences = createPreferences({ store: storage, prefix: 'frame-test' });
+  const preferences = openPlaygroundStorage({ prefix: 'frame-test', hostStorage: { localStorage: storage, sessionStorage: memoryStorage() } }).preferences;
   const languageChanges = [];
   const themeChanges = [];
   const frame = createFrame({
     parts,
     translate,
-    language: 'en',
     languages,
     strings: {},
     preferences,
@@ -108,14 +106,10 @@ test('the about panel opens from its button and closes from inside', () => {
 });
 
 test('the language button asks for the next language, remembers it, and hides when there is only one', () => {
-  const { parts, frame, languageChanges, preferences } = newFrame();
+  const { parts, languageChanges, preferences } = newFrame();
   parts.languageToggle.dispatch('click');
   assert.deepEqual(languageChanges, ['ko']);
   assert.equal(preferences.read('language', ['en', 'ko']), 'ko');
-  frame.lockLanguage(true);
-  assert.equal(parts.languageToggle.disabled, true);
-  frame.lockLanguage(false);
-  assert.equal(parts.languageToggle.disabled, false);
   assert.equal(newFrame({ languages: ['en'] }).parts.languageToggle.hidden, true);
 });
 
@@ -158,9 +152,9 @@ const savedRecord = (id, text) => ({
   cost: 0.0123,
 });
 
-function newDrawer({ shown = true, sessionActive = false } = {}) {
+function newDrawer({ shown = true, sessionActive = false, onShowAll = null } = {}) {
   const { parts } = newShell();
-  const historyStore = createHistoryStore({ store: memoryStorage(), prefix: 'drawer-test' });
+  const { history: historyStore } = openPlaygroundStorage({ prefix: 'drawer-test', hostStorage: { localStorage: memoryStorage() } });
   const opened = [];
   const drawer = createHistoryDrawer({
     parts,
@@ -170,18 +164,20 @@ function newDrawer({ shown = true, sessionActive = false } = {}) {
     formatDate: (isoDate) => isoDate.slice(0, 10),
     engineLabel: () => 'Gemini Live',
     isSessionActive: () => sessionActive,
-    onOpenRecord: (record) => opened.push(record.id),
+    onOpenRecord: (recordId) => opened.push(recordId),
+    onShowAll,
   });
   drawer.renderToggle();
   return { parts, historyStore, drawer, opened };
 }
 
-test('the history drawer opens from its button, lists saved sessions and closes itself', () => {
+test('the history drawer opens from its button, lists saved sessions and closes itself', async () => {
   const { parts, historyStore, opened } = newDrawer();
   assert.equal(parts.historyToggle.title, 'History');
   assert.equal(parts.historyToggle.hidden, false);
   historyStore.add(savedRecord('first', 'hello there'));
   parts.historyToggle.dispatch('click');
+  await settle();
   assert.equal(parts.history.hidden, false);
   assert.equal(parts.historyToggle.getAttribute('aria-expanded'), 'true');
   assert.equal(parts.history.querySelectorAll('.record').length, 1);
@@ -197,29 +193,53 @@ test('the history drawer opens from its button, lists saved sessions and closes 
   assert.equal(newDrawer({ shown: false }).parts.historyToggle.hidden, true);
 });
 
-test('one session is deleted at once, and deleting all asks first', () => {
+test('the drawer lists the latest thirty and leads to all of them when there is a screen for that', async () => {
+  let shownAll = 0;
+  const { parts, historyStore, drawer } = newDrawer({ onShowAll: () => (shownAll += 1) });
+  for (let i = 0; i < 32; i++) historyStore.add({ ...savedRecord(`session-${String(i).padStart(2, '0')}`, `words ${i}`) });
+  drawer.setOpen(true);
+  await until(() => parts.history.querySelectorAll('.record').length > 0, { what: 'the list' });
+  assert.equal(parts.history.querySelectorAll('.record').length, 30);
+  assert.match(parts.history.querySelector('.record').textContent, /words 31/);
+  findByText(parts.history, 'button', 'See all of them with their logs').dispatch('click');
+  assert.equal(shownAll, 1);
+  const without = newDrawer();
+  without.drawer.setOpen(true);
+  await settle();
+  assert.equal(findByText(without.parts.history, 'button', 'See all of them with their logs'), null);
+});
+
+test('one session is deleted at once, and deleting all asks first', async () => {
   const { parts, historyStore, drawer } = newDrawer();
   historyStore.add(savedRecord('first', 'one'));
   historyStore.add(savedRecord('second', 'two'));
   historyStore.add(savedRecord('third', 'three'));
   drawer.setOpen(true);
+  await settle();
   parts.history
     .querySelectorAll('button')
     .find((button) => button.title === 'Delete')
     .dispatch('click');
+  await settle();
   assert.equal(parts.history.querySelectorAll('.record').length, 2);
   findByText(parts.history, 'button', 'Delete all').dispatch('click');
+  await settle();
   assert.equal(parts.history.querySelector('.confirm-row').getAttribute('role'), 'alert');
   findByText(parts.history, 'button', 'Cancel').dispatch('click');
+  await settle();
   assert.equal(parts.history.querySelector('.confirm-row'), null);
-  assert.equal(historyStore.list().length, 2);
+  assert.equal((await historyStore.list()).length, 2);
   findByText(parts.history, 'button', 'Delete all').dispatch('click');
+  await settle();
   drawer.setOpen(false);
   drawer.setOpen(true);
+  await settle();
   assert.equal(parts.history.querySelector('.confirm-row'), null, 'closing the drawer withdraws the question');
   findByText(parts.history, 'button', 'Delete all').dispatch('click');
+  await settle();
   parts.history.querySelector('.confirm-row').querySelectorAll('button')[0].dispatch('click');
-  assert.deepEqual(historyStore.list(), []);
+  await settle();
+  assert.deepEqual(await historyStore.list(), []);
   assert.equal(parts.history.querySelector('.empty').textContent, 'No saved sessions yet.');
 });
 
@@ -227,16 +247,25 @@ test('copying puts the record on the clipboard as json, and a missing clipboard 
   const { parts, historyStore, drawer } = newDrawer({ sessionActive: true });
   historyStore.add(savedRecord('first', 'copy me'));
   drawer.setOpen(true);
+  await settle();
   assert.equal(parts.history.querySelector('.record-open').disabled, true, 'a running session keeps saved ones closed');
   assert.ok(texts(parts.history, 'p').includes('Stop the running session to open a saved one.'));
   const copied = [];
   const original = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
-  context.after(() => Object.defineProperty(globalThis, 'navigator', original));
+  globalThis.ClipboardItem = class FakeClipboardItem {
+    constructor(contents) {
+      Object.assign(this, contents);
+    }
+  };
+  context.after(() => {
+    delete globalThis.ClipboardItem;
+    Object.defineProperty(globalThis, 'navigator', original);
+  });
   Object.defineProperty(globalThis, 'navigator', {
     value: {
       clipboard: {
-        writeText: async (text) => {
-          copied.push(text);
+        write: async ([item]) => {
+          copied.push(await (await item['text/plain']).text());
           throw new Error('denied');
         },
       },
@@ -245,8 +274,8 @@ test('copying puts the record on the clipboard as json, and a missing clipboard 
   });
   const copyButton = parts.history.querySelectorAll('button').find((button) => button.title === 'Copy as JSON');
   copyButton.dispatch('click');
-  await new Promise((resolve) => setImmediate(resolve));
-  assert.equal(JSON.parse(copied[0]).id, 'first');
+  await until(() => copied.length === 1, { what: 'the copy' });
+  assert.deepEqual([JSON.parse(copied[0]).id, JSON.parse(copied[0]).events], ['first', []]);
   Object.defineProperty(globalThis, 'navigator', { value: {}, configurable: true });
   copyButton.dispatch('click');
 });
@@ -328,7 +357,8 @@ test('the connection switch marks the chosen mode, locks during a session and hi
 
 function newKeyFlow({ refuseWrites = false } = {}) {
   const { parts, idFor } = newShell();
-  const keyStore = createKeyStore({ sessionStore: memoryStorage({ refuseWrites }), localStore: memoryStorage({ refuseWrites }), prefix: 'flow-test' });
+  const hostStorage = { localStorage: memoryStorage({ refuseWrites }), sessionStorage: memoryStorage({ refuseWrites }) };
+  const { keys: keyStore } = openPlaygroundStorage({ prefix: 'flow-test', hostStorage });
   const calls = [];
   const keyFlow = createKeyFlow({
     dialogElement: parts.keyDialog,
@@ -413,8 +443,10 @@ test('the preset shelf lists built-in presets first, then the host presets it ca
 });
 
 test('choosing remembers the preset until it is forgotten or taken away', () => {
-  const shelf = createPresetShelf({ translate, hasPlatform: () => true, builtInShown: true, hostPresets: [hostPreset('mine')], carriedId: 'mine' });
-  assert.equal(shelf.chosenId(), 'mine', 'the choice is carried across a language switch');
+  const shelf = createPresetShelf({ translate, hasPlatform: () => true, builtInShown: true, hostPresets: [hostPreset('mine')] });
+  shelf.choose('mine');
+  shelf.respeak();
+  assert.equal(shelf.chosenId(), 'mine', 'the choice stays when the language changes');
   assert.equal(shelf.chosenIsSaved(), true);
   assert.equal(shelf.choose('nothing'), null);
   assert.equal(shelf.chosenId(), 'mine', 'an unknown preset changes nothing');
@@ -426,9 +458,9 @@ test('choosing remembers the preset until it is forgotten or taken away', () => 
   shelf.choose('mine');
   shelf.fill([]);
   assert.equal(shelf.chosenId(), null, 'a preset the host removed is no longer chosen');
-  assert.equal(shelf.isNaming(), false);
-  shelf.setNaming(true);
-  assert.equal(shelf.isNaming(), true);
+  assert.equal(shelf.typedName(), null);
+  shelf.typeName('Mi');
+  assert.equal(shelf.typedName(), 'Mi');
 });
 
 test('a preset the host has just saved becomes the chosen one, by its name', () => {

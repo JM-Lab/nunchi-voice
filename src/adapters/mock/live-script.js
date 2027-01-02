@@ -1,12 +1,15 @@
-import { MOCK_TURN_GAP_MS, cutWordCount, groupPieces, latencyForTurn, speakingMs, spokenWords, startingAt, wordPieces } from './timeline.js';
+import { MOCK_TURN_GAP_MS, cutWordCount, groupPieces, latencyForTurn, speakingMs, spokenWords, startingAt, turnEntries, wordPieces } from './timeline.js';
 
 const STARTED_AT_MS = 520;
 const FIRST_TURN_AT_MS = 1500;
 const CONTEXT_RATIO_PER_TURN = 0.04;
 const CLOSED_AFTER_MS = 120;
+const USAGE_AFTER_MS = 200;
 const DELEGATED_AFTER_MS = 420;
 const TOOL_CALL_AFTER_MS = 520;
 const DELEGATION_ID = 'item_delegation_1';
+const CALL_USAGE = { input_tokens: 420, input_tokens_details: { cached_tokens: 0 }, output_tokens: 24, total_tokens: 444 };
+const REPLY_USAGE = { input_tokens: 480, input_tokens_details: { cached_tokens: 0 }, output_tokens: 36, total_tokens: 516 };
 
 function inputEntries(text, startMs) {
   const pieces = groupPieces(wordPieces(text), 2);
@@ -42,17 +45,6 @@ function outputEntries(text, voice, startMs, spokenCount) {
   return { entries, durationMs: spoken.durationMs };
 }
 
-function usageEntry(atMs, turnIndex) {
-  return {
-    delayMs: atMs,
-    message: {
-      type: 'session.usage.updated',
-      usage: { seconds: Math.round(atMs / 1000) },
-      context_window: { usage_ratio: Number(((turnIndex + 1) * CONTEXT_RATIO_PER_TURN).toFixed(2)) },
-    },
-  };
-}
-
 function backendEntry(delayMs, event) {
   return { delayMs, message: { type: 'response.event', delegation_id: DELEGATION_ID, event } };
 }
@@ -76,7 +68,7 @@ function callEntries(toolScene, startMs) {
     },
     backendEntry(delegatedAtMs + 20, { type: 'response.created', response: { ...response, status: 'in_progress' } }),
     backendEntry(callAtMs, { type: 'response.output_item.done', output_index: 0, item }),
-    backendEntry(callAtMs + 20, { type: 'response.completed', response: { ...response, status: 'completed' } }),
+    backendEntry(callAtMs + 20, { type: 'response.completed', response: { ...response, status: 'completed', usage: CALL_USAGE } }),
   ];
   return { entries, callAtMs };
 }
@@ -87,14 +79,28 @@ function continuedEntries(text, startMs, answeredAtMs) {
   return [
     backendEntry(startMs + 20, { type: 'response.created', response: { ...response, status: 'in_progress' } }),
     backendEntry(answeredAtMs - 60, { type: 'response.output_item.done', output_index: 0, item }),
-    backendEntry(answeredAtMs - 40, { type: 'response.completed', response: { ...response, status: 'completed' } }),
+    backendEntry(answeredAtMs - 40, { type: 'response.completed', response: { ...response, status: 'completed', usage: REPLY_USAGE } }),
   ];
 }
 
 export function createLiveMockScript({ dialogue, typedReply, toolScene, voice = null }) {
   let typedCount = 0;
+  let answeredCount = 0;
   let toolAnswer = null;
   let resumeAtMs = null;
+
+  function usageMessage(elapsedMs) {
+    answeredCount += 1;
+    return {
+      type: 'session.usage.updated',
+      usage: { seconds: Math.round(elapsedMs / 1000) },
+      context_window: { usage_ratio: Number((answeredCount * CONTEXT_RATIO_PER_TURN).toFixed(2)) },
+    };
+  }
+
+  function usageEntry(delayMs) {
+    return { delayMs, messageNow: usageMessage };
+  }
 
   function dialogueEntries(startMs = FIRST_TURN_AT_MS) {
     const entries = [];
@@ -105,7 +111,7 @@ export function createLiveMockScript({ dialogue, typedReply, toolScene, voice = 
       const outputStartMs = input.stopMs + latencyForTurn(index);
       const output = outputEntries(turn.bot, voice, outputStartMs, spokenCount);
       const outputEndMs = outputStartMs + output.durationMs;
-      entries.push(...input.entries, ...output.entries, usageEntry(outputEndMs + 200, index));
+      entries.push(...turnEntries({ kept: input.entries, answer: [...output.entries, usageEntry(outputEndMs + USAGE_AFTER_MS)] }));
       cursorMs = turn.bargeIn ? outputEndMs : outputEndMs + MOCK_TURN_GAP_MS;
     });
     return entries;
@@ -115,7 +121,7 @@ export function createLiveMockScript({ dialogue, typedReply, toolScene, voice = 
     const input = inputEntries(toolScene.user, FIRST_TURN_AT_MS);
     const call = callEntries(toolScene, input.stopMs);
     resumeAtMs = call.callAtMs;
-    return [...input.entries, ...call.entries];
+    return [...turnEntries({ kept: input.entries }), ...turnEntries({ kept: call.entries })];
   }
 
   function toolReplyEntries() {
@@ -126,7 +132,8 @@ export function createLiveMockScript({ dialogue, typedReply, toolScene, voice = 
     const nextTurnMs = outputStartMs + output.durationMs + MOCK_TURN_GAP_MS;
     toolAnswer = null;
     resumeAtMs = null;
-    return startingAt([...continuedEntries(text, startMs, outputStartMs), ...output.entries, ...dialogueEntries(nextTurnMs)], startMs);
+    const spokenResult = turnEntries({ kept: continuedEntries(text, startMs, outputStartMs), answer: output.entries });
+    return startingAt([...spokenResult, ...dialogueEntries(nextTurnMs)], startMs);
   }
 
   function opening(request) {
@@ -141,7 +148,9 @@ export function createLiveMockScript({ dialogue, typedReply, toolScene, voice = 
   function typedReplyEntries() {
     typedCount += 1;
     const acknowledged = { delayMs: 30, message: { type: 'session.thinking.appended', event_id: `evt_typed_${typedCount}` } };
-    return [acknowledged, ...outputEntries(typedReply, voice, latencyForTurn(typedCount), Infinity).entries];
+    const outputStartMs = latencyForTurn(typedCount);
+    const output = outputEntries(typedReply, voice, outputStartMs, Infinity);
+    return [acknowledged, ...turnEntries({ answer: [...output.entries, usageEntry(outputStartMs + output.durationMs + USAGE_AFTER_MS)] })];
   }
 
   function reply(message) {

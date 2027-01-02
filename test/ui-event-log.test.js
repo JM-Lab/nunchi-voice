@@ -173,3 +173,12 @@ test('odd messages still get a row: no keys, a list inside, a web address', () =
   );
   assert.equal(container.querySelectorAll('.log-preview').at(-1).textContent, 'wss://example.test/live');
 });
+
+test('a log that leaves out audio keeps no row for it and offers no switch', () => {
+  const container = dom.container('div');
+  const log = createEventLogPanel(container, { translate, keepsQuiet: false });
+  log.append({ direction: 'client', message: { audio: 'AAAA' }, at: 0, audio: true });
+  log.append({ direction: 'server', message: { type: 'session.started' }, at: 10 });
+  assert.equal(container.querySelectorAll('.log-row').length, 1);
+  assert.equal(container.querySelector('.inline-check'), null);
+});

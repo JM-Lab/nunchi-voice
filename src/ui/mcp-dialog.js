@@ -1,5 +1,6 @@
 import { element } from './dom.js';
 import { iconButton } from './icons.js';
+import { say } from './words.js';
 
 export function createMcpDialog(dialog, { translate, idFor, returnFocus }) {
   const titleId = idFor('mcp-title');
@@ -14,9 +15,9 @@ export function createMcpDialog(dialog, { translate, idFor, returnFocus }) {
   dialog.setAttribute('aria-labelledby', titleId);
   dialog.replaceChildren(
     element('div', { className: 'mcp-head' }, [
-      element('h2', { id: titleId }, translate('mcp.title')),
+      element('h2', { id: titleId }, () => translate('mcp.title')),
       offered,
-      iconButton('close', translate('control.close'), { onClick: close }),
+      iconButton('close', () => translate('control.close'), { onClick: close }),
     ]),
     element('div', { className: 'mcp-body' }, [note, screen]),
   );
@@ -25,9 +26,9 @@ export function createMcpDialog(dialog, { translate, idFor, returnFocus }) {
     if (event.target === dialog && (!focused || focused === document.body)) returnFocus()?.focus?.();
   });
 
-  function showNote(text) {
-    note.textContent = text;
-    note.hidden = !text;
+  function showNote(words) {
+    say(note, words);
+    note.hidden = !words;
   }
 
   function open() {
@@ -41,7 +42,7 @@ export function createMcpDialog(dialog, { translate, idFor, returnFocus }) {
     close,
     showNote,
     showOffered: (count) => {
-      offered.textContent = translate(count === 1 ? 'mcp.offeredOne' : 'mcp.offered', { count });
+      say(offered, () => translate(count === 1 ? 'mcp.offeredOne' : 'mcp.offered', { count }));
     },
     isOpen: () => dialog.open,
   };

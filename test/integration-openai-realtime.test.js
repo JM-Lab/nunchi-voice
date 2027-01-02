@@ -83,12 +83,15 @@ test('a typed key mints a client secret, connects over webrtc and holds a whole 
     'the reply delay is on the bubble',
   );
 
+  await settle(30);
   page.pressSession();
   assert.equal(page.sessionState(), 'closed');
   assert.equal(page.sessionButton(), 'Start');
   assert.equal(peer.closed, true);
   assert.equal(browser.microphones.at(-1).stopped, true, 'the microphone is let go');
-  const [record] = page.storedRecords();
+  const [record] = await page.storedRecords();
+  const [spent] = await page.storedUsage();
+  assert.equal(Math.round(spent.sessionSeconds * 1000), record.durationMs, 'the ledger holds the whole session, also after the last usage');
   assert.equal(record.adapterId, 'openai-realtime');
   assert.equal(record.connectionMode, 'live');
   assert.deepEqual(
@@ -106,7 +109,7 @@ test('neither the key nor the client secret is kept anywhere but the session sto
   page.pressSession();
   assert.equal(page.sessionStorage.getItem('nunchi-voice.key.openai'), OPENAI_KEY, 'the typed key lives for this tab only');
   assert.equal(page.localStorage.getItem('nunchi-voice.key.openai'), null);
-  const kept = page.everythingKept();
+  const kept = await page.everythingKept();
   assert.deepEqual(secretsIn(kept), []);
   assert.equal(kept.includes(CLIENT_SECRET), false);
   assert.ok(page.logTypes().includes('http.request'), 'the requests are logged without their secrets');
@@ -125,6 +128,25 @@ test('typed text becomes a user message and asks for a response', async () => {
   page.pressSession();
 });
 
+test('text typed over an answer cuts it and is answered in a bubble of its own', async () => {
+  const { page, channel } = await startRealtime();
+  callerSpeaks(channel, 'item_1', 'Tell me a long story');
+  channel.deliver({ type: 'response.created', response: { id: 'resp_1' } });
+  modelStarts(channel, 'resp_1', 'Once upon a time');
+  page.say('Just say pong');
+  assert.deepEqual(channel.sentTypes(), ['response.cancel', 'output_audio_buffer.clear', 'conversation.item.create']);
+  channel.deliver({ type: 'output_audio_buffer.cleared', response_id: 'resp_1' });
+  channel.deliver({ type: 'response.done', response: { id: 'resp_1', status: 'cancelled', usage: USAGE } });
+  assert.equal(channel.sentTypes().at(-1), 'response.create');
+  channel.deliver({ type: 'response.created', response: { id: 'resp_2' } });
+  modelStarts(channel, 'resp_2', 'Po');
+  modelFinishes(channel, 'resp_2', 'Pong');
+  assert.deepEqual(page.bubbleTexts('bot'), ['Once upon a time', 'Pong']);
+  assert.deepEqual(page.bubbleTexts('user'), ['Tell me a long story', 'Just say pong']);
+  assert.ok(page.tags().includes('interrupted'));
+  page.pressSession();
+});
+
 test('speech over an answer marks it interrupted, and the server does the cutting', async () => {
   const { page, channel } = await startRealtime();
   callerSpeaks(channel, 'item_1', 'Tell me a long story');
@@ -137,7 +159,7 @@ test('speech over an answer marks it interrupted, and the server does the cuttin
   channel.deliver({ type: 'response.done', response: { id: 'resp_1', status: 'cancelled', usage: USAGE } });
   assert.deepEqual(page.bubbleTexts('bot'), ['Once upon a time'], 'what was said stays');
   page.pressSession();
-  assert.equal(page.storedRecords()[0].turns.find((turn) => turn.role === 'bot').interrupted, true);
+  assert.equal((await page.storedRecords())[0].turns.find((turn) => turn.role === 'bot').interrupted, true);
 });
 
 test('an answer that goes on under speech, with interruptions off, is not marked', async () => {
@@ -184,7 +206,7 @@ test('a failed response and a failed transcription show their reasons and the se
   assert.equal(page.sessionState(), 'ready');
   assert.equal(page.isRunning(), true);
   page.pressSession();
-  assert.deepEqual(page.storedRecords()[0].notes, ['Audio could not be transcribed.', 'The server had an error.']);
+  assert.deepEqual((await page.storedRecords())[0].notes, ['Audio could not be transcribed.', 'The server had an error.']);
 });
 
 test('a connection that fails ends the session by itself, keeps the reason and can be started again', async () => {
@@ -195,7 +217,7 @@ test('a connection that fails ends the session by itself, keeps the reason and c
   assert.equal(page.sessionButton(), 'Start');
   assert.deepEqual(page.notes(), ['Error: The connection was lost. Start again for a new session.']);
   assert.equal(peer.closed, true);
-  assert.equal(page.storedRecords().length, 1, 'the failed session is kept with its reason');
+  assert.equal((await page.storedRecords()).length, 1, 'the failed session is kept with its reason');
   page.pressSession();
   await settle(5);
   assert.equal(browser.peers.at(-1) === peer, false, 'a second press opens a new connection');
@@ -239,7 +261,7 @@ test('a refused key is one readable error with the key taken out, and the microp
   await settle(5);
   assert.equal(page.sessionState(), 'failed');
   assert.deepEqual(page.notes(), ['Error: HTTP 401: Incorrect API key provided: Bearer [REDACTED]']);
-  assert.equal(page.everythingKept().includes('sk-wrong-key-for-this-test-000000'), false);
+  assert.equal((await page.everythingKept()).includes('sk-wrong-key-for-this-test-000000'), false);
   assert.equal(browser.microphones.at(-1).stopped, true);
   assert.equal(page.field('key-button').disabled, false, 'the key can be changed at once');
 });
@@ -297,8 +319,8 @@ test('leaving the page ends the session at once', async () => {
   browser.firePage('pagehide');
   assert.equal(page.isRunning(), false);
   assert.equal(peer.closed, true);
-  assert.equal(page.storedRecords().length, 1);
+  assert.equal((await page.storedRecords()).length, 1);
   const quiet = await startRealtime();
   browser.firePage('pagehide');
-  assert.equal(quiet.page.storedRecords().length, 0, 'a session where nothing was said is not kept');
+  assert.equal((await quiet.page.storedRecords()).length, 0, 'a session where nothing was said is not kept');
 });

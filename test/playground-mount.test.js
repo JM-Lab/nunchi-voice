@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { findByText } from './helpers/fake-dom.js';
-import { createMemoryStorage, installFakeBrowser, settle } from './helpers/fake-browser.js';
+import { createMemoryStorage, installFakeBrowser, settle, until } from './helpers/fake-browser.js';
 import { GOOGLE_KEY, mountForTest } from './helpers/playground-harness.js';
 
 const browser = installFakeBrowser();
@@ -36,16 +36,28 @@ test('on a real element it draws inside a shadow root with its own stylesheet, a
   again.destroy();
 });
 
-test('every part the guide names is there to be styled from outside', () => {
-  const page = mountForTest(browser, mountPlayground, { initial: { platformId: 'google' } });
+test('every part the guide names is there to be styled from outside', async () => {
+  const page = mountForTest(browser, mountPlayground, {
+    initial: { platformId: 'google' },
+    sharePageUrl: 'https://voice.example.com/',
+  });
   const guide = readFileSync(new URL('../docs/embedding.md', import.meta.url), 'utf8');
-  const partsLine = guide.split('\n').find((line) => line.startsWith('Parts can be styled from outside'));
+  const partsLine = guide
+    .split('\n')
+    .find((line) => line.startsWith('Parts can be styled from outside'))
+    .split(' The buttons in the list of a link')[0];
   const names = [...partsLine.matchAll(/`([a-z-]+)`/g)].map((match) => match[1]);
-  assert.equal(names.length, 16);
+  assert.equal(names.length, 27);
+  const [toTalk, toCompare, toUsage] = page.part('screen-switch').querySelectorAll('button');
+  toCompare.dispatch('click');
+  await until(() => page.part('comparison-report'), { what: 'the Compare screen' });
+  toUsage.dispatch('click');
+  assert.equal(page.part('usage').hidden, false);
   assert.deepEqual(
     names.filter((name) => !page.part(name)),
     [],
   );
+  toTalk.dispatch('click');
   page.part('try-demo').dispatch('click');
   assert.equal(page.isRunning(), true, 'the demo starts without a key');
   page.playground.destroy();

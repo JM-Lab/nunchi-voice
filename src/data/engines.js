@@ -1,17 +1,90 @@
-export const PRICE_TABLE_DATE = '2026-12-22';
+export const PRICE_TABLE_DATE = '2026-12-31';
+
+export const MODELS = [
+  {
+    id: 'gpt-realtime-2.1',
+    engine: 'openai-realtime',
+    price: {
+      audioInputPerMillion: 32,
+      cachedAudioInputPerMillion: 0.4,
+      textInputPerMillion: 4,
+      cachedTextInputPerMillion: 0.4,
+      audioOutputPerMillion: 64,
+      textOutputPerMillion: 24,
+    },
+  },
+  {
+    id: 'gpt-realtime-2.1-mini',
+    engine: 'openai-realtime',
+    price: {
+      audioInputPerMillion: 10,
+      cachedAudioInputPerMillion: 0.3,
+      textInputPerMillion: 0.6,
+      cachedTextInputPerMillion: 0.06,
+      audioOutputPerMillion: 20,
+      textOutputPerMillion: 2.4,
+    },
+  },
+  { id: 'gpt-live-1.2', engine: 'openai-live', price: { activePerMinute: 0.05, standbyPerMinute: 0.02, minimumBilledSeconds: 15 } },
+  { id: 'gpt-live-1.1', engine: 'openai-live', price: { activePerMinute: 0.05, standbyPerMinute: 0.02, minimumBilledSeconds: 15 } },
+  { id: 'gpt-live-1', engine: 'openai-live', price: { activePerMinute: 0.05, standbyPerMinute: 0.02, minimumBilledSeconds: 15 } },
+  {
+    id: 'gemini-4-live',
+    engine: 'gemini-live',
+    price: { audioInputPerMillion: 3, textInputPerMillion: 0.75, audioOutputPerMillion: 12, textOutputPerMillion: 4.5 },
+  },
+  {
+    id: 'gemini-live-1',
+    engine: 'gemini-live',
+    price: {
+      audioInputPerMillion: 3,
+      cachedAudioInputPerMillion: 0.15,
+      textInputPerMillion: 0.75,
+      cachedTextInputPerMillion: 0.0375,
+      audioOutputPerMillion: 12,
+      textOutputPerMillion: 4.5,
+    },
+  },
+  {
+    id: 'gemini-3.8-live',
+    engine: 'gemini-live',
+    price: { audioInputPerMillion: 3, textInputPerMillion: 0.75, audioOutputPerMillion: 12, textOutputPerMillion: 4.5 },
+  },
+  {
+    id: 'gemini-3.8-live-extended-thinking',
+    engine: 'gemini-live',
+    price: { audioInputPerMillion: 3, textInputPerMillion: 0.75, audioOutputPerMillion: 12, textOutputPerMillion: 4.5 },
+  },
+  { id: 'gpt-transcribe', price: { activePerMinute: 0.0045 } },
+  { id: 'gpt-live-transcribe', price: { activePerMinute: 0.017 } },
+  { id: 'gpt-realtime-whisper', price: { activePerMinute: 0.017 } },
+  { id: 'gpt-4o-transcribe', price: { audioInputPerMillion: 6, textInputPerMillion: 2.5, textOutputPerMillion: 10 } },
+  { id: 'whisper-1', price: { activePerMinute: 0.006 } },
+  {
+    id: 'gpt-6-luna',
+    price: { textInputPerMillion: 0.1, cachedTextInputPerMillion: 0.01, cacheWriteTextInputPerMillion: 0.125, textOutputPerMillion: 0.5 },
+  },
+];
+
+export const MODEL_PRICES = Object.fromEntries(MODELS.filter(({ price }) => price).map(({ id, price }) => [id, price]));
+
+function modelsOf(engine) {
+  return MODELS.filter((model) => model.engine === engine).map(({ id }) => id);
+}
+
 export const OUTPUT_SAMPLE_RATE = 24000;
 
 export const LANGUAGE_CODES = ['', 'ko', 'en-US', 'en-GB', 'ja', 'zh-Hans', 'zh-Hant', 'es', 'fr', 'de', 'pt-BR', 'vi', 'th', 'id', 'hi'];
 
 export const OPENAI_REALTIME_DATA = {
-  models: ['gpt-realtime-2.1', 'gpt-realtime-2.1-mini'],
+  models: modelsOf('openai-realtime'),
   voices: ['marin', 'cedar', 'alloy', 'ash', 'ballad', 'coral', 'echo', 'sage', 'shimmer', 'verse'],
   transcriptionModels: ['gpt-transcribe', 'gpt-realtime-whisper', 'gpt-4o-transcribe', 'whisper-1'],
   languageListTranscriptionModels: ['gpt-transcribe', 'gpt-live-transcribe'],
 };
 
 export const OPENAI_LIVE_DATA = {
-  models: ['gpt-live-1.2', 'gpt-live-1.1', 'gpt-live-1'],
+  models: modelsOf('openai-live'),
   delegationModel: 'gpt-6-luna',
   delegateWords: { default: 'Delegate to the backend', 'gpt-live-1': 'Generate <|SpawnThinking|>' },
   voices: [
@@ -67,7 +140,7 @@ export const OPENAI_LIVE_DATA = {
 };
 
 export const GEMINI_LIVE_DATA = {
-  models: ['gemini-4-live', 'gemini-live-1', 'gemini-3.8-live', 'gemini-3.8-live-extended-thinking'],
+  models: modelsOf('gemini-live'),
   thinkingModels: ['gemini-4-live', 'gemini-live-1', 'gemini-3.8-live-extended-thinking'],
   requiredThinkingLevels: { 'gemini-3.8-live-extended-thinking': 'low' },
   voices: [
@@ -104,29 +177,4 @@ export const GEMINI_LIVE_DATA = {
   ],
   inputSampleRate: 16000,
   recordingVoice: 'Kore',
-};
-
-export const MODEL_PRICES = {
-  'gpt-realtime-2.1': {
-    audioInputPerMillion: 32,
-    audioOutputPerMillion: 64,
-    textInputPerMillion: 4,
-    textOutputPerMillion: 24,
-    cachedAudioInputPerMillion: 0.4,
-    cachedTextInputPerMillion: 0.4,
-  },
-  'gpt-realtime-2.1-mini': {
-    audioInputPerMillion: 10,
-    audioOutputPerMillion: 20,
-    textInputPerMillion: 0.6,
-    textOutputPerMillion: 2.4,
-    cachedAudioInputPerMillion: 0.3,
-    cachedTextInputPerMillion: 0.06,
-  },
-  'gpt-live-1.2': { activePerMinute: 0.05, standbyPerMinute: 0.02, minimumBilledSeconds: 15 },
-  'gpt-live-1.1': { activePerMinute: 0.05, standbyPerMinute: 0.02, minimumBilledSeconds: 15 },
-  'gpt-live-1': { activePerMinute: 0.05, standbyPerMinute: 0.02, minimumBilledSeconds: 15 },
-  'gemini-4-live': { audioInputPerMillion: 3, textInputPerMillion: 0.75, audioOutputPerMillion: 12, textOutputPerMillion: 4.5 },
-  'gemini-live-1': { audioInputPerMillion: 3, textInputPerMillion: 0.75, audioOutputPerMillion: 12, textOutputPerMillion: 4.5 },
-  'gemini-3.8-live': { audioInputPerMillion: 3, textInputPerMillion: 0.75, audioOutputPerMillion: 12, textOutputPerMillion: 4.5 },
 };

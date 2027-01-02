@@ -1,11 +1,11 @@
 import { builtInPresets, isBuiltInPreset, listPresets } from '../lib/presets.js';
 
-export function createPresetShelf({ translate, hasPlatform, builtInShown, hostPresets, carriedId }) {
-  const builtIn = builtInShown ? builtInPresets(translate) : [];
-  const shelf = { presets: [], chosenId: null, naming: false };
+export function createPresetShelf({ translate, hasPlatform, builtInShown, hostPresets }) {
+  const shelf = { fromHost: [], presets: [], chosenId: null, typedName: null };
 
   function fill(candidates) {
-    shelf.presets = listPresets({ builtIn, hostPresets: candidates, hasPlatform });
+    shelf.fromHost = candidates;
+    shelf.presets = listPresets({ builtIn: builtInShown ? builtInPresets(translate) : [], hostPresets: candidates, hasPlatform });
     if (!shelf.presets.some((preset) => preset.id === shelf.chosenId)) shelf.chosenId = null;
   }
 
@@ -21,22 +21,22 @@ export function createPresetShelf({ translate, hasPlatform, builtInShown, hostPr
   }
 
   fill(hostPresets);
-  choose(carriedId);
 
   return {
     list: () => shelf.presets,
     chosenId: () => shelf.chosenId,
     chosen: () => shelf.presets.find((preset) => preset.id === shelf.chosenId) ?? null,
     chosenIsSaved: () => shelf.chosenId !== null && !isBuiltInPreset(shelf.chosenId),
-    isNaming: () => shelf.naming,
+    typedName: () => shelf.typedName,
     fill,
+    respeak: () => fill(shelf.fromHost),
     choose,
     chooseSaved,
     forget: () => {
       shelf.chosenId = null;
     },
-    setNaming: (naming) => {
-      shelf.naming = naming;
+    typeName: (name) => {
+      shelf.typedName = name;
     },
   };
 }

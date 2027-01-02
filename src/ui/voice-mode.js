@@ -1,8 +1,9 @@
-import { element } from './dom.js';
+import { element, setWords } from './dom.js';
 import { iconButton, labelWithIcon } from './icons.js';
 import { createPressGuard } from './press-guard.js';
-import { approvalNote, decisionButtons, needsDecision, shownText } from './tool-card.js';
+import { answerHintText, decisionButtons, needsDecision, shownText } from './tool-card.js';
 import { createVoiceCanvas } from './voice-canvas.js';
+import { say, wordsOf } from './words.js';
 
 const ACTIVE_HOLD_MS = 350;
 
@@ -17,7 +18,7 @@ export function createVoiceMode(dialog, { translate, idFor, onLeave, onEnd, onTo
   const askedArgs = element('pre', { className: 'tool-text' });
   const askedNote = element('p', { className: 'tool-note' });
   const pressGuard = createPressGuard();
-  const askRow = element('div', { className: 'voice-ask', role: 'group', 'aria-label': translate('voice.asking'), hidden: true }, [
+  const askRow = element('div', { className: 'voice-ask', role: 'group', 'aria-label': () => translate('voice.asking'), hidden: true }, [
     askedName,
     askedArgs,
     askedNote,
@@ -27,13 +28,13 @@ export function createVoiceMode(dialog, { translate, idFor, onLeave, onEnd, onTo
       decisionButtons({ translate, pressGuard, onDecide: (decision) => onToolDecision(firstAsked().callId, decision) }),
     ),
   ]);
-  const leaveButton = iconButton('panels', translate('voice.leave'), { onClick: onLeave });
-  const captionToggle = iconButton('captions', translate('voice.captions'), { className: 'ghost icon-button voice-round', onClick: onToggleCaptions });
+  const leaveButton = iconButton('panels', () => translate('voice.leave'), { onClick: onLeave });
+  const captionToggle = iconButton('captions', () => translate('voice.captions'), { className: 'ghost icon-button voice-round', onClick: onToggleCaptions });
   const micToggle = element('button', { type: 'button', className: 'ghost icon-button voice-round', onClick: onToggleMic });
   const endButton = element(
     'button',
-    { type: 'button', className: 'voice-round voice-end', title: translate('voice.end'), onClick: onEnd },
-    labelWithIcon('close', translate('voice.end'), { textHidden: true }),
+    { type: 'button', className: 'voice-round voice-end', title: () => translate('voice.end'), onClick: onEnd },
+    labelWithIcon('close', () => translate('voice.end'), { textHidden: true }),
   );
   const voiceCanvas = createVoiceCanvas(canvas, swatches);
   const view = { sessionState: 'idle', connectionMode: 'live', micMuted: false, micAvailable: false, captions: false, modelLine: '' };
@@ -50,7 +51,7 @@ export function createVoiceMode(dialog, { translate, idFor, onLeave, onEnd, onTo
   dialog.setAttribute('aria-labelledby', titleId);
   dialog.replaceChildren(
     element('div', { className: 'voice-top' }, [
-      element('h2', { id: titleId, className: 'visually-hidden' }, translate('voice.title')),
+      element('h2', { id: titleId, className: 'visually-hidden' }, () => translate('voice.title')),
       modelLine,
       leaveButton,
     ]),
@@ -77,9 +78,9 @@ export function createVoiceMode(dialog, { translate, idFor, onLeave, onEnd, onTo
     if (asked && asked.callId !== shownCallId) pressGuard.restart();
     shownCallId = asked?.callId ?? null;
     if (asked) {
-      askedName.textContent = [asked.sourceLabel, asked.toolName].filter(Boolean).join(': ');
+      say(askedName, () => [wordsOf(asked.sourceLabel), asked.toolName].filter(Boolean).join(': '));
       askedArgs.textContent = shownText(asked.args);
-      askedNote.textContent = approvalNote(asked.approvalBy, translate);
+      say(askedNote, () => answerHintText(asked.answerHint, translate));
     }
     showStatus(performance.now());
   }
@@ -103,7 +104,7 @@ export function createVoiceMode(dialog, { translate, idFor, onLeave, onEnd, onTo
     const key = statusKey(now);
     if (key === shownStatusKey) return;
     shownStatusKey = key;
-    status.textContent = translate(key);
+    say(status, () => translate(key));
     dialog.dataset.status = key.split('.')[1];
   }
 
@@ -118,10 +119,10 @@ export function createVoiceMode(dialog, { translate, idFor, onLeave, onEnd, onTo
   }
 
   function renderControls() {
-    const micLabel = translate(view.micMuted ? 'audio.unmuteMic' : 'audio.muteMic');
+    const micLabel = () => translate(view.micMuted ? 'audio.unmuteMic' : 'audio.muteMic');
     micToggle.hidden = !view.micAvailable;
     micToggle.replaceChildren(...labelWithIcon(view.micMuted ? 'micOff' : 'mic', micLabel, { textHidden: true }));
-    micToggle.title = micLabel;
+    setWords(micToggle, 'title', micLabel);
     micToggle.dataset.muted = String(view.micMuted);
     captionToggle.setAttribute('aria-pressed', String(view.captions));
     caption.hidden = !view.captions || !captionLine.text;

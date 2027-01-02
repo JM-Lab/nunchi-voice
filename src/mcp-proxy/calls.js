@@ -2,12 +2,14 @@ import { cutText, toModelResult } from './results.js';
 import { isPlainObject, jsonCopy } from './values.js';
 
 const MAX_KEPT_CALLS = 200;
-const LATER_DECISIONS = ['later', 'laterOnScreen'];
+const LATER_DECISIONS = ['later', 'laterClearly', 'laterOnScreen'];
 const DECISIONS = ['once', 'session', ...LATER_DECISIONS, 'deny'];
 const MESSAGES = {
   declined: 'The user declined this tool call.',
   later:
     'This tool has not run yet, because the user has to allow it first. Ask the user in one short sentence whether to do exactly this, then wait for the answer. If the user agrees, call this tool again with the same arguments. If the user does not agree, do not call it.',
+  laterClearly:
+    'This tool has not run yet, because the answer of the user was not a clear yes or no. In the language of the user, say briefly that you did not catch a clear answer, ask again whether to do exactly this, and ask for a full answer of a few words, such as "yes, go ahead" or "no, do not do it". Then wait. If the user agrees, call this tool again with the same arguments. If the user does not agree, do not call it.',
   laterOnScreen:
     'This tool has not run, and nothing has changed yet. Only a button on the screen can allow it, a spoken yes is not enough. Tell the user in one short sentence to press the button on the screen, then wait. Do not say that it is done. When the user has pressed it, you get a message that says so: then call this tool again with the same arguments.',
   unanswered: 'The MCP server gave no answer to this call. It may have stopped, and the tool may or may not have run.',

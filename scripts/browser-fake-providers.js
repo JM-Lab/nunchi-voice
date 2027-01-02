@@ -17,6 +17,7 @@ function installFakeProviders(acceptedKey, clientSecret, geminiToken) {
     heard: 'Is anyone there?',
     answer: 'Yes, loud and clear.',
     typedAnswer: 'pong',
+    longAnswer: 'For forty years the keeper climbed the winding stairs every single evening',
     toolAnswer: 'It is twenty-one degrees and the die shows a four.',
     earlyAnswer: 'I went on before every tool call was answered.',
   };
@@ -46,15 +47,31 @@ function installFakeProviders(acceptedKey, clientSecret, geminiToken) {
   };
   let answerCount = 0;
   let toolStage = 'none';
+  let typedAnswer = REHEARSAL.typedAnswer;
+  let openAnswer = null;
   let unansweredCalls = 0;
   window.fakeProvider = provider;
 
   const pause = (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds));
 
-  async function toneAnswer(opening, closing) {
+  async function playedToTheEnd(cutMessages = []) {
+    const answer = { cutMessages };
+    openAnswer = answer;
+    await pause(ANSWER_MS);
+    if (openAnswer !== answer) return false;
+    openAnswer = null;
+    return true;
+  }
+
+  function cutOpenAnswer(deliver) {
+    openAnswer?.cutMessages.forEach(deliver);
+    openAnswer = null;
+  }
+
+  async function toneAnswer(opening, closing, cutMessages) {
     for (const message of opening) provider.send(message);
     provider.speak(true);
-    await pause(ANSWER_MS);
+    if (!(await playedToTheEnd(cutMessages))) return;
     provider.speak(false);
     for (const message of closing) provider.send(message);
   }
@@ -75,8 +92,14 @@ function installFakeProviders(acceptedKey, clientSecret, geminiToken) {
     }));
 
   const realtimeLines = {
+    deliver: (message) => provider.send(message),
     isTypedText: (message) => message.type === 'conversation.item.create' && message.item.type === 'message',
     isTypedRequest: (message) => message.type === 'response.create',
+    isCut: (message) => message.type === 'output_audio_buffer.clear',
+    refusal: {
+      type: 'error',
+      error: { code: 'conversation_already_has_active_response', message: 'Conversation already has an active response in progress' },
+    },
     toolAnswersIn: (message) => (message.item?.type === 'function_call_output' ? 1 : 0),
     continuesAfterTools: (message) => message.type === 'response.create',
     callTools() {
@@ -89,25 +112,38 @@ function installFakeProviders(acceptedKey, clientSecret, geminiToken) {
     hear(words) {
       provider.send({ type: 'input_audio_buffer.speech_started', item_id: 'item_heard' });
       provider.send({ type: 'input_audio_buffer.speech_stopped', item_id: 'item_heard' });
-      provider.send({ type: 'conversation.item.input_audio_transcription.completed', item_id: 'item_heard', transcript: words });
+      provider.send({
+        type: 'conversation.item.input_audio_transcription.completed',
+        item_id: 'item_heard',
+        transcript: words,
+        usage: { type: 'duration', seconds: 2 },
+      });
     },
     answer(words) {
       answerCount += 1;
       const responseId = `resp_alone_${answerCount}`;
+      const doneAs = (status) => ({ type: 'response.done', response: { id: responseId, status, usage: REALTIME_USAGE } });
+      const madeToTheEnd = [
+        { type: 'response.output_audio.done', response_id: responseId },
+        { type: 'response.output_audio_transcript.done', response_id: responseId, transcript: words },
+        doneAs('completed'),
+      ];
+      const isLong = words === REHEARSAL.longAnswer;
       return toneAnswer(
         [
+          { type: 'response.created', response: { id: responseId, status: 'in_progress' } },
           { type: 'response.output_audio_transcript.delta', response_id: responseId, delta: words },
           { type: 'output_audio_buffer.started', response_id: responseId },
-          { type: 'response.output_audio.done', response_id: responseId },
-          { type: 'response.output_audio_transcript.done', response_id: responseId, transcript: words },
-          { type: 'response.done', response: { id: responseId, status: 'completed', usage: REALTIME_USAGE } },
+          ...(isLong ? [] : madeToTheEnd),
         ],
-        [{ type: 'output_audio_buffer.stopped', response_id: responseId }],
+        [...(isLong ? madeToTheEnd : []), { type: 'output_audio_buffer.stopped', response_id: responseId }],
+        [{ type: 'output_audio_buffer.cleared', response_id: responseId }, ...(isLong ? [doneAs('cancelled')] : [])],
       );
     },
   };
 
   const liveLines = {
+    deliver: (message) => provider.send(message),
     isTypedText: (message) => message.type === 'session.thinking.append',
     isTypedRequest: (message) => message.type === 'session.thinking.append',
     toolAnswersIn: (message) => (message.type === 'response.item.create' ? 1 : 0),
@@ -118,7 +154,8 @@ function installFakeProviders(acceptedKey, clientSecret, geminiToken) {
       provider.send({ type: 'session.delegation.created', delegation });
       sendBackend({ type: 'response.created', response: { id: delegation.response_id, status: 'in_progress' } });
       functionCallItems().forEach((item, index) => sendBackend({ type: 'response.output_item.done', output_index: index, item }));
-      sendBackend({ type: 'response.completed', response: { id: delegation.response_id, status: 'completed', output: [] } });
+      const usage = { input_tokens: 400, input_tokens_details: { cached_tokens: 0 }, output_tokens: 20, total_tokens: 420 };
+      sendBackend({ type: 'response.completed', response: { id: delegation.response_id, status: 'completed', output: [], usage } });
     },
     audioHeard: packetsHeard,
     hear: (words) => provider.send({ type: 'session.input_transcript.delta', delta: words, start_ms: 7400, end_ms: 7600 }),
@@ -126,10 +163,12 @@ function installFakeProviders(acceptedKey, clientSecret, geminiToken) {
       toneAnswer(
         [{ type: 'session.output_transcript.delta', delta: words, start_ms: 7400, end_ms: 7600 }],
         [{ type: 'session.usage.updated', usage: { active_seconds: 20, seconds: 20, paused_seconds: 0 }, context_window: { usage_ratio: 0.1 } }],
+        [{ type: 'session.thinking.appended', start_ms: 7600, end_ms: 7800 }],
       ),
   };
 
   const geminiLines = {
+    deliver: (message) => provider.socket().deliver(message),
     isTypedText: (message) => typeof message.realtimeInput?.text === 'string',
     isTypedRequest: (message) => typeof message.realtimeInput?.text === 'string',
     toolAnswersIn: (message) => message.toolResponse?.functionResponses.length ?? 0,
@@ -143,7 +182,7 @@ function installFakeProviders(acceptedKey, clientSecret, geminiToken) {
     async answer(words) {
       provider.geminiVoice(ANSWER_MS);
       provider.socket().deliver({ serverContent: { outputTranscription: { text: words } } });
-      await pause(ANSWER_MS);
+      if (!(await playedToTheEnd([{ serverContent: { interrupted: true } }, { serverContent: { turnComplete: true } }]))) return;
       provider.socket().deliver({ serverContent: { turnComplete: true } });
       provider.socket().deliver({ usageMetadata: GEMINI_USAGE });
     },
@@ -164,12 +203,19 @@ function installFakeProviders(acceptedKey, clientSecret, geminiToken) {
       return;
     }
     if (lines.isTypedText(message) && JSON.stringify(message).includes('Use your tools')) toolStage = 'asked';
+    if (lines.isTypedText(message)) typedAnswer = JSON.stringify(message).includes('tell a story') ? REHEARSAL.longAnswer : REHEARSAL.typedAnswer;
+    if (lines.isCut?.(message)) cutOpenAnswer(lines.deliver);
     if (!lines.isTypedRequest(message)) return;
+    if (lines.refusal && openAnswer) {
+      lines.deliver(lines.refusal);
+      return;
+    }
+    cutOpenAnswer(lines.deliver);
     if (toolStage === 'asked') {
       toolStage = 'called';
       unansweredCalls = TOOLS_CALLED.length;
       lines.callTools();
-    } else lines.answer(REHEARSAL.typedAnswer);
+    } else lines.answer(typedAnswer);
   }
 
   async function silenceFollows() {
@@ -294,6 +340,7 @@ function installFakeProviders(acceptedKey, clientSecret, geminiToken) {
       this.listeners = {};
       this.sent = [];
       this.micChunkBytes = [];
+      this.loudestMicSample = 0;
       this.micMimeTypes = new Set();
       this.closed = false;
       provider.lines = geminiLines;
@@ -313,7 +360,9 @@ function installFakeProviders(acceptedKey, clientSecret, geminiToken) {
       const message = JSON.parse(data);
       const chunk = message.realtimeInput?.audio;
       if (chunk) {
-        this.micChunkBytes.push(atob(chunk.data).length);
+        const bytes = Uint8Array.from(atob(chunk.data), (character) => character.charCodeAt(0));
+        this.micChunkBytes.push(bytes.length);
+        this.loudestMicSample = new Int16Array(bytes.buffer).reduce((loudest, sample) => Math.max(loudest, Math.abs(sample)), this.loudestMicSample);
         this.micMimeTypes.add(chunk.mimeType);
         return;
       }

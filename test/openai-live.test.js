@@ -1,12 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildLiveSessionConfig, openaiLiveAdapter } from '../src/adapters/openai-live.js';
-import { MODEL_PRICES, OPENAI_LIVE_DATA } from '../src/data/engines.js';
+import { OPENAI_LIVE_DATA } from '../src/data/engines.js';
 import { defaultSettings, visibleFields } from '../src/lib/fields.js';
 import { createMetrics } from '../src/lib/metrics.js';
 
 const DEFAULTS = defaultSettings(openaiLiveAdapter.fields);
-const PRICES = MODEL_PRICES[DEFAULTS.model];
 
 function startedAdapter() {
   const state = openaiLiveAdapter.createState();
@@ -100,7 +99,7 @@ test('the key creates the session with the offer and the answer comes from trans
 
 test('typed text goes in as silent context that asks for a spoken reply', () => {
   assert.equal(openaiLiveAdapter.capabilities.textInput, true);
-  assert.deepEqual(openaiLiveAdapter.textMessages('I said "hi"'), [
+  assert.deepEqual(openaiLiveAdapter.textMessages('I said "hi"', openaiLiveAdapter.createState()), [
     {
       type: 'session.thinking.append',
       delegation_id: null,
@@ -230,6 +229,20 @@ test('new speech while the model talks is an interruption that ends the answer',
   assert.deepEqual(types(input('wait', 3100, 3300), 3300), ['vad.start', 'interrupted', 'audio.out.end', 'bot.final', 'user.partial']);
 });
 
+test('typed text ends the answer it was typed over once the server has taken it in, and the next words are a new answer', () => {
+  const { state, normalize, types } = startedAdapter();
+  const takenIn = (startMs) => ({ type: 'session.thinking.appended', start_ms: startMs, end_ms: startMs + 200 });
+  types(output(' winding stairs', 17600, 17800), 21242);
+  assert.deepEqual(types(takenIn(17800), 21300), [], 'nothing was typed over this answer');
+  openaiLiveAdapter.textMessages('Reply with one word', state);
+  assert.deepEqual(types(output(' with a', 18000, 18200), 21610), ['bot.partial'], 'words already on their way stay with the old answer');
+  assert.deepEqual(types(takenIn(18400), 22019), ['interrupted', 'audio.out.end', 'bot.final']);
+  assert.deepEqual(normalize(output(' pong', 18800, 19000), 22449), [
+    { type: 'audio.out.start', turnId: 'bot-2' },
+    { type: 'bot.partial', turnId: 'bot-2', delta: ' pong' },
+  ]);
+});
+
 test('words spoken before the answer but written down late do not count as an interruption', () => {
   const { types, tickTypes } = startedAdapter();
   types(input('first part', 0, 800), 800);
@@ -299,25 +312,34 @@ test('errors carry the server message and unknown events are ignored', () => {
   assert.deepEqual(normalize({ type: 'info', code: 'data_channel_permissions' }, 0), []);
 });
 
-test('usage keeps the latest seconds and cost bills at least fifteen seconds', () => {
-  const totals = openaiLiveAdapter.accumulateUsage({}, { seconds: 6, contextRatio: 0.1 });
-  assert.equal(openaiLiveAdapter.estimateCost(totals, PRICES), (15 * 0.05) / 60);
-  assert.equal(openaiLiveAdapter.estimateCost(openaiLiveAdapter.accumulateUsage(totals, { seconds: 120 }), PRICES), 0.1);
-  assert.equal(openaiLiveAdapter.accumulateUsage(totals, { seconds: 120 }).contextRatio, 0.1, 'an update without a ratio keeps the last one');
-  assert.equal(openaiLiveAdapter.estimateCost({}, PRICES), null);
-  assert.equal(openaiLiveAdapter.estimateCost(totals, { activePerMinute: 'free' }), null, 'a price that is not a number is no price');
-});
-
-test('paused seconds are billed at the standby rate', () => {
-  const state = openaiLiveAdapter.createState();
+test('usage is the total of the session so far, with the paused seconds and how full the context is', () => {
   const [event] = openaiLiveAdapter.normalize(
     { type: 'session.usage.updated', usage: { seconds: 90, active_seconds: 60, paused_seconds: 30 }, context_window: { usage_ratio: 0.2 } },
-    state,
+    openaiLiveAdapter.createState(),
     0,
   );
-  assert.deepEqual(event.usage, { seconds: 90, pausedSeconds: 30, contextRatio: 0.2 });
-  const totals = openaiLiveAdapter.accumulateUsage({}, event.usage);
-  assert.equal(openaiLiveAdapter.estimateCost(totals, PRICES), (60 * 0.05 + 30 * 0.02) / 60);
-  const withoutStandbyPrice = { activePerMinute: 0.05, minimumBilledSeconds: 15 };
-  assert.equal(openaiLiveAdapter.estimateCost(totals, withoutStandbyPrice), (90 * 0.05) / 60, 'with no standby price every second is active');
+  assert.deepEqual(event, { type: 'usage', cumulative: true, usage: { seconds: 90, pausedSeconds: 30, contextRatio: 0.2 } });
+});
+
+test('each answer of the delegate reports its tokens once, however it ends', () => {
+  const state = openaiLiveAdapter.createState();
+  const usage = {
+    input_tokens: 12_000,
+    input_tokens_details: { cached_tokens: 4000, cache_write_tokens: 7000 },
+    output_tokens: 90,
+    output_tokens_details: { reasoning_tokens: 64 },
+    total_tokens: 12_090,
+  };
+  const usageAfter = (type, response) =>
+    openaiLiveAdapter.normalize({ type: 'response.event', delegation_id: 'd1', event: { type, response } }, state, 0).filter((event) => event.type === 'usage');
+  const reported = {
+    type: 'usage',
+    part: 'delegate',
+    usage: { inputTextTokens: 12_000, cachedTextTokens: 4000, cacheWriteTextTokens: 7000, outputTextTokens: 90 },
+  };
+  assert.deepEqual(usageAfter('response.completed', { id: 'r1', usage }), [reported]);
+  assert.deepEqual(usageAfter('response.completed', { id: 'r1', usage }), [], 'the same answer is not counted again');
+  for (const ending of ['response.incomplete', 'response.failed', 'response.cancelled'])
+    assert.deepEqual(usageAfter(ending, { id: ending, usage }), [reported], ending);
+  assert.deepEqual(usageAfter('response.completed', { id: 'r3', usage: null }), []);
 });

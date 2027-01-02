@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { installFakeBrowser, settle } from './helpers/fake-browser.js';
+import { installFakeRecording, removeFakeRecording } from './helpers/fake-recording.js';
 import { GOOGLE_KEY, METRIC, mountForTest, secretsIn } from './helpers/playground-harness.js';
 
 const browser = installFakeBrowser();
@@ -92,7 +93,7 @@ test('a typed key buys a one-use token, the socket opens with it, and a spoken t
   assert.equal(page.sessionState(), 'closed');
   assert.equal(socket.closed, true);
   assert.equal(browser.microphones.at(-1).stopped, true);
-  const [record] = page.storedRecords();
+  const [record] = await page.storedRecords();
   assert.equal(record.adapterId, 'gemini-live');
   assert.deepEqual(
     record.turns.map((turn) => [turn.role, turn.text]),
@@ -101,10 +102,41 @@ test('a typed key buys a one-use token, the socket opens with it, and a spoken t
       ['bot', 'Sunny and warm.'],
     ],
   );
-  const kept = page.everythingKept();
+  const kept = await page.everythingKept();
   assert.deepEqual(secretsIn(kept), []);
   assert.equal(kept.includes(ISSUED_TOKEN), false);
   assert.equal(kept.includes(SILENT_PCM), false, 'sound is not kept in the record or the log');
+});
+
+test('tokens the server counts without naming their kind leave the cost open, on the screen, in the list and in the opened record', async () => {
+  const { page, socket } = await startGemini();
+  callerSpeaks(socket, 'Hello?');
+  modelAnswers(socket, 'Hi.');
+  socket.deliver({ usageMetadata: { promptTokenCount: 3889, promptTokensDetails: [{ modality: 'TEXT', tokenCount: 943 }] } });
+  const leftOut = 'Left out because its price is not known: 2,946 input tokens of an unknown kind.';
+  const costNote = () => page.part('metrics').querySelector('.hint').textContent;
+  assert.equal(page.metric(METRIC.cost), '$0.0007 or more');
+  assert.equal(costNote(), leftOut);
+  page.pressSession();
+  const [record] = await page.storedRecords();
+  assert.deepEqual(
+    record.costParts.map(({ usage, missing }) => [usage.inputOtherTokens, missing]),
+    [[2946, ['otherInputPerMillion']]],
+  );
+  assert.deepEqual(page.fromHost.ended[0].costParts, record.costParts);
+
+  page.pressSession();
+  await settle(5);
+  assert.equal(page.metric(METRIC.cost), '-', 'a new session starts from nothing');
+  page.pressSession();
+  page.part('history-toggle').dispatch('click');
+  await settle();
+  const saved = page.part('history').querySelector('.record-open');
+  assert.match(saved.textContent, /\$0\.0007 or more/);
+  saved.dispatch('click');
+  await settle();
+  assert.equal(page.metric(METRIC.cost), '$0.0007 or more');
+  assert.equal(costNote(), leftOut);
 });
 
 test('typed text goes as realtime text, and muting the microphone tells the server the stream paused', async () => {
@@ -138,6 +170,21 @@ test('speech over an answer cuts it and marks it interrupted', async () => {
   );
   socket.deliver({ serverContent: { inputTranscription: { text: 'Stop' } } });
   assert.deepEqual(page.bubbleTexts('user'), ['Tell me a story', 'Stop']);
+  page.pressSession();
+});
+
+test('text typed over an answer cuts it, and no empty bubble is left', async () => {
+  const { page, socket } = await startGemini();
+  callerSpeaks(socket, 'Tell me a story');
+  modelAnswers(socket, 'Once upon a time');
+  page.say('Just say pong');
+  socket.deliver({ serverContent: { interrupted: true } });
+  socket.deliver({ serverContent: { turnComplete: true } });
+  modelAnswers(socket, 'Pong.');
+  modelFinishes(socket);
+  assert.deepEqual(page.bubbleTexts('bot'), ['Once upon a time', 'Pong.']);
+  assert.deepEqual(page.bubbleTexts('user'), ['Tell me a story', 'Just say pong']);
+  assert.equal(page.metric(METRIC.interruptions), '1');
   page.pressSession();
 });
 
@@ -191,8 +238,64 @@ test('a connection the server is about to drop is picked up on a new socket, and
   assert.deepEqual(page.bubbleTexts('bot'), ['Seven, got it.', 'Seven.']);
   assert.equal(browser.microphoneTaps.length > 0 && browser.microphones.at(-1).stopped, false, 'the microphone stays open across the reconnect');
   page.pressSession();
-  assert.equal(page.storedRecords().length, 1, 'one session, one record');
-  assert.equal(page.storedRecords()[0].turns.length, 4);
+  assert.equal((await page.storedRecords()).length, 1, 'one session, one record');
+  assert.equal((await page.storedRecords())[0].turns.length, 4);
+});
+
+test('a reconnect in the middle of speaking into the message box does not let the model hear the rest', async (context) => {
+  const navigatorBefore = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  const { recognitions } = installFakeRecording();
+  Object.defineProperty(globalThis, 'navigator', navigatorBefore);
+  context.after(removeFakeRecording);
+  const { page, socket, microphoneTap } = await startGemini();
+  socket.deliver({ sessionResumptionUpdate: { resumable: true, newHandle: 'handle-while-dictating' } });
+  page.part('dictate').dispatch('click');
+  await settle(5);
+  recognitions.at(-1).hear('Are you');
+  socket.deliver({ goAway: { timeLeft: '50s' } });
+  await settle(5);
+  assert.equal(page.sessionState(), 'reconnecting');
+  const resumed = browser.sockets.at(-1);
+  resumed.accept();
+  resumed.deliver({ setupComplete: {} });
+  const soundsSent = () => resumed.sent.map(({ realtimeInput }) => realtimeInput?.audio?.data).filter(Boolean);
+  const isSilent = (pcmBase64) => Buffer.from(pcmBase64, 'base64').every((byte) => byte === 0);
+  microphoneTap.hear(ONE_SECOND_AT_48K);
+  assert.ok(soundsSent().length > 0, 'silence keeps the connection from being closed as unused');
+  assert.ok(soundsSent().every(isSilent));
+  recognitions.at(-1).hear('Are you open?', true);
+  page.part('dictate').dispatch('click');
+  await settle(5);
+  assert.equal(page.part('conversation').querySelector('form').querySelector('input').value, 'Are you open?');
+  microphoneTap.hear(ONE_SECOND_AT_48K);
+  assert.equal(isSilent(soundsSent().at(-1)), false, 'the model hears again once the person is done');
+  page.pressSession();
+});
+
+test('opening another screen while speaking into the message box lets the model hear again', async (context) => {
+  const navigatorBefore = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  const { recognitions } = installFakeRecording();
+  Object.defineProperty(globalThis, 'navigator', navigatorBefore);
+  context.after(removeFakeRecording);
+  const { page, socket, microphoneTap } = await startGemini();
+  const isLastSoundSilent = () => {
+    microphoneTap.hear(ONE_SECOND_AT_48K);
+    const lastSound = socket.sent.map(({ realtimeInput }) => realtimeInput?.audio?.data).findLast(Boolean);
+    return Buffer.from(lastSound, 'base64').every((byte) => byte === 0);
+  };
+  page.part('dictate').dispatch('click');
+  await settle(5);
+  recognitions.at(-1).hear('Are you');
+  assert.equal(isLastSoundSilent(), true);
+  page
+    .part('screen-switch')
+    .querySelectorAll('button')
+    .find(({ dataset }) => dataset.screen === 'usage')
+    .dispatch('click');
+  await settle(5);
+  assert.equal(isLastSoundSilent(), false);
+  assert.equal(page.isRunning(), true);
+  page.playground.destroy();
 });
 
 test('a connection closed for silence says so and ends the session, without an error', async () => {
@@ -204,7 +307,7 @@ test('a connection closed for silence says so and ends the session, without an e
   assert.equal(page.isRunning(), false);
   assert.equal(page.sessionButton(), 'Start');
   assert.equal(browser.microphones.at(-1).stopped, true);
-  assert.equal(page.storedRecords().length, 1);
+  assert.equal((await page.storedRecords()).length, 1);
 });
 
 test('a connection that drops with nothing to resume from is an error that ends the session', async () => {
@@ -223,7 +326,7 @@ test('a refused key is one readable error with the key taken out', async () => {
   await settle(5);
   assert.deepEqual(page.notes(), ['Error: HTTP 400: API key not valid: [REDACTED]']);
   assert.equal(page.sessionState(), 'failed');
-  assert.equal(page.everythingKept().includes('AIzaWrongKeyForThisTest000000000'), false);
+  assert.equal((await page.everythingKept()).includes('AIzaWrongKeyForThisTest000000000'), false);
   assert.equal(browser.microphones.at(-1).stopped, true);
 });
 
@@ -233,7 +336,7 @@ test('a token from the host skips the key and the token request', async () => {
   assert.equal(browser.requests.length, before);
   assert.ok(socket.url.includes(encodeURIComponent(ISSUED_TOKEN)));
   assert.equal(page.field('key-button'), null);
-  assert.equal(page.everythingKept().includes(ISSUED_TOKEN), false);
+  assert.equal((await page.everythingKept()).includes(ISSUED_TOKEN), false);
   page.pressSession();
 });
 

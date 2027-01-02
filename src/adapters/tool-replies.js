@@ -1,7 +1,7 @@
 import { isPlainObject } from '../lib/plain-object.js';
 
 export function createToolReplies() {
-  return { openResponses: new Set(), batches: new Map(), heldBySpeech: false };
+  return { openResponses: new Set(), batches: new Map(), heldBySpeech: false, owedToText: false };
 }
 
 function batchFor(replies, responseId) {
@@ -19,8 +19,14 @@ function dropAnswered(replies) {
   return answered.length > 0;
 }
 
+function settleDebts(replies) {
+  const isOwed = dropAnswered(replies) || replies.owedToText;
+  replies.owedToText = false;
+  return isOwed;
+}
+
 export function noteResponseStart(replies, responseId) {
-  dropAnswered(replies);
+  settleDebts(replies);
   replies.openResponses.add(responseId);
 }
 
@@ -48,7 +54,13 @@ export function isBusy(replies) {
 
 export function takeContinuation(replies) {
   if (replies.heldBySpeech || replies.openResponses.size > 0) return [];
-  return dropAnswered(replies) ? [{ type: 'response.create' }] : [];
+  return settleDebts(replies) ? [{ type: 'response.create' }] : [];
+}
+
+export function askForTextResponse(replies) {
+  if (replies.openResponses.size === 0) return [{ type: 'response.create' }];
+  replies.owedToText = true;
+  return [];
 }
 
 function parsedArguments(argsText) {

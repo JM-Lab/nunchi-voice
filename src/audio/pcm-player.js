@@ -5,8 +5,8 @@ import { createLevelAnalyser } from './analyser.js';
 const LEAD_SECONDS = 0.05;
 const VOLUME = 0.6;
 
-export function createPcmPlayer() {
-  const context = new AudioContext();
+export function createPcmPlayer({ audioContext = null } = {}) {
+  const context = audioContext ?? new AudioContext();
   const analyser = createLevelAnalyser(context);
   const outputGain = context.createGain();
   const playingSources = new Set();
@@ -40,7 +40,8 @@ export function createPcmPlayer() {
 
   function close() {
     flush();
-    context.close().catch(() => {});
+    outputGain.disconnect();
+    if (!audioContext) context.close().catch(() => {});
   }
 
   return {

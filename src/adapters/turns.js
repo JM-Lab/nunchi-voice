@@ -49,7 +49,7 @@ export function openBotTurn(turns) {
   if (turns.bot) return [];
   const events = stopUserTurn(turns, { inferred: true });
   turns.botTurnCount += 1;
-  turns.bot = { id: `bot-${turns.botTurnCount}`, text: '', lastOutputAt: null };
+  turns.bot = { id: `bot-${turns.botTurnCount}`, text: '', lastOutputAt: null, typedOver: false };
   return [...events, { type: 'audio.out.start', turnId: turns.bot.id }];
 }
 
@@ -57,6 +57,14 @@ export function addBotText(turns, text, at) {
   turns.bot.text += text;
   turns.bot.lastOutputAt = at;
   return [{ type: 'bot.partial', turnId: turns.bot.id, delta: text }];
+}
+
+export function noteTypedText(turns) {
+  if (turns.bot) turns.bot.typedOver = true;
+}
+
+export function wasTypedOver(turns) {
+  return Boolean(turns.bot?.typedOver);
 }
 
 export function closeBotTurn(turns) {

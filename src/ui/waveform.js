@@ -3,10 +3,12 @@ import { peakOf } from '../lib/pcm.js';
 import { fitCanvas } from './canvas.js';
 import { element } from './dom.js';
 import { icon } from './icons.js';
+import { onRewrite, say } from './words.js';
 
 const COLUMN_WIDTH_PX = 3;
 const MIN_BAR_PX = 1;
 const COLUMN_INTERVAL_MS = 33;
+const MOST_PEAKS = 2000;
 const WAVE_GAIN = 2.5;
 const FILL_HOLD = { holdMs: 0, fallDecibelsPerSecond: 90 };
 const PEAK_HOLD = { holdMs: 1000, fallDecibelsPerSecond: 30 };
@@ -18,7 +20,7 @@ function percent(fraction) {
 
 export function createWaveform(container, { translate, titleKey, iconName }) {
   const canvas = element('canvas', { className: 'waveform-canvas' });
-  const status = element('span', { className: 'waveform-status' }, translate('audio.idle'));
+  const status = element('span', { className: 'waveform-status' }, () => translate('audio.idle'));
   const levelValue = element('span', { className: 'level-value' });
   const levelFill = element('div', { className: 'level-fill' });
   const levelPeak = element('div', { className: 'level-peak' });
@@ -27,7 +29,7 @@ export function createWaveform(container, { translate, titleKey, iconName }) {
     {
       className: 'level-meter',
       role: 'meter',
-      'aria-label': translate('audio.level'),
+      'aria-label': () => translate('audio.level'),
       'aria-valuemin': LEVEL_FLOOR_DECIBELS,
       'aria-valuemax': 0,
     },
@@ -47,7 +49,7 @@ export function createWaveform(container, { translate, titleKey, iconName }) {
 
   container.replaceChildren(
     element('div', { className: 'waveform-head' }, [
-      element('span', { className: 'waveform-title' }, [icon(iconName), translate(titleKey)]),
+      element('span', { className: 'waveform-title' }, [icon(iconName), () => translate(titleKey)]),
       status,
       levelValue,
     ]),
@@ -55,6 +57,7 @@ export function createWaveform(container, { translate, titleKey, iconName }) {
   );
 
   function drawWave() {
+    if (!canvas.clientWidth) return;
     const { scale } = fitCanvas(canvas);
     const columnCount = Math.max(1, Math.floor(canvas.clientWidth / COLUMN_WIDTH_PX));
     while (peaks.length < columnCount) peaks.unshift(0);
@@ -82,6 +85,7 @@ export function createWaveform(container, { translate, titleKey, iconName }) {
     const peak = peakOf(scratch);
     elapsedMs += COLUMN_INTERVAL_MS;
     peaks.push(peak);
+    if (peaks.length > MOST_PEAKS) peaks.shift();
     level = {
       fillDecibels: fillHold.update(toDecibels(rmsOf(scratch)), elapsedMs),
       peakDecibels: peakHold.update(toDecibels(peak), elapsedMs),
@@ -110,7 +114,7 @@ export function createWaveform(container, { translate, titleKey, iconName }) {
     fillHold.reset();
     peakHold.reset();
     showLevel();
-    status.textContent = translate('audio.idle');
+    say(status, () => translate('audio.idle'));
   }
 
   function attach(nextSource) {
@@ -122,6 +126,7 @@ export function createWaveform(container, { translate, titleKey, iconName }) {
     frameRequest = requestAnimationFrame(frame);
   }
 
+  onRewrite(levelValue, 'level', showLevel);
   drawWave();
   showLevel();
   return { attach, detach };

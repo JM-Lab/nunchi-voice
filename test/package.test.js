@@ -72,8 +72,8 @@ test('every option mountPlayground reads is declared in the types', () => {
 test('the declared methods match what mountPlayground returns', () => {
   const returned = read('src/nunchi-voice.js')
     .split('export function mountPlayground')[1]
-    .match(/return \{([\s\S]+?)\n {2}\};/)[1];
-  const returnedMethods = [...returned.matchAll(/^ {4}([a-zA-Z]+):/gm)].map((match) => match[1]).sort();
+    .match(/\n {2}return \{([\s\S]+?)\n {2}\};/)[1];
+  const returnedMethods = [...returned.matchAll(/^ {4}([a-zA-Z]+)[:,]/gm)].map((match) => match[1]).sort();
   const declared = read('src/nunchi-voice.d.ts').match(/interface Playground \{([\s\S]+?)\n\}/)[1];
   const declaredMethods = [...declared.matchAll(/^ {2}([a-zA-Z]+)\(/gm)].map((match) => match[1]).sort();
   assert.deepEqual(declaredMethods, returnedMethods);

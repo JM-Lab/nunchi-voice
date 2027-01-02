@@ -1,9 +1,10 @@
 import { element } from './dom.js';
 import { secondsText } from './format.js';
 import { icon, iconButton } from './icons.js';
+import { say, wordsOf } from './words.js';
 
 const SETTLED_STATES = ['done', 'failed', 'declined', 'cancelled', 'asked'];
-const APPROVAL_HINTS = { voice: 'tool.sayIt', button: 'tool.buttonOnly' };
+const ANSWER_HINTS = { voice: 'tool.sayIt', button: 'tool.buttonOnly', yesOrNo: 'tool.yesOrNo' };
 const DECISIONS = [
   { decision: 'once', className: 'primary' },
   { decision: 'session', className: '' },
@@ -27,12 +28,18 @@ export function decisionButtons({ translate, pressGuard, onDecide }) {
   const decide = (press, decision) => pressGuard.counts(press) && onDecide(decision);
   const onKeydown = (press) => press.repeat && press.preventDefault();
   return DECISIONS.map(({ decision, className }) =>
-    element('button', { type: 'button', className, onClick: (press) => decide(press, decision), onKeydown }, translate(`tool.decide.${decision}`)),
+    element('button', { type: 'button', className, onClick: (press) => decide(press, decision), onKeydown }, () => translate(`tool.decide.${decision}`)),
   );
 }
 
-export function approvalNote(approvalBy, translate) {
-  return APPROVAL_HINTS[approvalBy] ? translate(APPROVAL_HINTS[approvalBy]) : '';
+export function answerHintText(answerHint, translate) {
+  return ANSWER_HINTS[answerHint] ? translate(ANSWER_HINTS[answerHint]) : '';
+}
+
+function approvalText({ by, decision, words }, translate) {
+  if (by === 'button') return translate(`tool.byButton.${decision}`);
+  if (decision === 'once') return translate('tool.allowedBy', { words });
+  return words ? translate('tool.notRunBy', { words }) : translate('tool.notRun');
 }
 
 export function needsDecision({ waitingFor, isQuestionOpen }) {
@@ -53,7 +60,7 @@ function textBlock(label) {
 
 function traceBlock({ translate, onShowTrace }) {
   const body = element('div', { className: 'tool-trace-body' });
-  const root = element('details', { className: 'tool-trace', hidden: true }, [element('summary', {}, translate('tool.trace')), body]);
+  const root = element('details', { className: 'tool-trace', hidden: true }, [element('summary', {}, () => translate('tool.trace')), body]);
   let trace = null;
   let isDrawn = false;
 
@@ -63,7 +70,7 @@ function traceBlock({ translate, onShowTrace }) {
     try {
       await onShowTrace(body, trace);
     } catch {
-      body.textContent = translate('tool.traceFailed');
+      say(body, () => translate('tool.traceFailed'));
     }
   }
 
@@ -85,10 +92,10 @@ function traceBlock({ translate, onShowTrace }) {
 export function createToolCard({ translate, name, args, pressGuard, onDecide = () => {}, onOpenServer = () => {}, onShowTrace = () => {} }) {
   const stateText = element('span', { role: 'status' });
   const sourceText = element('span', { className: 'tool-source' });
-  const argsBlock = textBlock(translate('tool.arguments'));
-  const resultBlock = textBlock(translate('tool.result'));
+  const argsBlock = textBlock(() => translate('tool.arguments'));
+  const resultBlock = textBlock(() => translate('tool.result'));
   const wire = traceBlock({ translate, onShowTrace });
-  const openButton = iconButton('panels', translate('tool.openServer'), { className: 'ghost icon-button tool-open', onClick: () => onOpenServer() });
+  const openButton = iconButton('panels', () => translate('tool.openServer'), { className: 'ghost icon-button tool-open', onClick: () => onOpenServer() });
   const decisionRow = element('div', { className: 'tool-decision', hidden: true }, decisionButtons({ translate, pressGuard, onDecide }));
   const note = element('p', { className: 'tool-note', hidden: true });
   const shownName = element('span', { className: 'tool-name', title: name }, name);
@@ -100,37 +107,35 @@ export function createToolCard({ translate, name, args, pressGuard, onDecide = (
     wire.root,
   ]);
   let isSettled = false;
-  let approval = { isQuestionOpen: false, approvalBy: null, allowedWords: null };
+  let shown = { isQuestionOpen: false, answerHint: null, approval: null };
 
   function showState(state, durationMs) {
-    const time = secondsText(durationMs, translate);
     root.dataset.state = state;
     stateText.className = ['done', 'running'].includes(state) ? 'tag' : 'tag warn';
-    stateText.textContent = [translate(`tool.state.${state}`), time].filter(Boolean).join(' ');
+    say(stateText, () => [translate(`tool.state.${state}`), secondsText(durationMs, translate)].filter(Boolean).join(' '));
   }
 
-  function showNote(text) {
-    note.textContent = text;
-    note.hidden = !text;
+  function showNote(words) {
+    say(note, words);
+    note.hidden = !wordsOf(words);
   }
 
   function showApproval(waitingFor) {
-    const { isQuestionOpen, approvalBy, allowedWords } = approval;
+    const { isQuestionOpen, answerHint, approval } = shown;
     const isUndecided = needsDecision({ waitingFor, isQuestionOpen });
     if (isUndecided && decisionRow.hidden) pressGuard.restart();
     decisionRow.hidden = !isUndecided;
-    if (allowedWords) showNote(translate('tool.allowedBy', { words: allowedWords }));
-    else if (allowedWords === '') showNote(translate('tool.allowedByVoice'));
-    else showNote(isUndecided ? approvalNote(approvalBy, translate) : '');
+    if (isUndecided) showNote(() => answerHintText(answerHint, translate));
+    else showNote(approval ? () => approvalText(approval, translate) : '');
   }
 
   function update({
     state,
     toolName = null,
     waitingFor = null,
-    isQuestionOpen = approval.isQuestionOpen,
-    approvalBy = approval.approvalBy,
-    allowedWords = approval.allowedWords,
+    isQuestionOpen = shown.isQuestionOpen,
+    answerHint = shown.answerHint,
+    approval = shown.approval,
     sourceLabel = '',
     durationMs = null,
     output,
@@ -139,12 +144,12 @@ export function createToolCard({ translate, name, args, pressGuard, onDecide = (
     isServerTool = false,
   }) {
     if (toolName && !name.endsWith(toolName)) shownName.textContent = toolName;
-    if (sourceLabel) sourceText.textContent = sourceLabel;
+    if (sourceLabel) say(sourceText, sourceLabel);
     if (isServerTool) openButton.hidden = false;
     if (output !== undefined) resultBlock.show(output);
     if (trace) wire.give(trace);
     if (state === 'failed' && reason && reason !== 'toolError') wire.open();
-    approval = { isQuestionOpen, approvalBy, allowedWords };
+    shown = { isQuestionOpen, answerHint, approval };
     showApproval(waitingFor);
     if (isSettled) return;
     isSettled = SETTLED_STATES.includes(state);

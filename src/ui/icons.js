@@ -40,10 +40,18 @@ const ICONS = {
   },
   pencil: { paths: ['M4.5 19.5l1-4.5L16.5 4l3.5 3.5L9 18.5z', 'M14 6.5l3.5 3.5'] },
   check: { paths: ['M5 12.5l4.5 4.5L19 7.5'] },
+  back: { paths: ['M19 12H5.5', 'M11 6l-6 6l6 6'] },
   close: { paths: ['M6.5 6.5l11 11', 'M17.5 6.5l-11 11'] },
+  chart: { paths: ['M4 20h16', 'M7 16.5v-5', 'M12 16.5v-11', 'M17 16.5v-8'] },
   clock: { paths: [CIRCLE, 'M12 7.5V12l3 2'] },
   panels: { paths: ['M4 5.5h16v13H4z', 'M9.5 5.5v13', 'M14.5 5.5v13'] },
   captions: { paths: ['M3.5 6h17v12h-17z', 'M10.5 10.2a2.2 2.2 0 1 0 0 3.6', 'M16.5 10.2a2.2 2.2 0 1 0 0 3.6'] },
+  share: { paths: ['M12 15V3.5', 'M8 7l4-3.5L16 7', 'M8 10.5H5.5v9.5h13v-9.5H16'] },
+  plus: { paths: ['M12 5v14', 'M5 12h14'] },
+  refresh: { paths: ['M19.5 12a7.5 7.5 0 1 1-2.2-5.3L19.5 9', 'M19.5 4v5h-5'] },
+  skip: { paths: ['M6 6.5v11l8-5.5z', 'M17.5 6.5v11'] },
+  keyboard: { paths: ['M3 7h18v10H3z', 'M7 10.5v.1', 'M11 10.5v.1', 'M15 10.5v.1', 'M8 14h8'] },
+  columns: { paths: ['M4 5h4.5v14H4z', 'M9.8 5h4.5v14H9.8z', 'M15.5 5H20v14h-4.5z'] },
   sun: {
     paths: [
       'M12 8a4 4 0 1 0 0 8a4 4 0 1 0 0-8z',

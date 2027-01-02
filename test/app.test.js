@@ -1,6 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { createTranslator } from '../src/i18n/index.js';
 import { readFileSync } from 'node:fs';
+import { createFakeIndexedDB, recordsIn } from './helpers/fake-indexed-db.js';
 import { findByText, installFakeDom, texts } from './helpers/fake-dom.js';
 
 const dom = installFakeDom();
@@ -27,6 +29,11 @@ function createMemoryStorage() {
   };
 }
 
+async function storedRecords() {
+  await new Promise((resolve) => setTimeout(resolve));
+  return recordsIn(indexedDB);
+}
+
 class FakeAudioNode {
   connect() {}
   disconnect() {}
@@ -36,6 +43,7 @@ class FakeAudioContext {
   constructor() {
     this.currentTime = 0;
     this.destination = new FakeAudioNode();
+    this.audioWorklet = { addModule: () => new Promise(() => {}) };
   }
 
   createAnalyser() {
@@ -98,6 +106,7 @@ Object.assign(globalThis, {
   addEventListener: (type, listener, options = {}) => pageListeners.push({ type, listener, signal: options.signal }),
   localStorage: createMemoryStorage(),
   sessionStorage: createMemoryStorage(),
+  indexedDB: createFakeIndexedDB(),
   location: { search: '', href: 'http://localhost/tools/nunchi-voice/' },
   window: { devicePixelRatio: 1 },
   requestAnimationFrame: () => 0,
@@ -112,6 +121,7 @@ Object.assign(globalThis, {
     }
   },
   fetch: async (url, options) => {
+    if (String(url).endsWith('/prices.json')) return { ok: true, json: async () => ({ prices: {} }) };
     if (String(url).includes('/mock-voice/')) return { ok: false, status: 404 };
     fetchCalls.push({ url, ...options });
     return answerQueue.shift();
@@ -259,9 +269,8 @@ test('a mock session plays, fills the log and the metrics, then stops cleanly', 
 });
 
 test('a stopped session is kept as one record that can be reopened, copied and deleted', async () => {
-  const stored = () => JSON.parse(localStorage.getItem('nunchi-voice.history') ?? '[]');
-  assert.equal(stored().length, 1);
-  const [record] = stored();
+  assert.equal((await storedRecords()).length, 1);
+  const [record] = await storedRecords();
   assert.equal(record.adapterId, 'openai-realtime');
   assert.equal(record.connectionMode, 'mock');
   assert.equal(record.turns[0].role, 'user');
@@ -280,6 +289,7 @@ test('a stopped session is kept as one record that can be reopened, copied and d
     .dispatch('click');
   assert.deepEqual(logTypes(), []);
   historyPanel.querySelector('.record-open').dispatch('click');
+  await wait(0);
   assert.equal(historyPanel.hidden, true);
   assert.match(texts(byId('conversation-panel'), '.system-note')[0], /^Saved session: .*OpenAI Realtime \u00b7 gpt-realtime-2.1$/);
   assert.equal(texts(byId('conversation-panel'), '.bubble').length, record.turns.length);
@@ -290,13 +300,12 @@ test('a stopped session is kept as one record that can be reopened, copied and d
   assert.equal(historyPanel.hidden, true, 'escape closes the drawer');
   byId('history-toggle').dispatch('click');
   findByText(historyPanel, 'button', 'Delete').dispatch('click');
-  assert.equal(stored().length, 0);
+  assert.equal((await storedRecords()).length, 0);
   assert.deepEqual(texts(historyPanel, '.empty'), ['No saved sessions yet.']);
   findByText(historyPanel, 'button', 'Close').dispatch('click');
 });
 
 test('voice mode starts the session full screen with only the sound, and ending it keeps one record', async () => {
-  const stored = () => JSON.parse(localStorage.getItem('nunchi-voice.history') ?? '[]');
   const voice = byId('voice-mode');
   const status = () => voice.querySelector('.voice-status').textContent;
   const caption = voice.querySelector('.voice-caption');
@@ -332,7 +341,7 @@ test('voice mode starts the session full screen with only the sound, and ending 
   voiceButton('End the conversation').dispatch('click');
   assert.equal(voice.open, false);
   assert.equal(byId('session-toggle').textContent, 'Start');
-  assert.equal(stored().length, 1, 'one start and one end make one record');
+  assert.equal((await storedRecords()).length, 1, 'one start and one end make one record');
   voiceButton('Captions').dispatch('click');
 });
 
@@ -542,8 +551,7 @@ test('a host can apply settings while idle, and a language switch keeps them', (
   assert.equal(hosted.applySettings('not a snapshot'), false);
   findByText(inHost('settings'), 'button', 'Save these settings as a preset');
   inHost('languageToggle').dispatch('click');
-  hostMount += 1;
-  assert.equal(inHost('languageToggle').textContent, 'English', 'the remounted component is in korean');
+  assert.equal(inHost('languageToggle').textContent, 'English', 'the component is in korean');
   assert.equal(selectedValue(inHost('model')), 'gemini-3.9-live');
   assert.equal(selectedValue(inHost('field-voice')), 'Kore');
   assert.equal(hosted.getSettings().settings.voice, 'Kore');
@@ -608,7 +616,12 @@ test('injected credentials skip the key dialog and are asked for at each live st
   sockets.at(-1).listeners.open();
   sockets.at(-1).listeners.message({ data: JSON.stringify({ setupComplete: {} }) });
   inHost('sessionToggle').dispatch('click');
-  assert.equal(localStorage.getItem('credential-test.history'), null, 'history can be turned off');
+  await wait(0);
+  assert.equal(
+    indexedDB.names().some((name) => name.startsWith('credential-test-')),
+    false,
+    'without a history nothing of a session is kept',
+  );
   playground.destroy();
 });
 
@@ -645,7 +658,7 @@ test('a host credential function that fails shows a fixed message, and stopping 
   playground.destroy();
 });
 
-test('a running session locks the language button, and a language switch keeps the chosen preset', async () => {
+test('a running session goes on in another language, and the chosen preset stays', async () => {
   const { mountPlayground } = await import('../src/nunchi-voice.js');
   const host = dom.element('div');
   dom.body.append(host);
@@ -658,11 +671,9 @@ test('a running session locks the language button, and a language switch keeps t
   inHost('preset').dispatch('change', { target: { value: 'calm' } });
   inHost('connectionSwitch').querySelectorAll('button')[1].dispatch('click');
   inHost('sessionToggle').dispatch('click');
-  assert.equal(inHost('languageToggle').disabled, true, 'switching language would end the call');
-  inHost('sessionToggle').dispatch('click');
-  assert.equal(inHost('languageToggle').disabled, false);
   inHost('languageToggle').dispatch('click');
-  hostMount += 1;
+  assert.equal(inHost('sessionToggle').dataset.active, 'true');
+  assert.equal(inHost('sessionToggle').textContent, createTranslator('ko')('control.stop'));
   assert.equal(selectedValue(inHost('preset')), 'calm');
   playground.destroy();
 });

@@ -58,6 +58,13 @@ test('partial words build a faded bubble that the final text replaces', () => {
   assert.ok(bubble.classList.contains('user'));
 });
 
+test('a caller turn that ends without a word leaves no bubble', () => {
+  const { container, panel } = setup();
+  panel.handle({ type: 'vad.start', turnId: 'u1' }, EMPTY_SUMMARY);
+  panel.handle({ type: 'user.final', turnId: 'u1', text: '' }, EMPTY_SUMMARY);
+  assert.equal(container.querySelectorAll('.bubble').length, 0);
+});
+
 test('a cancelled answer keeps the words it already said', () => {
   const { container, panel } = setup();
   panel.handle({ type: 'bot.partial', turnId: 'r1', delta: 'It usually' }, EMPTY_SUMMARY);
@@ -75,7 +82,7 @@ test('reply delay and interruption tags are added to the answer bubble', () => {
 test('typed text is sent and the box is cleared, and support decides the note and the box', () => {
   const { container, panel, sent } = setup();
   const input = container.querySelector('input');
-  const sendButton = container.querySelector('form').querySelector('button');
+  const sendButton = container.querySelector('form').querySelectorAll('button').at(-1);
   assert.equal(sendButton.textContent, 'Send');
   assert.equal(sendButton.title, 'Send');
   assert.equal(sendButton.querySelector('svg').dataset.icon, 'send');

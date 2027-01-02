@@ -1,5 +1,4 @@
 import { OPENAI_LIVE_DATA } from '../data/engines.js';
-import { pricesWith } from '../lib/prices.js';
 import { createLiveMockScript } from './mock/live-script.js';
 import {
   createToolReplies,
@@ -21,15 +20,15 @@ import {
   cutBotTurn,
   finalizeUserTurn,
   markUserTurnAnswered,
+  noteTypedText,
   openBotTurn,
   openUserTurn,
   resumeUserTurn,
   userTurnIsOpen,
+  wasTypedOver,
 } from './turns.js';
 
 const TURN_IDLE_CLOSE_MS = 1500;
-const PRICE_KEYS = ['activePerMinute', 'minimumBilledSeconds'];
-const USAGE_KEYS = ['seconds', 'pausedSeconds', 'contextRatio'];
 const DEFAULT_EAGERNESS = 'medium';
 const STANDBY_ON = { key: 'standby', values: [true] };
 const TOOL_LIST_HEADING = 'Backend tools:';
@@ -85,8 +84,12 @@ function instructionsWithTools({ instructions, model }, tools) {
   return [instructions.trim(), delegationPolicy(model, tools)].filter(Boolean).join('\n\n');
 }
 
+function delegationModelFor(settings, tools) {
+  return settings.delegationModel.trim() || (tools.length ? OPENAI_LIVE_DATA.delegationModel : '');
+}
+
 function delegationConfig(settings, tools) {
-  const model = settings.delegationModel.trim() || (tools.length ? OPENAI_LIVE_DATA.delegationModel : '');
+  const model = delegationModelFor(settings, tools);
   if (!model) return {};
   const toolConfig = tools.length ? { tools: functionTools(tools), tool_choice: 'auto' } : {};
   return { delegation: { type: 'responses', responses: { model, ...toolConfig } } };
@@ -121,7 +124,8 @@ async function exchangeSdp({ http, credential, request, offerSdp }) {
   return created.transport.sdp;
 }
 
-function textMessages(text) {
+function textMessages(text, state) {
+  noteTypedText(state);
   return [{ type: 'session.thinking.append', delegation_id: null, content: `The caller typed ${JSON.stringify(text)}. Reply aloud now.` }];
 }
 
@@ -145,7 +149,7 @@ function replyMessages(message, state) {
 }
 
 function createState() {
-  return { ...createTurns(), standby: false, working: false, backendResponses: new Map(), toolReplies: createToolReplies() };
+  return { ...createTurns(), standby: false, working: false, backendResponses: new Map(), countedResponses: new Set(), toolReplies: createToolReplies() };
 }
 
 function standbyEvents(state, standby) {
@@ -168,6 +172,19 @@ function delegationEvents(message, state) {
   return [];
 }
 
+function delegateUsageEvents({ id, usage }, state) {
+  if (!usage || state.countedResponses.has(id)) return [];
+  state.countedResponses.add(id);
+  const { cached_tokens: cachedTextTokens = 0, cache_write_tokens: cacheWriteTextTokens = 0 } = usage.input_tokens_details ?? {};
+  return [
+    {
+      type: 'usage',
+      part: 'delegate',
+      usage: { inputTextTokens: usage.input_tokens ?? 0, cachedTextTokens, cacheWriteTextTokens, outputTextTokens: usage.output_tokens ?? 0 },
+    },
+  ];
+}
+
 function backendEvents({ delegation_id: delegationId, event }, state) {
   const events = [];
   if (event?.type === 'response.created') {
@@ -178,7 +195,10 @@ function backendEvents({ delegation_id: delegationId, event }, state) {
     noteToolCall(state.toolReplies, state.backendResponses.get(delegationId), event.item.call_id);
     events.push(functionCallEvent(event.item, 'delegate'));
   }
-  if (BACKEND_ENDINGS.includes(event?.type)) noteResponseEnd(state.toolReplies, event.response.id);
+  if (BACKEND_ENDINGS.includes(event?.type)) {
+    noteResponseEnd(state.toolReplies, event.response.id);
+    events.push(...delegateUsageEvents(event.response, state));
+  }
   if (event?.type === 'response.failed') events.push({ type: 'error', message: event.response.error?.message || 'error.unknown' });
   return [...events, ...workEvents(state)];
 }
@@ -213,6 +233,7 @@ function usageEvents(message) {
   return [
     {
       type: 'usage',
+      cumulative: true,
       usage: {
         seconds: message.usage?.seconds ?? null,
         pausedSeconds: message.usage?.paused_seconds ?? null,
@@ -248,6 +269,8 @@ function normalize(message, state, at) {
       return inputDeltaEvents(message, state, at);
     case 'session.output_transcript.delta':
       return outputDeltaEvents(message, state, at);
+    case 'session.thinking.appended':
+      return wasTypedOver(state) ? cutBotTurn(state) : [];
     case 'session.usage.updated':
       return usageEvents(message);
     case 'session.delegation.created':
@@ -270,19 +293,6 @@ function tick(state, at) {
   return events;
 }
 
-function accumulateUsage(totals, usage) {
-  return Object.fromEntries(USAGE_KEYS.map((key) => [key, usage[key] ?? totals[key] ?? null]));
-}
-
-function estimateCost(totals, prices) {
-  const price = pricesWith(prices, PRICE_KEYS);
-  if (!price || typeof totals.seconds !== 'number') return null;
-  const billedSeconds = Math.max(totals.seconds, price.minimumBilledSeconds);
-  const pausedSeconds = Math.min(totals.pausedSeconds ?? 0, billedSeconds);
-  const standbyPerMinute = Number.isFinite(price.standbyPerMinute) ? price.standbyPerMinute : price.activePerMinute;
-  return ((billedSeconds - pausedSeconds) * price.activePerMinute + pausedSeconds * standbyPerMinute) / 60;
-}
-
 export const openaiLiveAdapter = {
   id: 'openai-live',
   platformId: 'openai',
@@ -300,10 +310,9 @@ export const openaiLiveAdapter = {
   toolSupport: () => ({ calls: true, chooser: 'delegate' }),
   toolAnswerMessages,
   replyMessages,
+  billedModels: (settings, tools) => ({ voice: settings.model, delegate: delegationModelFor(settings, tools) }),
   createState,
   normalize,
   tick,
-  accumulateUsage,
-  estimateCost,
   createMockScript: createLiveMockScript,
 };

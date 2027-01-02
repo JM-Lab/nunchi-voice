@@ -2,11 +2,12 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { ADAPTERS, PLATFORMS, findAdapter } from '../src/adapters/index.js';
 import { createMockTransportFor } from '../src/adapters/mock/index.js';
-import { MODEL_PRICES } from '../src/data/engines.js';
+import { MODELS, MODEL_PRICES } from '../src/data/engines.js';
 import { PLATFORM_DETAILS } from '../src/data/platforms.js';
 import { SUPPORTED_LANGUAGES, createTranslator } from '../src/i18n/index.js';
 import { mockContentFor } from '../src/i18n/mock-content.js';
 import { COMMON_SETTING_KEYS } from '../src/lib/common-settings.js';
+import { createPriceBook, priceUsage, readPrices } from '../src/lib/cost.js';
 import { defaultSettings, sanitizeSettings } from '../src/lib/fields.js';
 import { createMetrics } from '../src/lib/metrics.js';
 import { createSampleTools } from '../src/lib/sample-tools.js';
@@ -57,7 +58,7 @@ function playDemo(adapter, language, tools = []) {
     settings,
     clock,
     tools,
-    prices: MODEL_PRICES[settings.model] ?? null,
+    priceBook: createPriceBook(),
     transport: createMockTransportFor(adapter, content, clock),
   });
   const metrics = createMetrics();
@@ -139,17 +140,36 @@ test('every field is one the settings panel can draw, with a label, an explanati
   });
 });
 
-test('the model field is first in line for prices: a listed model has a price or no estimate at all', () => {
+test('every engine starts on the first of its models, and every model says its price or that none is published', () => {
+  assert.equal(new Set(MODELS.map(({ id }) => id)).size, MODELS.length, 'one entry per model');
+  for (const { id, price } of MODELS) {
+    assert.ok(price === null || Object.values(price).every((rate) => Number.isFinite(rate) && rate >= 0), id);
+    assert.deepEqual(MODEL_PRICES[id] ?? null, price, id);
+  }
   eachAdapter((adapter, defaults) => {
     const modelField = adapter.fields.find((field) => field.key === 'model');
-    assert.equal(modelField.default, modelField.options[0], `${adapter.id} starts on its first model`);
+    const modelIds = MODELS.filter(({ engine }) => engine === adapter.id).map(({ id }) => id);
+    assert.deepEqual(modelField.options, modelIds, adapter.id);
+    assert.equal(modelField.default, modelIds[0], `${adapter.id} starts on its first model`);
     assert.equal(modelField.liveUpdate, false, `${adapter.id} model`);
     assert.equal(defaults.model, modelField.default);
-    assert.equal(adapter.estimateCost(adapter.accumulateUsage({}, {}), null), null, `${adapter.id} without a price`);
-    for (const model of modelField.options) {
-      const estimate = adapter.estimateCost(adapter.accumulateUsage({}, {}), MODEL_PRICES[model] ?? null);
-      assert.ok(estimate === null || Number.isFinite(estimate), `${adapter.id} ${model}`);
-    }
+  });
+});
+
+test('every amount an engine reports in its demo has a rate in the price of the model it is billed to', () => {
+  eachAdapter((adapter, defaults) => {
+    const played = playDemo(adapter, 'en', SAMPLE_TOOLS);
+    answerFirstCall(played, { output: { sky: 'clear' } });
+    played.clock.advance(WHOLE_DIALOGUE_MS);
+    const reports = played.events.filter((event) => event.type === 'usage');
+    const billedModels = adapter.billedModels?.(defaults, SAMPLE_TOOLS) ?? { voice: defaults.model };
+    assert.equal(billedModels.voice, defaults.model, adapter.id);
+    assert.deepEqual([...new Set(reports.map(({ part = 'voice' }) => part))].sort(), Object.keys(billedModels).sort(), `${adapter.id} parts`);
+    const modelsOf = (part) =>
+      part === 'voice' ? MODELS.filter(({ engine, price }) => engine === adapter.id && price).map(({ id }) => id) : [billedModels[part]];
+    for (const { part = 'voice', usage } of reports)
+      for (const model of modelsOf(part)) assert.deepEqual(priceUsage(usage, MODEL_PRICES[model]).missing, [], `${adapter.id} ${part} ${model}`);
+    assert.ok(played.costs.at(-1) > 0, `${adapter.id} costs something`);
   });
 });
 
@@ -177,7 +197,7 @@ test('messages built by an engine are lists of plain objects', () => {
   eachAdapter((adapter, defaults) => {
     const lists = [
       adapter.updateMessages(defaults),
-      adapter.capabilities.textInput ? adapter.textMessages('hello') : [],
+      adapter.capabilities.textInput ? adapter.textMessages('hello', adapter.createState()) : [],
       adapter.interruptMessages({ itemId: 'item_1', playedMs: 120 }),
       adapter.farewellMessages?.() ?? [],
       adapter.replyMessages?.({}, adapter.createState()) ?? [],
@@ -187,7 +207,8 @@ test('messages built by an engine are lists of plain objects', () => {
       assert.ok(Array.isArray(list), adapter.id);
       for (const message of list) assert.deepEqual(JSON.parse(JSON.stringify(message)), message, adapter.id);
     }
-    if (adapter.capabilities.textInput) assert.ok(JSON.stringify(adapter.textMessages('hello')).includes('hello'), `${adapter.id} sends the typed text`);
+    if (adapter.capabilities.textInput)
+      assert.ok(JSON.stringify(adapter.textMessages('hello', adapter.createState())).includes('hello'), `${adapter.id} sends the typed text`);
     if (!adapter.capabilities.liveSettings) assert.deepEqual(adapter.updateMessages(defaults), [], `${adapter.id} has nothing to send for a running session`);
   });
 });
@@ -277,6 +298,61 @@ test('typed text in the demo gets an answer on every engine that takes text', ()
   });
 });
 
+function shownTexts(events) {
+  const shown = new Map();
+  for (const { type, turnId, delta } of events) if (type.endsWith('.partial')) shown.set(turnId, (shown.get(turnId) ?? '') + delta);
+  return shown;
+}
+
+test('text typed over an answer in the demo cuts it, gets an answer of its own, and the talk goes on', () => {
+  for (const language of SUPPORTED_LANGUAGES) {
+    eachAdapter((adapter) => {
+      if (!adapter.capabilities.textInput) return;
+      const name = `${adapter.id} ${language}`;
+      const played = playDemo(adapter, language);
+      const { dialogue, typedReply } = played.content;
+      const firstAnswer = () => played.events.find((event) => event.type === 'audio.out.start');
+      while (!firstAnswer() && played.clock.now() < WHOLE_DIALOGUE_MS) played.clock.advance(100);
+      played.clock.advance(1000);
+      const cutTurnId = firstAnswer().turnId;
+      played.session.sendText('hello');
+      played.clock.advance(WHOLE_DIALOGUE_MS);
+      const shown = shownTexts(played.events);
+      const cutText = shown.get(cutTurnId);
+      assert.ok(dialogue[0].bot.startsWith(cutText) && cutText.length < dialogue[0].bot.length, `${name} the answer stops where it was: "${cutText}"`);
+      const interruptedIds = played.events.filter((event) => event.type === 'interrupted').map((event) => event.turnId);
+      assert.equal(interruptedIds[0], cutTurnId, `${name} the answer is marked as cut`);
+      assert.equal(interruptedIds.length, 2, `${name} only the scripted interruption follows`);
+      const answers = [...shown].filter(([turnId]) => played.events.some((event) => event.type === 'audio.out.start' && event.turnId === turnId));
+      const answerTexts = answers.map(([, text]) => text);
+      assert.equal(answerTexts[1], typedReply, name);
+      assert.deepEqual([answerTexts[3], answerTexts[4]], [dialogue[2].bot, dialogue[3].bot], `${name} later answers`);
+      assert.deepEqual(
+        played.textsOf('user.final').filter((text) => text !== 'hello'),
+        dialogue.map((turn) => turn.user),
+        `${name} caller lines`,
+      );
+    });
+  }
+});
+
+test('text typed while the demo caller talks is answered after the line, and the tool scene still follows', () => {
+  eachAdapter((adapter) => {
+    if (!adapter.capabilities.textInput) return;
+    const played = playDemo(adapter, 'en', SAMPLE_TOOLS);
+    const { toolScene, typedReply, dialogue } = played.content;
+    played.clock.advance(2500);
+    played.session.sendText('hello');
+    const callOf = () => played.events.find((event) => event.type === 'tool.call');
+    while (!callOf() && played.clock.now() < WHOLE_DIALOGUE_MS) played.clock.advance(100);
+    assert.deepEqual([...shownTexts(played.events).values()], [toolScene.user, typedReply], `${adapter.id} before the call`);
+    assert.equal(played.session.answerTool(callOf()?.callId, { output: { sky: 'clear' } }), true, adapter.id);
+    played.clock.advance(WHOLE_DIALOGUE_MS);
+    const shown = [...shownTexts(played.events).values()];
+    for (const line of [toolScene.bot, dialogue[0].bot, dialogue[3].bot]) assert.ok(shown.includes(line), `${adapter.id} "${line}"`);
+  });
+});
+
 test('stopping the demo ends every engine in the closed state and leaves nothing scheduled', () => {
   eachAdapter((adapter) => {
     for (const stopAtMs of [100, 3000, WHOLE_DIALOGUE_MS]) {
@@ -345,7 +421,7 @@ test('the demo of every engine calls the sample tool, waits for its answer and s
       assert.equal(played.events.filter((event) => event.type === 'error').length, 0, `${name} no errors`);
       assert.equal(played.events.filter((event) => event.type === 'tool.call').length, 1, `${name} one call`);
       assert.equal(played.metrics.summary().interruptions, 1, `${name} one interruption`);
-      const seconds = played.events.filter((event) => event.type === 'usage').map((event) => event.usage.seconds ?? 0);
+      const seconds = played.events.filter((event) => event.type === 'usage' && event.cumulative).map((event) => event.usage.seconds);
       assert.deepEqual(
         seconds,
         [...seconds].sort((first, second) => first - second),
@@ -402,4 +478,8 @@ test('the demo of every engine ignores a message it has no answer for', () => {
 test('an engine id nobody knows falls back to the first engine, so a stale saved choice still opens', () => {
   assert.equal(findAdapter('engine-from-an-older-version'), ADAPTERS[0]);
   assert.equal(findAdapter(undefined), ADAPTERS[0]);
+});
+
+test('every built-in price is one that a price file could hold', () => {
+  assert.deepEqual(readPrices({ prices: MODEL_PRICES }).problems, []);
 });

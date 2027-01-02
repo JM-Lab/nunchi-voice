@@ -11,6 +11,7 @@ const CONTENT_TYPES = {
   '.css': 'text/css; charset=utf-8',
   '.svg': 'image/svg+xml',
   '.js': 'text/javascript',
+  '.json': 'application/json',
   '.map': 'application/json',
   '.wasm': 'application/wasm',
   '.m4a': 'audio/mp4',
@@ -28,21 +29,24 @@ export function resolveFile(root, subPath, requestUrl) {
   return file.startsWith(`${root}${sep}`) ? file : null;
 }
 
-export function createStaticServer({ root = DIST, subPath = '', crossOrigin = false } = {}) {
+export function createStaticServer({ root = DIST, subPath = '', crossOrigin = false, pricesFile = null } = {}) {
   const sharingHeaders = crossOrigin ? { 'access-control-allow-origin': '*' } : {};
   return createServer(async (request, response) => {
     if (pathOf(request.url) === subPath) {
       response.writeHead(301, { location: `${subPath}/` }).end();
       return;
     }
-    const file = resolveFile(root, subPath, request.url);
+    const asksForPrices = pricesFile && pathOf(request.url) === `${subPath}/prices.json`;
+    const file = asksForPrices ? pricesFile : resolveFile(root, subPath, request.url);
     if (!file) {
       response.writeHead(404).end('not found');
       return;
     }
     try {
       const body = await readFile(file);
-      response.writeHead(200, { 'content-type': CONTENT_TYPES[extname(file)] ?? 'application/octet-stream', ...sharingHeaders }).end(body);
+      response
+        .writeHead(200, { 'content-type': CONTENT_TYPES[asksForPrices ? '.json' : extname(file)] ?? 'application/octet-stream', ...sharingHeaders })
+        .end(body);
     } catch {
       response.writeHead(404).end('not found');
     }
