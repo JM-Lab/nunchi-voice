@@ -1,7 +1,9 @@
+import { average } from './average.js';
+import { sumOfKnown } from './cost.js';
 import { isPlainObject } from './plain-object.js';
 
-export const TURN_KINDS = ['typed', 'voice'];
-export const RESULT_STATUSES = ['done', 'skipped', 'silent', 'failed'];
+const TURN_KINDS = ['typed', 'voice'];
+const RESULT_STATUSES = ['done', 'skipped', 'silent', 'failed'];
 export const NOT_ANSWERED = { status: 'skipped', text: '', heard: '', delayMs: null, sentAs: 'typed', isFresh: false, error: '' };
 export const NO_COST = { dollars: null, isPartial: false };
 
@@ -12,10 +14,6 @@ const numberOrNull = (value) => (Number.isFinite(value) ? value : null);
 
 function distinctById(items) {
   return items.filter((item, index) => items.findIndex((other) => other.id === item.id) === index);
-}
-
-function average(values) {
-  return values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : null;
 }
 
 export function newComparison({ id, name, at }) {
@@ -77,8 +75,7 @@ export function recordResult(comparison, runId, { turnId, profileId, result }) {
 }
 
 export function addCost(total, added) {
-  const known = [total.dollars, added.dollars].filter((dollars) => dollars !== null);
-  return { dollars: known.length ? known.reduce((sum, dollars) => sum + dollars, 0) : null, isPartial: total.isPartial || added.isPartial };
+  return { dollars: sumOfKnown([total.dollars, added.dollars]), isPartial: total.isPartial || added.isPartial };
 }
 
 export function costSince(earlier, now) {
@@ -91,10 +88,6 @@ export function recordCost(comparison, runId, { profileId, cost }) {
 
 export function resultOf(run, turnId, profileId) {
   return run?.results[turnId]?.[profileId] ?? null;
-}
-
-export function hasAnswered(run, profileId) {
-  return run.turns.some((turn) => resultOf(run, turn.id, profileId)?.status === 'done');
 }
 
 export function averageDelays(run, profileId) {

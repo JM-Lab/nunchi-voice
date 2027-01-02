@@ -1,4 +1,5 @@
 import { clipIdsOf, readComparison } from '../lib/comparison.js';
+import { createWorkQueue } from './work-queue.js';
 
 export const COMPARISONS = 'comparisons';
 export const CLIPS = 'clips';
@@ -6,12 +7,7 @@ export const CLIPS = 'clips';
 export function createComparisonStore({ database }) {
   const unsaved = { [COMPARISONS]: new Map(), [CLIPS]: new Map() };
   const lastSeen = new Map();
-  let lastWork = null;
-
-  function inOrder(work) {
-    lastWork = Promise.resolve(lastWork).then(work);
-    return lastWork;
-  }
+  const { inOrder, close } = createWorkQueue({ close: database.close });
 
   async function put(tableName, rows) {
     const { isSaved } = await database.write((tables) => rows.forEach((row) => tables.put(tableName, row)));
@@ -83,8 +79,6 @@ export function createComparisonStore({ database }) {
     removeClips: (clipIds) => inOrder(() => removeClips(clipIds)),
     copyClips: (copiedIds) => inOrder(() => copyClips(copiedIds)),
     isKept: () => inOrder(isKept),
-    close: async () => {
-      if (lastWork) await inOrder(database.close);
-    },
+    close,
   };
 }

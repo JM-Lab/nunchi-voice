@@ -1,8 +1,17 @@
-import { addProfileButton, createComparisonLaneCard } from './comparison-lane-card.js';
+import { createComparisonLaneCard } from './comparison-lane-card.js';
 import { element, replaceKeepingFocus } from './dom.js';
+import { labelWithIcon } from './icons.js';
 
 const LANE_GAP_PX = 12;
 const HAND_SCROLLS = ['wheel', 'pointerdown', 'keydown'];
+
+function addProfileButton(translate, onClick, className) {
+  return element(
+    'button',
+    { type: 'button', className, onClick },
+    labelWithIcon('plus', () => translate('compare.addProfile')),
+  );
+}
 
 export function createComparisonLanes(container, { translate, describeProfile, debugOf, actions, onAdd }) {
   const tabs = element('div', { className: 'compare-tabs', role: 'group', 'aria-label': () => translate('compare.lanes') });

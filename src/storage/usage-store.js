@@ -5,7 +5,7 @@ export const USAGE = 'usage';
 
 function secondsByVoiceLine(parts, sessionSeconds) {
   const voiceLines = parts.filter(({ part }) => part === 'voice');
-  return new Map(voiceLines.map((line, index) => [line, (voiceLines[index + 1]?.since ?? sessionSeconds * 1000) / 1000 - line.since / 1000]));
+  return new Map(voiceLines.map((costLine, index) => [costLine, (voiceLines[index + 1]?.since ?? sessionSeconds * 1000) / 1000 - costLine.since / 1000]));
 }
 
 export function createUsageStore({ database, channelName, now = () => new Date() }) {
@@ -19,21 +19,21 @@ export function createUsageStore({ database, channelName, now = () => new Date()
 
   function openSession(session) {
     const sessionId = session.sessionId ?? newSessionId(session.startedAt);
-    database.isPersistent();
+    database.open();
 
     function save({ parts, sessionSeconds }) {
       if (!parts.length) return;
       const voiceSeconds = secondsByVoiceLine(parts, sessionSeconds);
       const updatedAt = now().toISOString();
       lastWrite = write(
-        parts.map((part, line) => ({
+        parts.map((costLine, lineNumber) => ({
           ...session,
-          ...part,
-          id: `${sessionId}.${line}`,
+          ...costLine,
+          id: `${sessionId}.${lineNumber}`,
           sessionId,
-          line,
+          line: lineNumber,
           updatedAt,
-          sessionSeconds: voiceSeconds.get(part) ?? null,
+          sessionSeconds: voiceSeconds.get(costLine) ?? null,
         })),
       );
     }

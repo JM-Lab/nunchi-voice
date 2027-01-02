@@ -1,5 +1,6 @@
 import { canRecordSpeech, recognizesOnDevice, startSpeechRecorder } from '../audio/speech-recorder.js';
 import { systemClock } from '../lib/clock.js';
+import { stopTracks } from '../lib/media-tracks.js';
 
 const LONGEST_RECORDING_MS = 60_000;
 
@@ -46,7 +47,7 @@ export function createVoiceInput({ openMicrophone, language, keepsSound = false,
     }
     const isOnDevice = await recognizesOnDevice(spokenLanguage);
     if (ownAttempt !== attempt) {
-      stream.getTracks().forEach((track) => track.stop());
+      stopTracks(stream);
       return;
     }
     hasListened = true;

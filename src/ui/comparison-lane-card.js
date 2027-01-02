@@ -1,6 +1,6 @@
 import { element } from './dom.js';
 import { MIDDLE_DOT, dollarsText, messageText, secondsText } from './format.js';
-import { icon, iconButton, labelWithIcon } from './icons.js';
+import { icon, iconButton } from './icons.js';
 
 const NEAR_END_PX = 40;
 const TURN_ICONS = { typed: 'keyboard', voice: 'mic' };
@@ -107,12 +107,4 @@ export function createComparisonLaneCard({ translate, profile, detail, debug, ac
   }
 
   return { profile, root, update, focus: () => body.focus({ preventScroll: true }) };
-}
-
-export function addProfileButton(translate, onClick, className) {
-  return element(
-    'button',
-    { type: 'button', className, onClick },
-    labelWithIcon('plus', () => translate('compare.addProfile')),
-  );
 }

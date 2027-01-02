@@ -119,8 +119,12 @@ export function createBrowserDatabase({ indexedDB, name, version, tableNames }) 
     }
   }
 
-  async function isPersistent() {
+  async function open() {
     await currentTables();
+  }
+
+  async function isPersistent() {
+    await open();
     return !usesMemory;
   }
 
@@ -130,5 +134,5 @@ export function createBrowserDatabase({ indexedDB, name, version, tableNames }) 
     (await closing?.catch(() => null))?.close();
   }
 
-  return { read, readAll, write, isPersistent, close };
+  return { open, read, readAll, write, isPersistent, close };
 }

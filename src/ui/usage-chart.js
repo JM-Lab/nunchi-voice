@@ -1,7 +1,6 @@
 import { OTHER_MODELS, startOfKey, unitOfKey } from '../lib/usage-summary.js';
 import { element } from './dom.js';
-import { countText, dollarsText } from './format.js';
-import { durationText } from './history-panel.js';
+import { dollarsText, timeText, tokensText } from './format.js';
 
 const HOUR_SECONDS = 3600;
 const MINUTE_SECONDS = 60;
@@ -27,17 +26,6 @@ const TIME_UNITS = [
 ];
 const axisDollars = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', minimumFractionDigits: 0, maximumSignificantDigits: 3 });
 const axisTokens = new Intl.NumberFormat('en-US', { notation: 'compact', maximumSignificantDigits: 3 });
-
-export function timeText(seconds, translate) {
-  if (seconds === null) return null;
-  if (seconds < HOUR_SECONDS) return durationText(seconds * 1000, translate);
-  const minutes = Math.floor(seconds / MINUTE_SECONDS);
-  return translate('usage.hours', { hours: Math.floor(minutes / MINUTE_SECONDS), minutes: minutes % MINUTE_SECONDS });
-}
-
-export function tokensText(tokens) {
-  return tokens === null ? null : countText(tokens);
-}
 
 const MEASURES = [
   {

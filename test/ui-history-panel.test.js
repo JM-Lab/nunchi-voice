@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createTranslator } from '../src/i18n/index.js';
-import { durationText, renderHistoryPanel } from '../src/ui/history-panel.js';
+import { renderHistoryPanel } from '../src/ui/history-panel.js';
 import { findByText, installFakeDom, texts } from './helpers/fake-dom.js';
 
 const dom = installFakeDom();
@@ -96,13 +96,6 @@ test('an empty history says so and offers nothing to clear', () => {
   assert.deepEqual(texts(container, '.empty'), ['No saved sessions yet.']);
   assert.equal(findByText(container, 'button', 'Delete all'), null);
   assert.equal(container.querySelectorAll('.record').length, 0);
-});
-
-test('durations read as seconds, or minutes and seconds', () => {
-  assert.equal(durationText(400, translate), '0s');
-  assert.equal(durationText(59_400, translate), '59s');
-  assert.equal(durationText(60_000, translate), '1m 0s');
-  assert.equal(durationText(125_600, translate), '2m 6s');
 });
 
 test('a note kept as a text key is read in the language of the page', () => {

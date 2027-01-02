@@ -3,7 +3,7 @@ import { usageCsv } from '../lib/usage-csv.js';
 import { filterSessions, joinSessions } from '../lib/usage-sessions.js';
 import { USAGE_PERIODS, dateKey, isDateRange, latestSession, summarizeUsage } from '../lib/usage-summary.js';
 import { MAX_HISTORY_RECORDS } from '../storage/history-store.js';
-import { element, placeChildren } from '../ui/dom.js';
+import { element, focusedIn, placeChildren } from '../ui/dom.js';
 import { createDateFormat } from '../ui/format.js';
 import { createSessionDetail } from '../ui/session-detail.js';
 import { createSessionsPanel } from '../ui/sessions-panel.js';
@@ -11,7 +11,6 @@ import { rangeText } from '../ui/usage-chart.js';
 import { renderUsagePanel } from '../ui/usage-panel.js';
 import { onRewrite } from '../ui/words.js';
 
-const YEAR_FIRST_LANGUAGE = 'sv-SE';
 const DEFAULT_PERIOD = 'week';
 const SESSIONS_AT_ONCE = 20;
 const SEARCH_WAIT_MS = 250;
@@ -110,7 +109,7 @@ export function createUsageScreen(
   }
 
   function saveCsv(rows) {
-    saveFile({ name: `${APP_NAME}-usage-${now().toLocaleDateString(YEAR_FIRST_LANGUAGE)}.csv`, type: 'text/csv', text: usageCsv(rows) });
+    saveFile({ name: `${APP_NAME}-usage-${dateKey('day', now())}.csv`, type: 'text/csv', text: usageCsv(rows) });
   }
 
   function currentPeriod() {
@@ -163,7 +162,7 @@ export function createUsageScreen(
   }
 
   function render() {
-    const focusedControl = container.getRootNode().activeElement?.dataset.control;
+    const focusedControl = focusedIn(container)?.dataset.control;
     const { scrollTop } = container;
     const current = currentPeriod();
     renderSummary(current);

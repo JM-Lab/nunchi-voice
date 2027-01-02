@@ -1,4 +1,5 @@
 import { systemClock } from '../lib/clock.js';
+import { stopTracks } from '../lib/media-tracks.js';
 
 const FINAL_WORDS_WAIT_MS = 2000;
 const SHORTEST_LISTENING_MS = 1000;
@@ -114,7 +115,7 @@ export function startSpeechRecorder({ stream, language, isOnDevice, keepsSound, 
 
   async function stop() {
     const [heard, recorded] = await Promise.all([recognition.stop(), recording?.stop()]);
-    stream.getTracks().forEach((track) => track.stop());
+    stopTracks(stream);
     return { ...heard, ...recorded };
   }
 

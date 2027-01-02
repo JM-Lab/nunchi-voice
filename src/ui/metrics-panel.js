@@ -75,8 +75,8 @@ function rowElements(rows, translate) {
   return rows.flatMap(([labelKey, value]) => [element('dt', {}, translate(labelKey)), element('dd', {}, value ?? translate('metrics.empty'))]);
 }
 
-export function metricsList({ summary, translate, leftOut = [] }) {
-  const rows = metricRows(summary, translate).filter(([labelKey]) => !leftOut.includes(labelKey));
+export function metricsList({ summary, translate, hiddenLabelKeys = [] }) {
+  const rows = metricRows(summary, translate).filter(([labelKey]) => !hiddenLabelKeys.includes(labelKey));
   return element('dl', { className: 'metrics' }, rowElements(rows, translate));
 }
 

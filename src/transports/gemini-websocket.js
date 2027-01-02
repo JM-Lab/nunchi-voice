@@ -1,5 +1,6 @@
 import { startPcmCapture } from '../audio/pcm-capture.js';
 import { GEMINI_LIVE_DATA } from '../data/engines.js';
+import { stopTracks } from '../lib/media-tracks.js';
 import { decodePcm16Base64, peakOf } from '../lib/pcm.js';
 import { withoutSecretText } from '../lib/secret.js';
 import { readCredential } from './credential.js';
@@ -34,10 +35,6 @@ function durationMs(duration) {
 }
 
 const silenceAsLongAs = (pcmBase64) => pcmBase64.replace(/[^=]/g, 'A');
-
-function stopTracks(stream) {
-  for (const track of stream?.getTracks() ?? []) track.stop();
-}
 
 export function createGeminiWebSocketTransport({
   getCredential,

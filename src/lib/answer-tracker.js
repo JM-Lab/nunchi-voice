@@ -76,7 +76,7 @@ export function createAnswerTracker({ startedAt }) {
     hasSound = isTalkedOver;
   }
 
-  function endOfAnswer(at) {
+  function isAnswerOver(at) {
     const isFinal = hasFinal && openAnswers.size === 0;
     const spokeLastAt = Math.max(lastSoundAt ?? 0, lastWordAt ?? 0);
     if (workEndedAt > spokeLastAt && at - workEndedAt < ANSWER_AFTER_WORK_MS) return false;
@@ -89,15 +89,15 @@ export function createAnswerTracker({ startedAt }) {
     return hasSound || answers.size > 0;
   }
 
-  function patience() {
+  function patienceMs() {
     if (hasProblem && !hasBegun()) return ANSWER_AFTER_PROBLEM_MS;
     return isWorking ? NO_ANSWER_WHILE_WORKING_MS : NO_ANSWER_MS;
   }
 
   function outcome(at) {
     if (questionEndedAt === null) return null;
-    if (!isWorking && endOfAnswer(at)) return 'done';
-    if (at - lastSignAt < patience()) return null;
+    if (!isWorking && isAnswerOver(at)) return 'done';
+    if (at - lastSignAt < patienceMs()) return null;
     return hasSound || joined(answers) ? 'done' : 'silent';
   }
 

@@ -1,6 +1,7 @@
 import { COMMON_SETTING_KEYS } from '../lib/common-settings.js';
 import { compactSettings, hasSameSettings } from '../lib/comparison.js';
 import { freeName } from '../lib/free-name.js';
+import { focusedIn } from '../ui/dom.js';
 import { closeInfoTip } from '../ui/info-tip.js';
 import { createProfileDialog } from '../ui/profile-dialog.js';
 import { renderSettingsPanel } from '../ui/settings-panel.js';
@@ -86,7 +87,7 @@ export function createProfileEditor({
   function render() {
     if (!editing) return;
     const { setup } = editing;
-    const focusedId = dialogElement.getRootNode?.().activeElement?.id;
+    const focusedId = focusedIn(dialog.settings)?.id;
     renderSettingsPanel(dialog.settings, {
       translate,
       idFor: settingId,

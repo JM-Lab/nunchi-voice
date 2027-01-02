@@ -48,7 +48,7 @@ export function createComparisonRunner({ createLane, clipFor, onTurn, onResult, 
   }
 
   async function askEach(turns, profiles) {
-    for (const [turnIndex, turn] of turns.entries()) {
+    for (const turn of turns) {
       if (isStopping) return;
       onTurn(turn);
       const clip = await clipFor(turn);
@@ -58,7 +58,7 @@ export function createComparisonRunner({ createLane, clipFor, onTurn, onResult, 
           continue;
         }
         const lane = laneOf(profile);
-        current = { turn, turnIndex, profile, position, profileCount: profiles.length, lane };
+        current = { turn, profile, position, profileCount: profiles.length, lane };
         onChange();
         onResult({ turn, profile, result: await lane.ask({ text: turn.text, clip }) });
       }
@@ -69,7 +69,7 @@ export function createComparisonRunner({ createLane, clipFor, onTurn, onResult, 
     if (current) return false;
     clock.clearTimeout(idleTimer);
     isStopping = false;
-    current = { turn: turns[0], turnIndex: 0, profile: null, position: 0, profileCount: profiles.length, lane: null };
+    current = { turn: turns[0], profile: null, position: 0, profileCount: profiles.length, lane: null };
     try {
       await askEach(turns, profiles);
     } finally {

@@ -1,6 +1,7 @@
 import { mock, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createBrowserDatabase } from '../src/storage/browser-database.js';
+import { settle } from './helpers/fake-browser.js';
 import { createFakeIndexedDB } from './helpers/fake-indexed-db.js';
 
 const NAME = 'database-test';
@@ -102,9 +103,9 @@ test('two pages open a database one after the other', async () => {
       return indexedDB.open(...target);
     },
   });
-  leftPage.isPersistent();
+  leftPage.open();
   const written = nextPage.write(putNote('one'));
-  await new Promise((resolve) => setImmediate(resolve));
+  await settle();
   assert.deepEqual(asked, ['left page']);
   slowRequest.onerror();
   assert.deepEqual(await written, SAVED);

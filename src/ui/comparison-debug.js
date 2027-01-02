@@ -23,7 +23,7 @@ export function createComparisonDebug({ translate, onToggle, onResize, onSettled
   let hasEvents = false;
 
   function showSummary(summary) {
-    live(metrics, 'summary', () => metrics.replaceChildren(metricsList({ summary, translate, leftOut: SHOWN_WITH_THE_ANSWERS })));
+    live(metrics, 'summary', () => metrics.replaceChildren(metricsList({ summary, translate, hiddenLabelKeys: SHOWN_WITH_THE_ANSWERS })));
   }
 
   function append(entry) {

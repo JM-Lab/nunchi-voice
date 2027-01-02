@@ -8,7 +8,6 @@ import {
   clipIdsOf,
   compactSettings,
   copyComparison,
-  hasAnswered,
   hasSameSettings,
   joinRun,
   newComparison,
@@ -62,7 +61,7 @@ test('the same model and settings are recognized in any key order, and one chang
   assert.ok(!hasSameSettings(QUICK.settings, CALM.settings));
 });
 
-test('a run keeps the profiles and questions it was made with when the test changes later', () => {
+test('a run keeps the profiles and questions it was made with when the comparison changes later', () => {
   let comparison = recordResult(comparisonWithRun(), 'run-1', { turnId: 'turn-1', profileId: 'quick', result: DONE });
   comparison = removeTurn(removeProfile(comparison, 'quick'), 'turn-1');
   comparison = replaceProfile(comparison, 'calm', { ...CALM, id: 'calm-2', name: 'Calmer' });
@@ -89,8 +88,6 @@ test('average delays keep typed and spoken questions apart and leave out answers
   assert.deepEqual(averageDelays(run, 'quick'), { typed: 800, voice: 1500 });
   assert.deepEqual(averageDelays(run, 'calm'), { typed: null, voice: null });
   assert.deepEqual(averageDelays(null, 'quick'), { typed: null, voice: null });
-  assert.ok(hasAnswered(run, 'quick'));
-  assert.ok(!hasAnswered(run, 'nobody'));
 });
 
 test('a copy has the script and profiles under new ids, its own clips and no runs', () => {

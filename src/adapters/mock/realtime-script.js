@@ -33,7 +33,6 @@ function userTurnEntries({ text, startMs, itemId, currentTranscriptionModel }) {
     { delayMs: stopMs + 20, message: { type: 'input_audio_buffer.committed', item_id: itemId } },
     {
       delayMs: stopMs + 260,
-      message: transcribed,
       messageNow: () => ({ ...transcribed, usage: transcriptionUsage(currentTranscriptionModel(), durationMs, pieces.length) }),
     },
   );

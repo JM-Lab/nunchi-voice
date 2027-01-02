@@ -1,16 +1,9 @@
 import { confirmDelete } from './confirm-delete.js';
 import { element, replaceKeepingScroll } from './dom.js';
-import { MIDDLE_DOT, costText, countText, messageText } from './format.js';
+import { MIDDLE_DOT, costText, countText, durationText, messageText } from './format.js';
 import { iconButton } from './icons.js';
 
 const MOST_SHOWN = 30;
-
-export function durationText(durationMs, translate) {
-  const totalSeconds = Math.round(durationMs / 1000);
-  const minutes = Math.floor(totalSeconds / 60);
-  const seconds = totalSeconds % 60;
-  return minutes ? translate('history.minutes', { minutes, seconds }) : translate('history.seconds', { seconds });
-}
 
 export function recordEngineText(record, engineLabel) {
   return `${engineLabel(record.adapterId)}${MIDDLE_DOT}${record.model}`;

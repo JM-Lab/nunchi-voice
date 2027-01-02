@@ -1,8 +1,8 @@
 import { confirmDelete } from './confirm-delete.js';
 import { element } from './dom.js';
-import { MIDDLE_DOT, dollarsText } from './format.js';
+import { MIDDLE_DOT, dollarsText, timeText, tokensText } from './format.js';
 import { labelWithIcon } from './icons.js';
-import { dimmedClass, modelButton, timeText, tokensText, usageChart } from './usage-chart.js';
+import { dimmedClass, modelButton, usageChart } from './usage-chart.js';
 
 const PERIOD_LABELS = { today: 'usage.today', week: 'usage.week', month: 'usage.month', all: 'usage.all' };
 const TOTALS = [

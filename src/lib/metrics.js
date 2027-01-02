@@ -1,7 +1,4 @@
-function average(values) {
-  if (!values.length) return null;
-  return values.reduce((sum, value) => sum + value, 0) / values.length;
-}
+import { average } from './average.js';
 
 export function createMetrics() {
   const latencyByTurn = {};

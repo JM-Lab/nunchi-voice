@@ -1,6 +1,7 @@
 import { isPlainObject } from '../lib/plain-object.js';
 import { withoutRecordSecrets } from '../lib/record-secrets.js';
 import { createChangeNotice } from './change-notice.js';
+import { createWorkQueue } from './work-queue.js';
 
 export const MAX_HISTORY_RECORDS = 500;
 export const RECORDS = 'records';
@@ -47,7 +48,7 @@ function removeRecord(tables, recordId) {
 
 export function createHistoryStore({ database, channelName, earlierValues, maxRecords = MAX_HISTORY_RECORDS }) {
   const notice = createChangeNotice(channelName);
-  let lastWork = null;
+  const { inOrder, close } = createWorkQueue({ before: takeEarlierRecords, close: database.close });
   let roomFor = { recordId: null, dropsLeft: 0 };
 
   function earlierRecords() {
@@ -66,11 +67,6 @@ export function createHistoryStore({ database, channelName, earlierValues, maxRe
     const records = earlierRecords().map((record) => withoutRecordSecrets({ ...record, events: record.events.filter(isEvent) }));
     const { isSaved } = await database.write((tables) => records.forEach((record) => putRecord(tables, record)));
     keepEarlier(isSaved && isLasting ? [] : records);
-  }
-
-  function inOrder(work) {
-    lastWork = (lastWork ?? takeEarlierRecords()).then(work);
-    return lastWork;
   }
 
   async function dropPastLimit() {
@@ -143,8 +139,6 @@ export function createHistoryStore({ database, channelName, earlierValues, maxRe
     remove: (recordId) => inOrder(() => remove(recordId)),
     clear: () => inOrder(clear),
     onChange: notice.onChange,
-    close: async () => {
-      if (lastWork) await inOrder(database.close);
-    },
+    close,
   };
 }

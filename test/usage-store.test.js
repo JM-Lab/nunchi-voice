@@ -114,7 +114,7 @@ test('deleting takes every session away, tells the other tabs, and a running ses
 test('the database is closed only after the last write is through', async () => {
   const steps = [];
   const database = {
-    isPersistent: async () => true,
+    open: async () => {},
     write: async () => {
       await settle(5);
       steps.push('written');

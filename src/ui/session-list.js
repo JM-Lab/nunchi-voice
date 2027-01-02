@@ -1,6 +1,5 @@
 import { element, placeChildren } from './dom.js';
-import { MIDDLE_DOT, countText, dollarsText, messageText } from './format.js';
-import { durationText } from './history-panel.js';
+import { MIDDLE_DOT, countText, dollarsText, durationText, messageText } from './format.js';
 
 function badge(text, className = '') {
   return element('span', { className: `badge ${className}` }, text);

@@ -1,4 +1,5 @@
 import { systemClock } from '../lib/clock.js';
+import { stopTracks } from '../lib/media-tracks.js';
 import { redactSecrets, withoutSecretText } from '../lib/secret.js';
 import { readCredential } from './credential.js';
 import { httpErrorMessage, readBody, sendRequest } from './http.js';
@@ -52,10 +53,6 @@ function iceGathered(peer, clock, closing) {
     peer.addEventListener('icegatheringstatechange', onChange);
     closing.addEventListener('abort', onClose);
   });
-}
-
-function stopTracks(stream) {
-  for (const track of stream?.getTracks() ?? []) track.stop();
 }
 
 export function createOpenAiWebRtcTransport({
