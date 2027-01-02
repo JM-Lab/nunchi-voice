@@ -39,6 +39,8 @@ export function readOptions(options, defaultAssetBaseUrl) {
     catalog: options.catalog ?? {},
     fields: options.fields ?? {},
     initial: options.initial ?? null,
+    setupLink: options.setupLink ?? null,
+    sharePageUrl: options.sharePageUrl ?? null,
     presets: options.presets ?? [],
     onLanguageChange: options.onLanguageChange ?? null,
     onSettingsChange: options.onSettingsChange ?? null,

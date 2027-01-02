@@ -936,6 +936,7 @@ async function runPageLink(baseUrl) {
   try {
     for (const query of [`?lang=en&u=${address}`, `?lang=en&u=${address}&code=a&state=b`]) {
       await page.goto(`${baseUrl}${query}`);
+      expect(await page.evaluate("Boolean(inApp('[part=guide-connect-0]'))"), `the page does not ask about the server of a link: ${query}`);
       await page.evaluate('inApp(\'[id$="-mcp-open"]\').click()');
       await page.waitFor("Boolean(inApp('.mcp-screen input[name=url]'))");
       await sleep(LINK_WAIT_MS);
@@ -948,6 +949,60 @@ async function runPageLink(baseUrl) {
   } finally {
     await page.close();
     stranger.server.close();
+  }
+  return failures;
+}
+
+async function runSetupLink(baseUrl, { viewport, token }) {
+  const failures = [];
+  const expect = (condition, message) => {
+    if (!condition) failures.push(`setup link${token ? ' with a token' : ''}: ${message}`);
+  };
+  const orders = createLocalMcpServer({ token });
+  const address = `http://localhost:${await listenOnAnyPort(orders.server)}/mcp`;
+  const page = await openPage({ ...viewport, fakeMicrophone: true, initScript: FAKE_PROVIDERS_SCRIPT });
+  const press = (name) => page.evaluate(`inApp('[part=guide-${name}]').click()`);
+  const guideHas = (text) => `inApp('[part=setup-guide]').textContent.includes(${JSON.stringify(text)})`;
+  try {
+    await page.goto(`${baseUrl}?lang=en&model=gemini-live-1&u=${encodeURIComponent(address)}`);
+    await checkLayout(page, expect, 'the guide of a link');
+    expect(await page.evaluate("inApp('[part=session-model]').textContent.includes('gemini-live-1')"), 'the model of the link is not chosen');
+    await press('connect-0');
+    if (token) {
+      await page.waitFor("Boolean(inApp('[part=guide-open-0]'))");
+      await press('open-0');
+      await page.waitFor("Boolean(inApp('.mcp-screen .mcpi-auth-note, .mcp-screen input[type=password]'))");
+      expect(await page.evaluate("inApp('[part=mcp-dialog]').open"), 'the sign-in does not open the server window');
+      await page.evaluate("inApp('.mcp-head button').click()");
+      expect(await page.evaluate("appRoot().activeElement?.closest('[part=setup-guide]') !== null"), 'the closed window does not lead back to the guide');
+    } else {
+      await page.waitFor(guideHas('2 tools for the voice'));
+      await checkLayout(page, expect, 'the guide with a server connected');
+      await press('key');
+      await page.evaluate(`inApp('input[id$="-key-input"]').value = ${asCode(ACCEPTED_KEY)}`);
+      await page.pressEnter();
+      await page.waitFor("inApp('[part=guide-start]')?.className === 'primary'");
+      await press('start');
+      await page.waitFor(stateIs('ready'));
+      expect(
+        (await page.evaluate('fakeProvider.socket().sent[0].setup.tools.flatMap((group) => group.functionDeclarations ?? []).length')) === 2,
+        'the tools of the server of a link were not offered',
+      );
+      expect(await page.evaluate("inApp('[part=setup-guide]').hidden"), 'the guide stays during a session');
+    }
+    await page.evaluate("inApp('[part=share-open]').click()");
+    await checkLayout(page, expect, 'the share window');
+    expect(await page.evaluate("inApp('.share-preview img').naturalWidth > 0"), 'the badge has no picture');
+    expect(await page.evaluate("!inApp('[id$=-share-link]').value.includes('localhost')"), 'a server of this computer is in a shared link');
+    expect(
+      page.problems.every((problem) => token && problem.includes('401')),
+      `console problems: ${page.problems.join(' | ')}`,
+    );
+  } catch (error) {
+    failures.push(`setup link${token ? ' with a token' : ''}: ${error.message}`);
+  } finally {
+    await page.close();
+    orders.server.close();
   }
   return failures;
 }
@@ -997,7 +1052,7 @@ const CHECKS = {
   screens: { size: SCENARIOS.length, run: () => SCENARIOS.map((scenario) => runScenario(scenario, baseUrl)) },
   tools: { size: TOOL_SCENARIOS.length, run: () => TOOL_SCENARIOS.map((scenario) => runToolScenario(scenario, baseUrl)) },
   servers: {
-    size: 6,
+    size: 8,
     run: () => [
       runServerScenario(baseUrl),
       runLanguageChange(baseUrl),
@@ -1005,6 +1060,8 @@ const CHECKS = {
       runTwoTabs(baseUrl),
       runKeptRecords(baseUrl),
       runPageLink(baseUrl),
+      runSetupLink(baseUrl, { viewport: PHONE, token: null }),
+      runSetupLink(baseUrl, { viewport: DESKTOP, token: 'local-check' }),
     ],
   },
   hosts: { size: 5, run: () => [runTurnedPhone(baseUrl), runEmbedded(baseUrl), runParts(baseUrl), runReadmePage(), runPriceFile()] },

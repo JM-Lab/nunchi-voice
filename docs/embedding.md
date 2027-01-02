@@ -104,6 +104,36 @@ The page connects to them by itself, through MCP Proxy Web, which runs in the pa
 - **The server must allow your page's origin** (CORS). This [guide](https://github.com/JM-Lab/mcp-inspector-web/blob/main/docs/cors.md) lists the headers.
 - **For a server on `http://localhost`, open your page from `localhost` too.** From a public `https` page, Chrome may ask for permission and Safari blocks it.
 
+## Open from a link
+
+A link can choose the model and name MCP servers, so that whoever opens it can try them by voice:
+
+```text
+https://jmlabdev.com/nunchi?model=gpt-realtime-2.1&r=com.microsoft/microsoft-learn-mcp
+```
+
+| In the address | |
+| --- | --- |
+| `model` | the model to choose |
+| `r` | an MCP server by its name in the [official MCP registry](https://registry.modelcontextprotocol.io), which is asked for its address when the link is opened |
+| `u` | an MCP server by its address. `https://` can be left out. |
+
+`r` and `u` can be repeated, up to five servers in all. The full page (`nunchi-voice/auto`, `npx nunchi-voice`) reads them by itself. On your own page, pass them on:
+
+```js
+import { mountPlayground, readSetupLink } from 'nunchi-voice';
+
+mountPlayground(element, {
+  setupLink: readSetupLink(location.search),
+  sharePageUrl: 'https://your.site/voice',
+});
+```
+
+- **A link connects nothing by itself.** The conversation opens with a list of what the link chose and what is still missing: each server with its address and a button to connect it, its sign-in or token, and the API key. A server that cannot be connected says why.
+- **A link carries no key, token or header.** Nothing like that is read from the address either.
+- **What the link can do is up to your page.** With `features: { mcpServers: false }` it only chooses the model, and with `mcpRegistry: false` it cannot name a server of the registry. `mcpRegistryUrl` is asked in place of the official one.
+- **With `sharePageUrl` the settings have a share button.** It copies the link, or a badge for a README as Markdown or HTML. Servers that only this computer or network can open stay out, and so do addresses with a query, which can hold a key. A key in the path of an address is not noticed, so read the link before you share it.
+
 ## Use the parts on their own
 
 Besides `nunchi-voice/auto` (the tag above), the package has five entry points. The whole playground is one of them; the engine, the audio helpers, each screen part and MCP Proxy Web can be used without it.
@@ -205,6 +235,8 @@ It renders inside a Shadow DOM, so your page's CSS does not reach in and its CSS
 | `catalog` | built-in | `{ platforms, models, prices, pricesDate }`: which platforms and in what order, the model list per platform (`'id'`, or `{ id, adapterId }` for a new name on a platform with two engines), and [your own prices](#use-your-own-prices) per model |
 | `fields` | built-in | `{ [adapterId or 'microphone']: { [fieldKey]: { options, default, min, max, step, hidden, locked } } }`. `hidden` still sends the value, `locked` shows it but neither the person nor a preset, `initial` or `applySettings` can change it (set its value with `default`), and `options` on a free text field (voice, transcription model) turns it into a closed list. |
 | `initial` | defaults | a settings snapshot to start from |
+| `setupLink` | none | `{ model, servers }` of a link that was opened, as `readSetupLink(location.search)` gives it. See [Open from a link](#open-from-a-link). |
+| `sharePageUrl` | none | the address of a page that opens such links. Gives the settings a share button, for a link and a badge of the chosen model and servers. |
 | `presets` | none | `[{ id, name, common, engines, platformId?, model? }]`, listed after the built-in presets in a picker above the platform. `common` holds the shared settings (`instructions`, `language`, `prefixPaddingMs`, `silenceDurationMs`) and `engines` each engine's own (`{ 'gemini-live': { voice: 'Puck' } }`). Without `platformId` or `model` a preset keeps the engine that is chosen. Choosing a preset resets everything it leaves out to the defaults, so one without `instructions` empties the system prompt. The component never saves presets itself. |
 | `features` | all on | `{ keyInput, demo, history, comparison, usage, dictation, about, defaultPresets, tools, sampleTools, mcpServers, mcpRegistry }`. With `demo: false` the recorded sample conversation is left out and only the live API is offered, which is what a page people work with wants. With `comparison: false` there is no Compare screen, and its code is never loaded. With `usage: false` there is no Usage screen, while what was used is still kept, and is shown and deleted with `mountUsage`. With `dictation: false` there is no microphone beside the message box, so no sound goes to the speech recognition of the browser from there. With `history: false` neither sessions nor comparisons are kept after the page is left, and there is no Usage screen. With `keyInput: false` keys only come from `credentials`; with `defaultPresets: false` only your presets are listed; with `tools: false` there is no tools group and nothing is declared to the model. `sampleTools: false` leaves out the three sample tools, `mcpServers: false` lets nobody add a server so that only yours in `mcpServers` are used, and `mcpRegistry: false` takes the registry search out of the server window, and the servers' icons with it. |
 | `tools` | none | functions of your page the model can call: `[{ name, description, inputSchema, annotations, approval, run }]`, on from the start. See [Give the model your tools](#give-the-model-your-tools). |
@@ -229,7 +261,7 @@ It renders inside a Shadow DOM, so your page's CSS does not reach in and its CSS
 
 Colors and fonts are CSS variables you set on the element: `--nunchi-accent`, `--nunchi-accent-fill`, `--nunchi-accent-text`, `--nunchi-bg`, `--nunchi-panel`, `--nunchi-text`, `--nunchi-muted`, `--nunchi-line`, `--nunchi-user-bubble`, `--nunchi-model-bubble`, `--nunchi-user-color`, `--nunchi-model-color`, `--nunchi-warn`, `--nunchi-danger`, `--nunchi-danger-fill`, `--nunchi-shadow`, `--nunchi-radius`, `--nunchi-radius-small`, `--nunchi-font`, `--nunchi-font-size`, `--nunchi-mono-font`. Use `light-dark(light, dark)` for a value that should change with the theme.
 
-Parts can be styled from outside with `::part()`. The buttons are `session-toggle`, `try-demo`, `voice-open`, `dictate`, `compare-record`, `screen-switch`, `connection-switch`, `history-toggle`, `about-toggle`, `theme-toggle` and `language-toggle`. The areas are `title`, `settings`, `conversation`, `session-cost`, `metrics`, `event-log`, `history`, `voice-mode`, `key-dialog`, `comparison`, `comparison-report`, `profile-dialog` and `usage`.
+Parts can be styled from outside with `::part()`. The buttons are `session-toggle`, `try-demo`, `voice-open`, `dictate`, `compare-record`, `screen-switch`, `connection-switch`, `history-toggle`, `about-toggle`, `theme-toggle`, `language-toggle` and `share-open`. The areas are `title`, `settings`, `setup-guide`, `conversation`, `session-cost`, `metrics`, `event-log`, `history`, `voice-mode`, `key-dialog`, `share-dialog`, `comparison`, `comparison-report`, `profile-dialog` and `usage`. The buttons in the list of a link are `guide-key`, `guide-start`, and for each server `guide-connect-0` and `guide-open-0`, counted from 0.
 
 ## Keep the real key on your server
 

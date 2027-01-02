@@ -54,6 +54,7 @@ export function createShell(target, { idFor, stylesheetUrl }) {
         part('modelWave', 'div', { className: 'waveform' }),
         part('micWave', 'div', { className: 'waveform mic-wave' }),
       ]),
+      part('setupGuide', 'section', { className: 'guide', hidden: true }),
       part('conversation', 'div', { className: 'conversation-body' }),
     ]),
     element('aside', { className: 'panel debug', dataset: { tab: 'debug' } }, [part('metrics', 'div'), part('eventLog', 'div', { className: 'event-log' })]),
@@ -82,6 +83,7 @@ export function createShell(target, { idFor, stylesheetUrl }) {
     part('profileDialog', 'dialog', { className: 'profile-dialog' }),
     part('keyDialog', 'dialog', { className: 'key-dialog' }),
     part('mcpDialog', 'dialog', { className: 'mcp-dialog' }),
+    part('shareDialog', 'dialog', { className: 'key-dialog share-dialog' }),
   ]);
   const stylesheet = stylesheetUrl ? element('link', { rel: 'stylesheet', href: stylesheetUrl }) : null;
   target.replaceChildren(...[stylesheet, parts.scope].filter(Boolean));

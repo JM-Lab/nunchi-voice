@@ -34,6 +34,8 @@ async function pressScreen(page, index) {
   await settle(20);
 }
 
+const WITH_A_LINK = { setupLink: { model: 'gpt-nothing', servers: [{ url: 'https://mcp.example.com/mcp' }] }, sharePageUrl: 'https://voice.example.com/' };
+
 const SITUATIONS = {
   'a page as it opens': async () => {},
   'the demo before its start': async (page) => page.chooseDemo(),
@@ -70,6 +72,7 @@ const SITUATIONS = {
     page.part('usage').querySelector('.sessions').querySelector('button').dispatch('click');
     await settle(20);
   },
+  'a page a link set up, with the share window open': async (page) => page.part('share-open').dispatch('click'),
   'a microphone that cannot be opened': async (page) => {
     page.pressSession();
     page.field('key-input').value = GOOGLE_KEY;
@@ -81,7 +84,7 @@ const SITUATIONS = {
 for (const [name, prepare] of Object.entries(SITUATIONS)) {
   test(`after the change every word is the one of a page opened in that language: ${name}`, async (context) => {
     const pages = ['en', 'ko'].map((language) => ({
-      ...mountForTest(browser, mountPlayground, { language, onSavePreset: () => {} }),
+      ...mountForTest(browser, mountPlayground, { language, onSavePreset: () => {}, ...(name.includes('link') ? WITH_A_LINK : {}) }),
       words: createTranslator(language),
     }));
     context.after(() => pages.forEach((page) => page.playground.destroy()));

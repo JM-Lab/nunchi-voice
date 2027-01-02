@@ -1,7 +1,9 @@
-import { mountPlayground } from './nunchi-voice.js';
+import { mountPlayground, readSetupLink } from './nunchi-voice.js';
 import { openPageStorage } from './page-storage.js';
 
 const ROOT_ID = 'nunchi-voice';
+const PUBLIC_PAGE_URL = 'https://jmlabdev.com/nunchi';
+const THIS_COMPUTER = ['localhost', '127.0.0.1', '[::1]'];
 
 function appendFullPageRoot() {
   const root = document.createElement('div');
@@ -19,6 +21,11 @@ function keepLanguageInAddress(language) {
   history.replaceState(history.state, '', address.href);
 }
 
+function pageToShare() {
+  const { hostname, origin, pathname } = new URL(location.href);
+  return THIS_COMPUTER.includes(hostname) ? PUBLIC_PAGE_URL : `${origin}${pathname}`;
+}
+
 function openPlayground(root, query) {
   const { presets: savedPresets, toolSetup: savedToolSetup, isDemoWanted } = openPageStorage();
   const demo = isDemoWanted(query);
@@ -32,6 +39,8 @@ function openPlayground(root, query) {
     language: query.get('lang'),
     onLanguageChange: keepLanguageInAddress,
     features: { demo },
+    setupLink: readSetupLink(query),
+    sharePageUrl: pageToShare(),
     presets: savedPresets.list(),
     onSavePreset: (preset) => playground.setPresets(savedPresets.save(preset)),
     toolSetup: savedToolSetup.read(),

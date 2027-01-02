@@ -319,7 +319,10 @@ export function renderSettingsPanel(container, panelProps) {
     container,
     [
       element('div', { className: 'block' }, [
-        element('h2', {}, translate('settings.modelTitle')),
+        element('div', { className: 'settings-head' }, [
+          element('h2', {}, translate('settings.modelTitle')),
+          props.onShare ? iconButton('share', translate('share.title'), { id: props.idFor('share-open'), part: 'share-open', onClick: props.onShare }) : null,
+        ]),
         presetPicker(props),
         modelPicker(props),
         ...fieldBlocks(props, context),

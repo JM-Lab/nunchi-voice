@@ -33,6 +33,7 @@ const DYNAMIC_KEY_PREFIXES = [
   'compare.status.',
   'compare.delay.',
   'compare.kind.',
+  'share.size.',
 ];
 const DYNAMIC_KEY_PATTERNS = [/^preset\.[a-z]+\.(?:name|instructions)$/];
 const read = (relativePath) => readFileSync(join(ROOT, relativePath), 'utf8');

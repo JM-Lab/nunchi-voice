@@ -1,1 +1,1 @@
-export { debugView, mount } from 'mcp-inspector-web';
+export { debugView, isActive, mount, registryCard } from 'mcp-inspector-web';

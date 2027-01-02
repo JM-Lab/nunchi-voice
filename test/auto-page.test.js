@@ -53,6 +53,23 @@ test('another language is written into an address that names one, and into no ot
   assert.deepEqual(addresses, ['http://localhost/?lang=en&demo=off']);
 });
 
+test('a link chooses the model and names a server, and the page shares its public address from this computer', async (context) => {
+  const { href } = location;
+  context.after(() => {
+    Object.assign(location, { search: '?lang=ko', href });
+    browser.dom.body.replaceChildren(host);
+  });
+  Object.assign(location, { search: '?model=gpt-live-1.2&u=mcp.example.com/mcp' });
+  browser.dom.body.replaceChildren();
+  await import('../src/auto.js?linked');
+  const [root] = browser.dom.body.childNodes;
+  const part = (name) => root.descendants().find((node) => node.getAttribute('part') === name);
+  assert.equal(part('setup-guide').querySelector('.guide-line').textContent, 'https://mcp.example.com/mcp');
+  assert.ok(part('session-model').textContent.includes('gpt-live-1.2'));
+  part('share-open').dispatch('click');
+  assert.equal(part('share-dialog').querySelector('input').value, 'https://jmlabdev.com/nunchi?model=gpt-live-1.2');
+});
+
 test('the page offers the demo, and its address can take it away', async () => {
   const shownSwitch = (root) => root.descendants().find((node) => node.getAttribute('part') === 'connection-switch');
   assert.equal(shownSwitch(host).hidden, false);

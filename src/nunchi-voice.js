@@ -9,9 +9,10 @@ import { COMMON_SETTING_KEYS } from './lib/common-settings.js';
 import { readPrices } from './lib/cost.js';
 import { idleHintKey, linksToKeyPage, offersDemo } from './lib/idle-hint.js';
 import { NARROW_WIDTH } from './lib/layout.js';
-import { CLIENT_INFO } from './lib/meta.js';
+import { BADGE_BASE_URL, CLIENT_INFO } from './lib/meta.js';
 import { isPlainObject } from './lib/plain-object.js';
 import { createSetup } from './lib/setup.js';
+import { sortForSharing, writeSetupLink } from './lib/setup-link.js';
 import { createCredentials } from './playground/credentials.js';
 import { createDictation } from './playground/dictation.js';
 import { createFrame } from './playground/frame.js';
@@ -22,6 +23,7 @@ import { createPresetShelf } from './playground/preset-shelf.js';
 import { createScreenSwitch } from './playground/screen-switch.js';
 import { CONNECTION_MODES, DEMO_ICON, createSessionBar } from './playground/session-bar.js';
 import { createSessionRunner } from './playground/session-runner.js';
+import { createSetupGuide } from './playground/setup-guide.js';
 import { createToolShelf } from './playground/tool-shelf.js';
 import { openPlaygroundStorage } from './storage/playground-storage.js';
 import { createConversationPanel } from './ui/conversation-panel.js';
@@ -33,10 +35,13 @@ import { createMcpDialog } from './ui/mcp-dialog.js';
 import { renderMetricsPanel } from './ui/metrics-panel.js';
 import { saveFile } from './ui/save-file.js';
 import { renderSettingsPanel } from './ui/settings-panel.js';
+import { createShareDialog } from './ui/share-dialog.js';
 import { createShell } from './ui/shell.js';
 import { createVoiceMode } from './ui/voice-mode.js';
 import { createWaveform } from './ui/waveform.js';
 import { live, rewrite, wordsOf } from './ui/words.js';
+
+export { readSetupLink } from './lib/setup-link.js';
 
 const DEFAULT_ASSET_BASE_URL = new URL('./', import.meta.url).href;
 const OVER_STATES = ['closing', 'failed', 'closed'];
@@ -85,8 +90,10 @@ export function mountPlayground(root, options = {}) {
     builtInShown: features.defaultPresets,
     hostPresets: config.presets,
   });
+  const pageQuery = new URLSearchParams(globalThis.location?.search ?? '');
+  const setupLink = storage.setupLink.choose({ given: config.setupLink, query: pageQuery });
   const view = {
-    connectionMode: features.demo ? (preferences.read('connection', CONNECTION_MODES) ?? 'live') : 'live',
+    connectionMode: features.demo && !setupLink ? (preferences.read('connection', CONNECTION_MODES) ?? 'live') : 'live',
     captions: preferences.readFlag('captions'),
     applyMessage: null,
     openGroups: new Map(),
@@ -121,7 +128,11 @@ export function mountPlayground(root, options = {}) {
       live(container, 'trace', () => drawn.setLanguage(inspectorLanguage()));
     },
   });
-  const mcpDialog = createMcpDialog(parts.mcpDialog, { translate, idFor, returnFocus: focusOn('mcp-open') });
+  const mcpDialog = createMcpDialog(parts.mcpDialog, {
+    translate,
+    idFor,
+    returnFocus: () => parts.setupGuide.querySelector('.primary') ?? focusOn('mcp-open')(),
+  });
   const tools = features.tools
     ? createToolShelf({
         translate,
@@ -152,6 +163,15 @@ export function mountPlayground(root, options = {}) {
           voiceMode.showToolCall(call);
           if (call.approval) runner.recordApproval(call.callId, call.approval);
         },
+      })
+    : null;
+  const shareDialog = config.sharePageUrl
+    ? createShareDialog(parts.shareDialog, {
+        translate,
+        idFor,
+        badgeUrl: BADGE_BASE_URL,
+        previewUrl: new URL('badges/', config.assetBaseUrl).href,
+        returnFocus: focusOn('share-open'),
       })
     : null;
   const eventLog = createEventLogPanel(parts.eventLog, { translate });
@@ -345,6 +365,7 @@ export function mountPlayground(root, options = {}) {
   function noteToolsChanged() {
     callHost(config.onToolSetupChange, tools.getSetup());
     mcpDialog.showOffered(tools.offered({ connectionMode: 'live' }).length);
+    guide.render();
     renderSettings();
   }
 
@@ -360,8 +381,7 @@ export function mountPlayground(root, options = {}) {
   }
 
   async function finishSignIn() {
-    const returned = new URLSearchParams(globalThis.location?.search ?? '');
-    if (!tools || !returned.get('state') || !(returned.get('code') || returned.get('error'))) return;
+    if (!tools || !pageQuery.get('state') || !(pageQuery.get('code') || pageQuery.get('error'))) return;
     const server = await tools.servers.finishSignIn().catch(() => null);
     if (server) mcpDialog.open();
   }
@@ -452,6 +472,7 @@ export function mountPlayground(root, options = {}) {
         preferences.write('mic', setup.microphone());
         noteEdited();
       },
+      onShare: shareDialog ? shareSetup : null,
       onKeyOpen: () => openKeyDialog(null, focusOn('key-button')),
       onApply: applyLiveSettings,
       presets: presets.list(),
@@ -580,7 +601,67 @@ export function mountPlayground(root, options = {}) {
     screens.render();
   }
 
+  function chooseLinkedModel() {
+    const modelId = setupLink?.model;
+    const platform = modelId && catalog.platforms.find(({ models }) => models.some((model) => model.id === modelId));
+    if (!platform) return modelId ?? null;
+    setup.selectPlatform(platform.id);
+    setup.selectModel(modelId);
+    return null;
+  }
+
+  function linkedKeyState() {
+    if (needsHostServer()) return 'needsServer';
+    if (!needsKeyFirst()) return 'ready';
+    return features.keyInput ? 'missing' : 'noHostKey';
+  }
+
+  function openGuide() {
+    const missingModel = chooseLinkedModel();
+    return createSetupGuide({
+      container: parts.setupGuide,
+      translate,
+      link: setupLink,
+      servers: features.mcpServers ? (tools?.servers ?? null) : null,
+      usesRegistry: features.mcpRegistry,
+      registryUrl: config.mcpRegistryUrl,
+      situation: () => ({
+        canSetUp: onLiveApi() && !runner.isActive() && !view.connectingServers && !view.viewedRecord,
+        modelLine: modelLine(),
+        missingModel,
+        platform: setup.platform(),
+        keyState: linkedKeyState(),
+      }),
+      actions: {
+        askForKey: () => openKeyDialog(null, () => parts.setupGuide.querySelector('.primary')),
+        openServer: (server) => showServers(() => tools.servers.open(server)),
+        start: () => startSession(),
+        closed: () => {
+          renderIdleHint();
+          parts.sessionToggle.focus();
+        },
+      },
+      onLeave: storage.setupLink.forget,
+    });
+  }
+
+  function shareSetup() {
+    const { shared, ...notShared } = sortForSharing(tools?.addedServers() ?? []);
+    const servers = shared.map(({ url }) => ({ url, registryName: guide.registryNameOf(url) }));
+    shareDialog.open({
+      link: writeSetupLink(config.sharePageUrl, { model: setup.settings().model, servers }),
+      modelLine: modelLine(),
+      servers: shared,
+      notShared,
+    });
+  }
+
   function renderIdleHint() {
+    guide.render();
+    if (guide.isShown()) {
+      conversation.setIdleHint('');
+      return;
+    }
     if (view.connectingServers) {
       conversation.setIdleHint(translate('mcp.connecting'), {});
       return;
@@ -716,6 +797,7 @@ export function mountPlayground(root, options = {}) {
     }
     const heading = () => translate('history.opened', { date: formatDate(record.startedAt), engine: recordEngineText(record, engineLabel) });
     view.viewedRecord = record;
+    guide.leave();
     conversation.showRecord({ heading, turns: record.turns, notes: record.notes });
     eventLog.reset();
     eventLog.add(record.events);
@@ -765,6 +847,7 @@ export function mountPlayground(root, options = {}) {
     const names = view.missingServers.join(', ');
     if (names) conversation.showNotice(() => translate('mcp.missing', { names }));
     view.missingServers = [];
+    guide.leave();
     runner.start({
       connectionMode: view.connectionMode,
       platformId: platform.id,
@@ -784,7 +867,8 @@ export function mountPlayground(root, options = {}) {
     parts.scope.addEventListener(
       'keydown',
       (event) => {
-        if (event.key !== 'Escape' || [keyFlow, voiceMode, mcpDialog].some((dialog) => dialog.isOpen()) || screens.comparison()?.isEditing()) return;
+        if (event.key !== 'Escape' || [keyFlow, voiceMode, mcpDialog, shareDialog].some((dialog) => dialog?.isOpen()) || screens.comparison()?.isEditing())
+          return;
         history.setOpen(false);
         frame.setAboutOpen(false);
       },
@@ -809,6 +893,7 @@ export function mountPlayground(root, options = {}) {
     voiceMode.close();
     keyFlow.close();
     mcpDialog.close();
+    shareDialog?.close();
     stopListening.abort();
     tools?.destroy();
     target.replaceChildren();
@@ -851,6 +936,7 @@ export function mountPlayground(root, options = {}) {
 
   loadDemoVoice();
   setup.start(config.initial);
+  const guide = openGuide();
   frame.render();
   history.renderToggle();
   frame.selectTab('conversation');

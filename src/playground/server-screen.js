@@ -34,6 +34,14 @@ export function createServerScreen({ proxy, element, options, speech, theme }) {
     if (sourceId) screen.open(sourceId, place);
   }
 
+  async function connect(url) {
+    const screen = await mounted();
+    await screen.connect(url);
+    const server = proxy.findServer(url);
+    if (server && !server.enabled) proxy.setSource(server.id, { enabled: true });
+    return Boolean(server);
+  }
+
   async function finishSignIn() {
     await mounted();
     return proxy.sources().find((source) => source.phase === 'connecting') ?? null;
@@ -50,5 +58,16 @@ export function createServerScreen({ proxy, element, options, speech, theme }) {
     screen?.setLanguage(lang, ui);
   }
 
-  return { open, isWaiting, connectSaved, finishSignIn, setTheme, respeak, isMounted: () => mounting !== null };
+  return {
+    open,
+    connect,
+    find: proxy.findServer,
+    findInRegistry: proxy.findInRegistry,
+    isWaiting,
+    connectSaved,
+    finishSignIn,
+    setTheme,
+    respeak,
+    isMounted: () => mounting !== null,
+  };
 }

@@ -24,6 +24,7 @@ It is a sibling of the logo of [MCP Inspector Web](https://github.com/JM-Lab/mcp
 | `docs/logo.svg` | 48px and larger: the README, a site header, an app icon |
 | `docs/logo-small.svg` | 32px and smaller: a larger flame and eye, one sparkle, no mouth |
 | `src/favicon.svg` | The tab icon of the page, the same drawing as the small logo |
+| `src/badges/try.svg`, `src/badges/try-small.svg` | The badge the share window copies, served from the npm package. Its words and size stay as they are, since it is in other people's READMEs. |
 
 How it is drawn:
 

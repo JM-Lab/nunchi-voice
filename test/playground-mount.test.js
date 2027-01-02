@@ -37,11 +37,17 @@ test('on a real element it draws inside a shadow root with its own stylesheet, a
 });
 
 test('every part the guide names is there to be styled from outside', async () => {
-  const page = mountForTest(browser, mountPlayground, { initial: { platformId: 'google' } });
+  const page = mountForTest(browser, mountPlayground, {
+    initial: { platformId: 'google' },
+    sharePageUrl: 'https://voice.example.com/',
+  });
   const guide = readFileSync(new URL('../docs/embedding.md', import.meta.url), 'utf8');
-  const partsLine = guide.split('\n').find((line) => line.startsWith('Parts can be styled from outside'));
+  const partsLine = guide
+    .split('\n')
+    .find((line) => line.startsWith('Parts can be styled from outside'))
+    .split(' The buttons in the list of a link')[0];
   const names = [...partsLine.matchAll(/`([a-z-]+)`/g)].map((match) => match[1]);
-  assert.equal(names.length, 24);
+  assert.equal(names.length, 27);
   const [toTalk, toCompare, toUsage] = page.part('screen-switch').querySelectorAll('button');
   toCompare.dispatch('click');
   await until(() => page.part('comparison-report'), { what: 'the Compare screen' });

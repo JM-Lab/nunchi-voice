@@ -121,6 +121,7 @@ Recording a question, like speaking into the message box, needs a browser that c
 - **What counts as a yes** comes from a list of common words in the transcript, in the languages of the settings. A no declines the call. After unclear words, another language or a missing transcript, the model asks again for a clear answer, and nothing runs until a clear yes or the button. A word list does not understand you: a misheard yes, or one with a condition ("sure, once Kim agrees"), can still let the tool run.
 - **Every call is a card to debug**, with its arguments, result, time and raw messages, and whether you allowed it by voice, with which words, or with the button.
 - **The server has to allow the page** (CORS) and speak Streamable HTTP. For servers on your computer, use Chrome or [your own copy](#run-it-on-your-computer). [Which servers work](docs/embedding.md#which-mcp-servers-work).
+- **Let others try your server by voice.** The share button beside **Model settings** gives a link to the chosen model and servers, and a badge for a README: <img src="src/badges/try-small.svg" alt="The small badge: Try it by voice" height="20">. Whoever opens it is led through what is missing, such as their own key, and nothing connects before they say so. [How links work](docs/embedding.md#open-from-a-link).
 
 <details>
 <summary>See the card of a call</summary>

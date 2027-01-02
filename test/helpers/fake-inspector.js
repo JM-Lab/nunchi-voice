@@ -57,7 +57,7 @@ export function createFakeInspector(serverDetails = []) {
   }
 
   return {
-    loadInspector: async () => ({ mount, debugView }),
+    loadInspector: async () => ({ mount, debugView, isActive: (entry) => !entry.retired, registryCard: ({ card }) => card ?? null }),
     mounted,
     requests,
     change,

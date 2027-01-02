@@ -368,3 +368,42 @@ test('a tool whose name cannot be sent as it is tells the model its real name', 
   );
   assert.ok(proxy.tools().every((tool) => /^[A-Za-z0-9_-]+$/.test(tool.name)));
 });
+
+test('the server screen connects an address by itself, and the proxy finds it by that address', async () => {
+  const address = 'https://new.example.com/mcp';
+  const { inspector, proxy, view } = await mountProxy();
+  assert.equal(proxy.findServer(address), null);
+  await view.connect(address);
+  assert.deepEqual(inspector.mounted.connected, [address]);
+  assert.equal(proxy.findServer(address).phase, 'ready');
+  assert.equal(proxy.findServer('not an address'), null);
+});
+
+test('a registry name gives the title, address and headers of its server, or the reason there is none', async (context) => {
+  const answers = {
+    'a.b/weather': { server: { card: { name: 'Weather', url: OTHER_URL, needs: [{ name: 'X-Api-Key' }] } } },
+    'a.b/plain': { server: { card: { name: 'Plain', url: 'https://API.example.com' } } },
+    'a.b/retired': { retired: true, server: {} },
+    'a.b/stdio': { server: {} },
+  };
+  const asked = [];
+  context.mock.method(globalThis, 'fetch', async (url) => {
+    asked.push(url);
+    if (url.includes('down')) throw new TypeError('Failed to fetch');
+    const name = Object.keys(answers).find((known) => url.includes(encodeURIComponent(known)));
+    return { ok: Boolean(name), status: name ? 200 : 404, json: async () => answers[name] };
+  });
+  const proxy = createMcpProxy({ loadInspector: createFakeInspector().loadInspector });
+  const registryUrl = 'https://registry.example.com/servers';
+  assert.deepEqual(await proxy.findInRegistry('a.b/weather', { registryUrl }), { name: 'Weather', url: OTHER_URL, headerNames: ['X-Api-Key'] });
+  assert.equal(asked[0], `${registryUrl}/a.b%2Fweather/versions/latest`);
+  assert.deepEqual(await proxy.findInRegistry('a.b/plain'), { name: 'Plain', url: 'https://api.example.com/', headerNames: [] });
+  assert.ok(asked[1].startsWith('https://registry.modelcontextprotocol.io/'));
+  for (const [name, code] of [
+    ['a.b/retired', 'RETIRED'],
+    ['a.b/stdio', 'NO_ADDRESS'],
+    ['a.b/unknown', 'NOT_LISTED'],
+    ['a.b/down', 'NO_REGISTRY'],
+  ])
+    await assert.rejects(proxy.findInRegistry(name), { code }, name);
+});

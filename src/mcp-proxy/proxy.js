@@ -7,6 +7,7 @@ import { createLocalUpstream } from './local-upstream.js';
 import { createMcpUpstream } from './mcp-upstream.js';
 import { DEFAULT_NAME_RULE, assignSentNames, cleanAlias, describeRenamed, freeAlias } from './names.js';
 import { SOURCE_APPROVALS, TOOL_MODES, createAllowances, defaultModeOf } from './policy.js';
+import { findInRegistry } from './registry.js';
 import { newLocalSettings, newServerSettings, readCallTimeout, readSetup, writeSetup } from './setup.js';
 import { codedError, jsonCopy } from './values.js';
 
@@ -228,6 +229,10 @@ export function createMcpProxy({
     readServers();
     return {
       open: (sourceId, where) => mounted.open(sources.get(sourceId)?.key ?? sourceId, where),
+      connect: async (url) => {
+        await mounted.connect(url);
+        readServers();
+      },
       setTheme: mounted.setTheme,
       setLanguage: mounted.setLanguage,
       destroy: () => inspector === mounted && leaveInspector(),
@@ -269,6 +274,11 @@ export function createMcpProxy({
     await Promise.all(connecting);
     readServers();
     return listSources();
+  }
+
+  function findServer(url) {
+    const source = sources.get(`${SERVER_ID_PREFIX}${safeAddress(url)}`);
+    return source ? describeSource(source) : null;
   }
 
   function addTools(id, tools, { label = id, approval, enabled } = {}) {
@@ -416,6 +426,8 @@ export function createMcpProxy({
     mountServers,
     connect,
     connectSaved,
+    findServer,
+    findInRegistry: (name, { registryUrl } = {}) => findInRegistry({ loadInspector, name, registryUrl }),
     addTools,
     removeSource,
     ready,

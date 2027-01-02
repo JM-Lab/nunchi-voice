@@ -18,6 +18,7 @@ const STATIC_FILES = [
   'favicon.svg',
   'pcm-capture-worklet.js',
   'mock-voice',
+  'badges',
   ...[...ENTRY_NAMES, 'auto'].map((name) => `${name}.d.ts`),
 ];
 

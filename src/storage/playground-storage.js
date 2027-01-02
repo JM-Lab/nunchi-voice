@@ -1,6 +1,7 @@
 import { createBrowserDatabase } from './browser-database.js';
 import { CLIPS, COMPARISONS, createComparisonStore } from './comparison-store.js';
 import { LOGS, RECORDS, createHistoryStore } from './history-store.js';
+import { createKeptSetupLink } from './kept-setup-link.js';
 import { createKeyStore } from './key-store.js';
 import { createPreferences } from './preferences.js';
 import { usableStorage } from './usable-storage.js';
@@ -28,6 +29,7 @@ export function openPlaygroundStorage({ prefix, hostStorage = {}, keepsCompariso
   return {
     preferences: createPreferences({ values: lastingValues }),
     keys: createKeyStore({ tabValues, lastingValues }),
+    setupLink: createKeptSetupLink({ values: tabValues }),
     history: createHistoryStore({ database: openDatabase('sessions', [RECORDS, LOGS]), channelName: `${prefix}-sessions`, earlierValues: lastingValues }),
     usage: createUsageStore({ database: openDatabase('usage', [USAGE]), channelName: `${prefix}-usage` }),
     comparisons: createComparisonStore({ database: openDatabase('comparisons', [COMPARISONS, CLIPS], keepsComparisons ? indexedDB : null) }),

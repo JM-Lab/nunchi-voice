@@ -190,6 +190,16 @@ export function createToolShelf({
     if (event.type === 'tool.cancel') event.callIds.forEach(cancel);
   }
 
+  function addedServers() {
+    const given = new Set(
+      proxy
+        .getSetup()
+        .servers.filter((server) => server.isGiven)
+        .map((server) => server.url),
+    );
+    return proxy.sources().filter((source) => source.kind === 'mcp' && source.enabled && !given.has(source.url));
+  }
+
   const ownTools = readPageTools(pageTools);
   if (ownTools.length) proxy.addTools(PAGE_TOOLS_ID, ownTools);
   if (hasSampleTools) proxy.addTools(SAMPLE_TOOLS_ID, createSampleTools(), { approval: 'hint', enabled: false });
@@ -200,6 +210,7 @@ export function createToolShelf({
     servers,
     acceptsServers,
     sources: () => proxy.sources().map((source) => ({ ...source, label: labelOf(source) })),
+    addedServers,
     entries: proxy.entries,
     offered,
     changeSource: proxy.setSource,

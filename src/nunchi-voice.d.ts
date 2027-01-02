@@ -60,6 +60,11 @@ export interface StorageLike {
   removeItem(key: string): void;
 }
 
+export interface SetupLink {
+  model?: string | null;
+  servers?: Array<{ registryName: string } | { url: string }>;
+}
+
 export interface PlaygroundOptions {
   language?: string | null;
   strings?: Record<string, Record<string, string>>;
@@ -73,6 +78,8 @@ export interface PlaygroundOptions {
   catalog?: Catalog;
   fields?: Record<string, Record<string, FieldOverride>>;
   initial?: SettingsInput | null;
+  setupLink?: SetupLink | null;
+  sharePageUrl?: string | null;
   presets?: Preset[];
   features?: {
     keyInput?: boolean;
@@ -113,4 +120,5 @@ export interface Playground {
   applyToolSetup(toolSetup: ProxySetupInput): void;
 }
 
+export function readSetupLink(query: string | URLSearchParams): SetupLink | null;
 export function mountPlayground(element: HTMLElement, options?: PlaygroundOptions): Playground;
