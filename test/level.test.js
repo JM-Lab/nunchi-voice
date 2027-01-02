@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { LEVEL_FLOOR_DECIBELS, createLevelHold, isClipping, meterFraction, rmsOf, toDecibels } from '../src/lib/level.js';
+import { LEVEL_FLOOR_DECIBELS, createLevelHold, isClipping, meterFraction, rmsOf, speechRange, toDecibels } from '../src/lib/level.js';
 
 test('rms is the root of the mean square and silence is zero', () => {
   assert.equal(rmsOf(new Float32Array(0)), 0);
@@ -51,4 +51,13 @@ test('a hold without a wait is a plain release', () => {
   const release = createLevelHold({ holdMs: 0, fallDecibelsPerSecond: 90 });
   release.update(-6, 0);
   assert.ok(Math.abs(release.update(-60, 100) + 15) < 1e-9);
+});
+
+test('speech is found with a margin on both sides, never past the sound, and silence has none', () => {
+  const sampleRate = 1000;
+  const soundWith = (start, end) => Float32Array.from({ length: 2000 }, (unused, index) => (index >= start && index < end ? 0.5 : 0));
+  const { start, end } = speechRange(soundWith(800, 1200), sampleRate);
+  assert.deepEqual([start, end], [700, 1300]);
+  assert.deepEqual(speechRange(soundWith(0, 2000), sampleRate), { start: 0, end: 2000 });
+  assert.equal(speechRange(soundWith(0, 0), sampleRate), null);
 });

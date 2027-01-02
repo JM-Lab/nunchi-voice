@@ -15,7 +15,7 @@ const save = (store, comparison) => store.save(comparison.id, () => comparison);
 const named = (id, at) => newComparison({ id, name: id, at });
 const namesIn = async (store) => (await store.list()).map((comparison) => comparison.name);
 
-test('tests and clips come back after a reload, the latest changed test first', async () => {
+test('comparisons and clips come back after a reload, the latest changed one first', async () => {
   const indexedDB = createFakeIndexedDB();
   const store = openStore(indexedDB);
   await save(store, named('older', 1));
@@ -28,7 +28,7 @@ test('tests and clips come back after a reload, the latest changed test first', 
   assert.equal(await reloaded.isKept(), true);
 });
 
-test('deleting a test deletes its clips, and a copy keeps its own', async () => {
+test('deleting a comparison deletes its clips, and a copy keeps its own', async () => {
   const indexedDB = createFakeIndexedDB();
   const store = openStore(indexedDB);
   const original = addTurn(named('original', 1), SPOKEN);

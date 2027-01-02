@@ -308,6 +308,48 @@ test('a profile opens in Talk and is saved as a preset with its model, and a dou
   assert.equal(plain.button('Save gemini-4-live as a preset with its model'), null);
 });
 
+test('a preset chosen in the profile dialog fills the settings, and one changed by hand is no longer that preset', async () => {
+  const { seen, dialogElement, laneNames, press, button } = await openScreen();
+  const settings = newSetup();
+  settings.selectPlatform('openai');
+  settings.selectModel('gpt-realtime-2.1');
+  settings.change('instructions', 'Be brief.');
+  seen.presets.push({ name: 'Short answers', ...settings.snapshot() });
+  const control = (id) => dialogElement.querySelector(`#test-profile-${id}`);
+  const chosen = (id) =>
+    control(id)
+      .querySelectorAll('option')
+      .find((option) => option.selected).value;
+  press('Add profile');
+  control('preset').dispatch('change', { target: { value: 'Short answers' } });
+  assert.deepEqual([chosen('preset'), chosen('platform'), control('name').value], ['Short answers', 'openai', 'gpt-realtime-2.1']);
+  assert.equal(control('field-instructions').value, 'Be brief.');
+  control('preset').value = chosen('preset');
+  control('field-instructions').dispatch('input', { target: { value: 'Be calm.' } });
+  assert.equal(control('preset').value, '');
+  dialogElement.querySelector('form').dispatch('submit');
+  await settle();
+  assert.deepEqual(laneNames(), ['gpt-realtime-2.1']);
+  button('Edit gpt-realtime-2.1').dispatch('click');
+  assert.equal(control('field-instructions').value, 'Be calm.');
+});
+
+test('a profile without a name is not added until it has one', async () => {
+  const { dialogElement, laneNames, press } = await openScreen();
+  const nameField = () => dialogElement.querySelector('#test-profile-name');
+  press('Add profile');
+  nameField().value = '  ';
+  nameField().dispatch('input');
+  dialogElement.querySelector('form').dispatch('submit');
+  assert.equal(dialogElement.querySelector('#test-profile-error').textContent, translate('compare.profileNameEmpty'));
+  assert.deepEqual([dialogElement.open, laneNames()], [true, []]);
+  nameField().value = 'Calm';
+  nameField().dispatch('input');
+  dialogElement.querySelector('form').dispatch('submit');
+  await settle();
+  assert.deepEqual([dialogElement.open, laneNames()], [false, ['Calm']]);
+});
+
 test('a recorded question is kept as a clip, and removing its turn after a run keeps it for that run', async () => {
   const fake = installFakeRecording({ bytes: Array.from({ length: 24_000 }, (unused, index) => (index > 6000 && index < 18_000 ? 200 : 0)) });
   const page = await openScreen({ mode: 'mock' });

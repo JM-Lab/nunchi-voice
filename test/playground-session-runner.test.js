@@ -5,6 +5,7 @@ import { mockContentFor } from '../src/i18n/mock-content.js';
 import { createPriceBook } from '../src/lib/cost.js';
 import { defaultSettings } from '../src/lib/fields.js';
 import { createSessionRunner } from '../src/playground/session-runner.js';
+import { settle } from './helpers/fake-browser.js';
 import { createManualClock } from './helpers/manual-clock.js';
 
 const WHOLE_DIALOGUE_MS = 60_000;
@@ -215,7 +216,7 @@ test('a live session that cannot get a credential fails, ends by itself and can 
   start('live');
   assert.deepEqual(sessionAudio.names(), ['beginLive', 'beginPcmPlayback'], 'this engine sends its sound as pcm');
   assert.equal(runner.canMuteMicrophone(), true);
-  await new Promise((resolve) => setImmediate(resolve));
+  await settle();
   assert.deepEqual(states(), ['connecting', 'failed']);
   assert.equal(runner.state(), 'failed', 'the reason stays readable after the end');
   assert.equal(runner.isActive(), false);
@@ -270,7 +271,7 @@ test('an error is saved at once, and the record and the ledger call the session 
     historyStore: { add: (record) => saved.push(record) },
   });
   start('live');
-  await new Promise((resolve) => setImmediate(resolve));
+  await settle();
   assert.equal(runner.isActive(), false);
   assert.deepEqual(saved.at(-1).notes, ['error.hostCredentials']);
   assert.equal(saved.at(-1).id, opened[0].sessionId);

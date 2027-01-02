@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { IDLE_LIMIT_MS, createComparisonRunner } from '../src/playground/comparison-runner.js';
+import { settle } from './helpers/fake-browser.js';
 import { createManualClock } from './helpers/manual-clock.js';
 
 const PROFILES = [{ id: 'fast' }, { id: 'slow' }];
@@ -8,7 +9,6 @@ const TURNS = [
   { id: 'first', text: 'One' },
   { id: 'second', text: 'Two' },
 ];
-const turnOfEvents = () => new Promise((resolve) => setImmediate(resolve));
 
 function runnerWith() {
   const clock = createManualClock();
@@ -54,7 +54,7 @@ function runnerWith() {
   });
   async function answer(status = 'done') {
     answers.pop()(status);
-    await turnOfEvents();
+    await settle();
   }
   return { runner, seen, clock, answer };
 }
@@ -62,7 +62,7 @@ function runnerWith() {
 test('one model answers at a time, and a turn goes to all of them before the next', async () => {
   const { runner, seen, answer } = runnerWith();
   const running = runner.ask({ turns: TURNS, profiles: PROFILES });
-  await turnOfEvents();
+  await settle();
   assert.equal(await runner.ask({ turns: TURNS, profiles: PROFILES }), false, 'nothing else starts meanwhile');
   assert.deepEqual(seen.asked, [['fast', 'One', null]]);
   assert.equal(runner.current().position, 0);
@@ -91,9 +91,9 @@ test('one model answers at a time, and a turn goes to all of them before the nex
 test('a skip goes on to the next model, and a stop ends the whole run', async () => {
   const { runner, seen } = runnerWith();
   const running = runner.ask({ turns: TURNS, profiles: PROFILES });
-  await turnOfEvents();
+  await settle();
   runner.skip();
-  await turnOfEvents();
+  await settle();
   assert.equal(runner.current().profile.id, 'slow');
   runner.stop();
   await running;
@@ -107,7 +107,7 @@ test('a skip goes on to the next model, and a stop ends the whole run', async ()
 test('connections nobody uses end by themselves, and leaving ends them without a timer left behind', async () => {
   const { runner, seen, clock, answer } = runnerWith();
   runner.ask({ turns: TURNS.slice(0, 1), profiles: PROFILES });
-  await turnOfEvents();
+  await settle();
   await answer();
   await answer();
   clock.advance(IDLE_LIMIT_MS - 1);
@@ -119,10 +119,10 @@ test('connections nobody uses end by themselves, and leaving ends them without a
     ['slow', false],
   ]);
   runner.ask({ turns: TURNS.slice(0, 1), profiles: PROFILES });
-  await turnOfEvents();
+  await settle();
   runner.stop();
   runner.endLanes({ immediate: true });
-  await turnOfEvents();
+  await settle();
   assert.equal(clock.pendingCount(), 0);
   assert.equal(runner.isBusy(), false);
 });
@@ -130,7 +130,7 @@ test('connections nobody uses end by themselves, and leaving ends them without a
 test('replaced lanes say goodbye by themselves, and leaving still cuts the ones that have not finished', async () => {
   const { runner, seen, clock, answer } = runnerWith();
   runner.ask({ turns: TURNS.slice(0, 1), profiles: PROFILES });
-  await turnOfEvents();
+  await settle();
   await answer();
   await answer();
   runner.retireLanes();
@@ -143,7 +143,7 @@ test('replaced lanes say goodbye by themselves, and leaving still cuts the ones 
 test('a stop notes the models of the turn that were not asked, and none of the turns after it', async () => {
   const { runner, seen } = runnerWith();
   const running = runner.ask({ turns: TURNS, profiles: PROFILES });
-  await turnOfEvents();
+  await settle();
   runner.stop();
   await running;
   assert.deepEqual(seen.asked, [['fast', 'One', null]]);

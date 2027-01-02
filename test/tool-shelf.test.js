@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createTranslator } from '../src/i18n/index.js';
 import { createToolShelf } from '../src/playground/tool-shelf.js';
+import { settle } from './helpers/fake-browser.js';
 import { createManualClock } from './helpers/manual-clock.js';
 import { createFakeElement, createFakeInspector } from './helpers/fake-inspector.js';
 
@@ -270,8 +271,6 @@ test('while nobody talks, a tool that asks waits for the button', async () => {
   typing.shelf.endSession();
 });
 
-const settled = () => new Promise((resolve) => setTimeout(resolve));
-
 test('after a spoken no the card closes with the words when the model has answered, and a new call asks again', async () => {
   const { call, hear, shown, answers, inspector } = await newTalk();
   await call('c1', 'cancel');
@@ -299,7 +298,7 @@ test('the model asks for a clear answer after every unclear one, until a yes, an
   await call('c2', 'cancel');
   assert.deepEqual([shown('c1').isQuestionOpen, shown('c2').waitingFor, shown('c2').answerHint], [false, 'approval', 'yesOrNo']);
   clock.advance(1500);
-  await settled();
+  await settle();
   assert.deepEqual([answers.get('c2').state, shown('c2').isQuestionOpen], ['asked', true]);
   assert.match(answers.get('c2').output, /did not catch a clear answer.*"yes, go ahead"/);
   hear({ ...MODEL_ASKS, turnId: 'b2' }, { type: 'user.final', turnId: 'u3', text: 'Order seven.' });

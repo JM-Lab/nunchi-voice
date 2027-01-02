@@ -45,7 +45,7 @@ test('a recording is written down from the recorded microphone, trimmed, and kep
   const { phase, text, clip, partial, problemKey } = draft.current();
   assert.deepEqual([phase, text, partial, problemKey], ['typing', 'Are you open?', '', '']);
   assert.equal(clip.mimeType, 'audio/webm');
-  assert.ok(clip.durationMs > 0 && clip.durationMs < 1000, `${clip.durationMs}`);
+  assert.equal(clip.durationMs, 460, 'the 500 ms recording is cut to the speech and its margins');
   assert.equal(fake.microphones[0].isStopped, true);
   draft.clear();
   assert.equal(draft.current().clip, null);

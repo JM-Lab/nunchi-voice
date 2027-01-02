@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createTranslator } from '../src/i18n/index.js';
+import { createScreenSwitch } from '../src/playground/screen-switch.js';
 import { openPlaygroundStorage } from '../src/storage/playground-storage.js';
 import { installFakeBrowser, settle, until } from './helpers/fake-browser.js';
 import { findByText } from './helpers/fake-dom.js';
@@ -172,4 +173,32 @@ test('Usage is left out by the host, and when nothing is kept', async () => {
     assert.equal(page.part('screen-switch').hidden, true);
     page.playground.destroy();
   }
+});
+
+test('a screen that did not load says so, and is loaded again on the next visit', async (context) => {
+  const { reportError } = globalThis;
+  const reported = [];
+  globalThis.reportError = (error) => reported.push(error.message);
+  context.after(() => Object.assign(globalThis, { reportError }));
+  const scope = browser.dom.element('div');
+  const parts = Object.fromEntries(['panels', 'tabs', 'comparison', 'usage', 'screenSwitch'].map((name) => [name, browser.dom.element('section')]));
+  scope.append(...Object.values(parts));
+  const shown = [];
+  const loadComparison = context.mock.fn(async () => ({ show: () => shown.push('comparison'), leave: () => {}, isBusy: () => false }));
+  loadComparison.mock.mockImplementationOnce(async () => {
+    throw new Error('offline');
+  });
+  const screens = createScreenSwitch({
+    parts: { ...parts, scope },
+    translate: createTranslator('en'),
+    loaders: { comparison: loadComparison },
+    isConversationBusy: () => false,
+    onSwitch: () => {},
+  });
+  await screens.select('comparison');
+  assert.match(parts.comparison.textContent, /did not load/);
+  assert.deepEqual([reported, shown], [['offline'], []]);
+  await screens.select('conversation');
+  await screens.select('comparison');
+  assert.deepEqual([loadComparison.mock.callCount(), shown], [2, ['comparison']]);
 });

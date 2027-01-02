@@ -2,11 +2,11 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createComparisonLane } from '../src/playground/comparison-lane.js';
 import { FakeAudioContext, installFakeAudio } from './helpers/fake-audio.js';
+import { settle } from './helpers/fake-browser.js';
 import { createManualClock } from './helpers/manual-clock.js';
 
 installFakeAudio();
 const LOUD = 0.5;
-const turnOfEvents = () => new Promise((resolve) => setImmediate(resolve));
 
 function laneWith({ takesText = true, hasMicrophone = true, saysGoodbye = false } = {}) {
   const clock = createManualClock();
@@ -78,7 +78,7 @@ function laneWith({ takesText = true, hasMicrophone = true, saysGoodbye = false 
     becomeReady: async () => {
       run.state = 'ready';
       on.onEvent({ type: 'state', state: 'ready' });
-      await turnOfEvents();
+      await settle();
     },
     spend: (cost, missing = []) => {
       Object.assign(run, { cost, costParts: [{ missing }] });
@@ -97,7 +97,7 @@ function laneWith({ takesText = true, hasMicrophone = true, saysGoodbye = false 
 
 async function askAndAnswer(subject, question, words) {
   const asked = subject.lane.ask(question);
-  await turnOfEvents();
+  await settle();
   if (subject.lane.phase() === 'connecting') await subject.becomeReady();
   subject.clock.advance(500);
   subject.say(words);
@@ -121,13 +121,13 @@ test('a typed question connects first, is answered, and the next one uses the sa
 test('a recorded question is played into the line, and the delay counts from its end', async () => {
   const subject = laneWith();
   const asked = subject.lane.ask({ text: 'Is it open?', clip: { duration: 2 } });
-  await turnOfEvents();
+  await settle();
   await subject.becomeReady();
   subject.clock.advance(2000);
   const played = subject.audioContext.sources.at(-1);
   assert.equal(played.buffer.duration, 2);
   played.listeners.ended();
-  await turnOfEvents();
+  await settle();
   subject.clock.advance(700);
   subject.say('Yes.');
   subject.sound(600);
@@ -148,13 +148,13 @@ test('a recording is sent in writing when the connection has no microphone line'
 test('a connection that fails, is lost, takes too long or takes no text gives its reason', async () => {
   const refused = laneWith();
   const asked = refused.lane.ask({ text: 'Hello' });
-  await turnOfEvents();
+  await settle();
   refused.fail('wrong key');
   assert.deepEqual({ status: 'failed', error: 'wrong key' }, pick(await asked));
 
   const lost = laneWith();
   const halfway = lost.lane.ask({ text: 'Hello' });
-  await turnOfEvents();
+  await settle();
   await lost.becomeReady();
   lost.end();
   assert.deepEqual({ status: 'failed', error: 'error.connectionLost' }, pick(await halfway));
@@ -162,13 +162,13 @@ test('a connection that fails, is lost, takes too long or takes no text gives it
 
   const slow = laneWith();
   const waiting = slow.lane.ask({ text: 'Hello' });
-  await turnOfEvents();
+  await settle();
   slow.clock.advance(30_000);
   assert.deepEqual({ status: 'failed', error: 'compare.connectTimeout' }, pick(await waiting));
 
   const deaf = laneWith({ takesText: false });
   const unheard = deaf.lane.ask({ text: 'Hello' });
-  await turnOfEvents();
+  await settle();
   await deaf.becomeReady();
   assert.deepEqual({ status: 'failed', error: 'conversation.textUnsupported' }, pick(await unheard));
 });
@@ -180,7 +180,7 @@ function pick({ status, error }) {
 test('no answer ends the connection, so that a late one cannot mix with the next question', async () => {
   const subject = laneWith();
   const asked = subject.lane.ask({ text: 'Hello' });
-  await turnOfEvents();
+  await settle();
   await subject.becomeReady();
   subject.clock.advance(31_000);
   assert.equal((await asked).status, 'silent');
@@ -190,14 +190,14 @@ test('no answer ends the connection, so that a late one cannot mix with the next
 test('skipping before the answer begins ends the connection, also while it is being made', async () => {
   const connecting = laneWith();
   const first = connecting.lane.ask({ text: 'Hello' });
-  await turnOfEvents();
+  await settle();
   connecting.lane.skip();
   assert.equal((await first).status, 'skipped');
   assert.equal(connecting.lane.phase(), 'idle');
 
   const unanswered = laneWith();
   const second = unanswered.lane.ask({ text: 'Hello' });
-  await turnOfEvents();
+  await settle();
   await unanswered.becomeReady();
   unanswered.lane.skip();
   assert.equal((await second).status, 'skipped');
@@ -207,7 +207,7 @@ test('skipping before the answer begins ends the connection, also while it is be
 test('skipping an answer that is being spoken mutes it, and the next question waits until it is over', async () => {
   const subject = laneWith();
   const asked = subject.lane.ask({ text: 'Tell me a story' });
-  await turnOfEvents();
+  await settle();
   await subject.becomeReady();
   subject.say('Once upon a time');
   subject.sound(500);
@@ -216,10 +216,10 @@ test('skipping an answer that is being spoken mutes it, and the next question wa
   assert.deepEqual([skipped.status, skipped.text], ['skipped', 'Once upon a time']);
   assert.equal(subject.audioContext.gains[0].gain.value, 0, 'the rest is not heard');
   const next = subject.lane.ask({ text: 'And now?' });
-  await turnOfEvents();
+  await settle();
   assert.deepEqual(subject.seen.typed, ['Tell me a story']);
   subject.clock.advance(1500);
-  await turnOfEvents();
+  await settle();
   assert.deepEqual(subject.seen.typed, ['Tell me a story', 'And now?']);
   assert.ok(subject.audioContext.gains[0].gain.value > 0, 'the next answer is heard again');
   subject.clock.advance(100);
@@ -232,7 +232,7 @@ test('skipping an answer that is being spoken mutes it, and the next question wa
 test('a skipped answer that never ends is cut, and the next question starts a new connection', async () => {
   const subject = laneWith();
   const asked = subject.lane.ask({ text: 'Tell me a story' });
-  await turnOfEvents();
+  await settle();
   await subject.becomeReady();
   subject.say('Once upon a time');
   subject.sound(500);
@@ -240,10 +240,10 @@ test('a skipped answer that never ends is cut, and the next question starts a ne
   await asked;
   subject.audioContext.outputLevel = LOUD;
   const next = subject.lane.ask({ text: 'And now?' });
-  await turnOfEvents();
+  await settle();
   subject.clock.advance(15_000);
   subject.audioContext.outputLevel = 0;
-  await turnOfEvents();
+  await settle();
   assert.equal(subject.seen.starts, 2);
   subject.lane.end({ immediate: true });
   assert.equal((await next).isFresh, true);
@@ -252,14 +252,14 @@ test('a skipped answer that never ends is cut, and the next question starts a ne
 test('the cost adds up over the connections of a lane, and stays partial once a price was missing', async () => {
   const subject = laneWith();
   const first = subject.lane.ask({ text: 'One' });
-  await turnOfEvents();
+  await settle();
   await subject.becomeReady();
   subject.spend(0.01);
   subject.spend(0.01, ['otherInputPerMillion']);
   subject.end();
   await first;
   const second = subject.lane.ask({ text: 'Two' });
-  await turnOfEvents();
+  await settle();
   await subject.becomeReady();
   subject.spend(0.02);
   subject.end();
@@ -277,7 +277,7 @@ test('the cost adds up over the connections of a lane, and stays partial once a 
 test('a connection that says goodbye is idle at once, and what it still reports is counted but not heard', async () => {
   const subject = laneWith({ saysGoodbye: true });
   const asked = subject.lane.ask({ text: 'Hello' });
-  await turnOfEvents();
+  await settle();
   await subject.becomeReady();
   subject.lane.skip();
   assert.equal((await asked).status, 'skipped');
@@ -292,18 +292,18 @@ test('a connection that says goodbye is idle at once, and what it still reports 
 test('ending a connection twice does not cut its goodbye short, and the next question waits for it', async () => {
   const subject = laneWith({ saysGoodbye: true });
   const first = subject.lane.ask({ text: 'One' });
-  await turnOfEvents();
+  await settle();
   await subject.becomeReady();
   subject.lane.skip();
   subject.lane.end();
   await first;
   assert.deepEqual([subject.seen.stops.length, subject.lane.isOpen()], [1, true]);
   const second = subject.lane.ask({ text: 'Two' });
-  await turnOfEvents();
+  await settle();
   assert.deepEqual([subject.seen.starts, subject.lane.phase()], [1, 'connecting']);
   subject.spend(0.05);
   subject.end();
-  await turnOfEvents();
+  await settle();
   assert.equal(subject.seen.starts, 2);
   await subject.becomeReady();
   subject.say('Yes.');
@@ -316,12 +316,12 @@ test('ending a connection twice does not cut its goodbye short, and the next que
 test('a question that waits for the goodbye of the last one can be skipped, and leaving cuts it', async () => {
   const subject = laneWith({ saysGoodbye: true });
   const first = subject.lane.ask({ text: 'One' });
-  await turnOfEvents();
+  await settle();
   await subject.becomeReady();
   subject.lane.skip();
   await first;
   const second = subject.lane.ask({ text: 'Two' });
-  await turnOfEvents();
+  await settle();
   subject.lane.skip();
   assert.equal((await second).status, 'skipped');
   assert.equal(subject.seen.starts, 1);
@@ -341,7 +341,7 @@ test('a lane that was replaced writes nothing more into the events of its follow
 test('a problem on a connection that stays open is the reason of the missing answer, and is forgotten afterwards', async () => {
   const subject = laneWith();
   const refused = subject.lane.ask({ text: 'Hello' });
-  await turnOfEvents();
+  await settle();
   await subject.becomeReady();
   subject.hear({ type: 'error', message: 'quota' });
   subject.clock.advance(6000);
@@ -349,14 +349,14 @@ test('a problem on a connection that stays open is the reason of the missing ans
 
   const answered = laneWith();
   const first = answered.lane.ask({ text: 'One' });
-  await turnOfEvents();
+  await settle();
   await answered.becomeReady();
   answered.hear({ type: 'error', message: 'transcription' });
   answered.say('Yes.');
   answered.clock.advance(3500);
   assert.deepEqual(pick(await first), { status: 'done', error: '' });
   const second = answered.lane.ask({ text: 'Two' });
-  await turnOfEvents();
+  await settle();
   answered.end();
   assert.deepEqual(pick(await second), { status: 'failed', error: 'error.connectionLost' });
 });
@@ -369,10 +369,10 @@ test('a model that speaks up between questions is not heard, and the next questi
   subject.say('Are you still there?');
   subject.sound(500);
   const next = subject.lane.ask({ text: 'Two' });
-  await turnOfEvents();
+  await settle();
   assert.deepEqual(subject.seen.typed, ['One']);
   subject.clock.advance(1500);
-  await turnOfEvents();
+  await settle();
   assert.deepEqual(subject.seen.typed, ['One', 'Two']);
   assert.ok(gain.value > 0);
   subject.say('Two it is.');

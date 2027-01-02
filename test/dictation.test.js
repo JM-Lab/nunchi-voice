@@ -129,3 +129,15 @@ test('a browser that cannot recognize the microphone it is given has no button',
   delete globalThis.SpeechRecognition.available;
   assert.equal(talkWith().button.hidden, true);
 });
+
+test('a microphone that opens after the recording was dropped is let go at once', async () => {
+  let allow;
+  const talk = talkWith({ openMicrophone: () => new Promise((resolve) => (allow = resolve)) });
+  await talk.press();
+  assert.deepEqual(talk.holds, [false, true]);
+  talk.dictation.drop();
+  allow(await fake.openMicrophone());
+  await settle();
+  assert.equal(fake.microphones[0].isStopped, true);
+  assert.deepEqual([fake.recognitions.length, talk.hint.hidden, talk.holds.at(-1)], [0, true, false]);
+});
