@@ -1,6 +1,8 @@
 import { MAX_HISTORY_RECORDS } from '../storage/history-store.js';
+import { setWords } from '../ui/dom.js';
 import { renderHistoryPanel } from '../ui/history-panel.js';
 import { labelWithIcon } from '../ui/icons.js';
+import { onRewrite } from '../ui/words.js';
 
 export function createHistoryDrawer({ parts, translate, historyStore, shown, formatDate, engineLabel, isSessionActive, onOpenRecord, onShowAll }) {
   let confirmingClear = false;
@@ -51,11 +53,12 @@ export function createHistoryDrawer({ parts, translate, historyStore, shown, for
   }
 
   function renderToggle() {
-    parts.historyToggle.replaceChildren(...labelWithIcon('clock', translate('history.title'), { textHidden: true }));
-    parts.historyToggle.title = translate('history.title');
+    parts.historyToggle.replaceChildren(...labelWithIcon('clock', () => translate('history.title'), { textHidden: true }));
+    setWords(parts.historyToggle, 'title', () => translate('history.title'));
     parts.historyToggle.hidden = !shown;
   }
 
+  onRewrite(parts.history, 'drawer', () => parts.history.childNodes.length && render());
   parts.historyToggle.addEventListener('click', () => setOpen(parts.history.hidden));
 
   return { render, renderToggle, setOpen };

@@ -43,7 +43,7 @@ export function createProfileEditor({
 
   function showSettingsTwin() {
     const twin = editing.others.find(({ settings }) => hasSameSettings(settings, editing.setup.snapshot()));
-    dialog.showNote(twin ? translate('compare.sameSettings', { name: twin.name }) : '');
+    dialog.showNote(twin ? () => translate('compare.sameSettings', { name: twin.name }) : '');
   }
 
   function noteEdited({ isPreset = false } = {}) {
@@ -120,7 +120,7 @@ export function createProfileEditor({
   function confirm() {
     const name = dialogElement.querySelector(`#${idFor('profile-name')}`).value.trim();
     if (!name) {
-      dialog.refuseName(translate('compare.profileNameEmpty'));
+      dialog.refuseName(() => translate('compare.profileNameEmpty'));
       return;
     }
     const { profile, setup } = editing;

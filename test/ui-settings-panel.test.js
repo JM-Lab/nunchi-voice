@@ -190,19 +190,23 @@ test('presets sit above the platform, apply when chosen, and saving hands the se
 test('saving asks for a name in place, which enter hands on and escape or the close button drops', () => {
   const { container, calls } = render({
     presets: [{ id: 'calm', name: 'Calm' }],
-    namingPreset: true,
+    typedPresetName: 'Pi',
+    onPresetType: (name) => calls.push(['type', name]),
     onPresetSave: () => {},
     onPresetName: (name) => calls.push(['name', name]),
     onPresetNameCancel: () => calls.push(['cancel']),
   });
   const form = container.querySelector('form');
   assert.equal(findByText(container, 'button', 'Save these settings as a preset').getAttribute('aria-expanded'), 'true');
-  container.querySelector('#preset-name').value = 'Pirate';
+  const nameInput = container.querySelector('#preset-name');
+  assert.equal(nameInput.value, 'Pi', 'what was typed is still there when the panel is drawn again');
+  nameInput.value = 'Pirate';
+  nameInput.dispatch('input');
   form.dispatch('submit', { preventDefault: () => {} });
   form.dispatch('keydown', { key: 'Escape', stopPropagation: () => {} });
   form.dispatch('keydown', { key: 'Enter', stopPropagation: () => {} });
   findByText(form, 'button', 'Cancel').dispatch('click');
-  assert.deepEqual(calls, [['name', 'Pirate'], ['cancel'], ['cancel']]);
+  assert.deepEqual(calls, [['type', 'Pirate'], ['name', 'Pirate'], ['cancel'], ['cancel']]);
   assert.equal(
     render({ presets: [{ id: 'calm', name: 'Calm' }], onPresetSave: () => {} }).container.querySelector('form'),
     null,

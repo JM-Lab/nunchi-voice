@@ -177,11 +177,13 @@ function keyStatus(props) {
 }
 
 function presetNameForm(props) {
-  const { translate, idFor, onPresetName, onPresetNameCancel } = props;
+  const { translate, idFor, typedPresetName, onPresetType, onPresetName, onPresetNameCancel } = props;
   const input = element('input', {
     id: idFor('preset-name'),
     type: 'text',
     maxLength: 60,
+    value: typedPresetName,
+    onInput: () => onPresetType(input.value),
     placeholder: translate('preset.namePlaceholder'),
     'aria-label': translate('preset.nameLabel'),
   });
@@ -206,7 +208,8 @@ function presetNameForm(props) {
 }
 
 function presetPicker(props) {
-  const { translate, presets, presetId, sessionActive, idFor, onPresetChoose, onPresetSave, onPresetDelete, namingPreset } = props;
+  const { translate, presets, presetId, sessionActive, idFor, onPresetChoose, onPresetSave, onPresetDelete, typedPresetName = null } = props;
+  const isNaming = typedPresetName !== null;
   if (!presets.length && !onPresetSave) return null;
   const presetSelect = presets.length
     ? element(
@@ -222,16 +225,14 @@ function presetPicker(props) {
         ],
       )
     : null;
-  const saveButton = onPresetSave
-    ? iconButton('save', translate('preset.save'), { onClick: onPresetSave, 'aria-expanded': String(Boolean(namingPreset)) })
-    : null;
+  const saveButton = onPresetSave ? iconButton('save', translate('preset.save'), { onClick: onPresetSave, 'aria-expanded': String(isNaming) }) : null;
   const deleteButton = onPresetDelete ? iconButton('trash', translate('preset.delete'), { onClick: onPresetDelete, disabled: sessionActive }) : null;
   const title = translate('preset.title');
   const label = presetSelect ? element('label', { for: idFor('preset') }, title) : element('span', { className: 'label' }, title);
   return element('div', { className: 'field preset-field' }, [
     labelRow(label, presets.length ? helpTip('preset', title, translate('preset.hint'), props) : null),
     element('div', { className: 'key-row' }, [presetSelect, deleteButton, saveButton]),
-    namingPreset && onPresetSave ? presetNameForm(props) : null,
+    isNaming && onPresetSave ? presetNameForm(props) : null,
   ]);
 }
 

@@ -5,7 +5,7 @@ const LANE_GAP_PX = 12;
 const HAND_SCROLLS = ['wheel', 'pointerdown', 'keydown'];
 
 export function createComparisonLanes(container, { translate, describeProfile, debugOf, actions, onAdd }) {
-  const tabs = element('div', { className: 'compare-tabs', role: 'group', 'aria-label': translate('compare.lanes') });
+  const tabs = element('div', { className: 'compare-tabs', role: 'group', 'aria-label': () => translate('compare.lanes') });
   const strip = element('div', { className: 'compare-lanes' });
   const emptyText = element('p');
   const firstAddButton = addProfileButton(translate, onAdd, 'primary');

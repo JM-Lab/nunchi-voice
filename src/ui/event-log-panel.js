@@ -1,7 +1,8 @@
-import { element } from './dom.js';
+import { element, setWords } from './dom.js';
 import { isPlainObject } from '../lib/plain-object.js';
 import { isQuietEntry, shortenLongStrings } from '../lib/raw-log.js';
 import { iconButton, labelWithIcon } from './icons.js';
+import { rewrite } from './words.js';
 
 const MAX_ROWS = 3000;
 const AUDIO_PREVIEW = { over: 96, keep: 24 };
@@ -47,12 +48,12 @@ export function createEventLogPanel(container, { translate, isSaved = false, kee
   const entries = [];
   const filters = { text: '', direction: 'all', hideAudio: true };
   const list = element('ol', { className: 'log-rows' });
-  const emptyNote = element('p', { className: 'empty' }, translate('log.empty'));
-  const copyButton = iconButton('copy', translate('log.copy'));
+  const emptyNote = element('p', { className: 'empty' }, () => translate('log.empty'));
+  const copyButton = iconButton('copy', () => translate('log.copy'));
 
   function showCopyState(iconName, label) {
     copyButton.replaceChildren(...labelWithIcon(iconName, label, { textHidden: true }));
-    copyButton.title = label;
+    setWords(copyButton, 'title', label);
   }
 
   function matches(entry) {
@@ -116,6 +117,7 @@ export function createEventLogPanel(container, { translate, isSaved = false, kee
   function reset() {
     entries.length = 0;
     list.replaceChildren();
+    rewrite(emptyNote);
     list.before(emptyNote);
   }
 
@@ -127,8 +129,8 @@ export function createEventLogPanel(container, { translate, isSaved = false, kee
           () => false,
         )
       : false;
-    showCopyState(copied ? 'check' : 'copy', translate(copied ? 'log.copied' : 'log.copyFailed'));
-    setTimeout(() => showCopyState('copy', translate('log.copy')), COPIED_NOTE_MS);
+    showCopyState(copied ? 'check' : 'copy', () => translate(copied ? 'log.copied' : 'log.copyFailed'));
+    setTimeout(() => showCopyState('copy', () => translate('log.copy')), COPIED_NOTE_MS);
   });
 
   const hideAudioCheck = element('label', { className: 'inline-check' }, [
@@ -140,12 +142,12 @@ export function createEventLogPanel(container, { translate, isSaved = false, kee
         refreshVisibility();
       },
     }),
-    translate('log.hideAudio'),
+    () => translate('log.hideAudio'),
   ]);
   const toolbar = element('div', { className: 'log-toolbar' }, [
     element('input', {
       type: 'search',
-      placeholder: translate('log.filter'),
+      placeholder: () => translate('log.filter'),
       onInput: (event) => {
         filters.text = event.target.value.trim().toLowerCase();
         refreshVisibility();
@@ -160,15 +162,20 @@ export function createEventLogPanel(container, { translate, isSaved = false, kee
         },
       },
       [
-        element('option', { value: 'all' }, translate('log.directionAll')),
-        element('option', { value: 'client' }, translate('log.directionClient')),
-        element('option', { value: 'server' }, translate('log.directionServer')),
+        element('option', { value: 'all' }, () => translate('log.directionAll')),
+        element('option', { value: 'client' }, () => translate('log.directionClient')),
+        element('option', { value: 'server' }, () => translate('log.directionServer')),
       ],
     ),
     keepsQuiet ? hideAudioCheck : null,
-    element('div', { className: 'log-actions' }, [copyButton, isSaved ? null : iconButton('trash', translate('log.clear'), { onClick: reset })]),
+    element('div', { className: 'log-actions' }, [copyButton, isSaved ? null : iconButton('trash', () => translate('log.clear'), { onClick: reset })]),
   ]);
 
-  container.replaceChildren(element('h2', {}, translate('log.title')), toolbar, emptyNote, list);
+  container.replaceChildren(
+    element('h2', {}, () => translate('log.title')),
+    toolbar,
+    emptyNote,
+    list,
+  );
   return { append, add, reset, scrollToEnd };
 }

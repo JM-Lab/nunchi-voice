@@ -5,21 +5,21 @@ import { createSessionList } from './session-list.js';
 
 export function createSessionsPanel(container, { translate, formatDate, maxRecords, onToggle, onSearch, onOnlyErrors, onMore, clearing }) {
   const status = element('span', { className: 'sessions-status', role: 'status' });
-  const onlyErrorsButton = element('button', { type: 'button', className: 'ghost', onClick: onOnlyErrors }, translate('sessions.onlyErrors'));
-  const goneNote = element('p', { className: 'hint strong' }, translate('sessions.gone'));
+  const onlyErrorsButton = element('button', { type: 'button', className: 'ghost', onClick: onOnlyErrors }, () => translate('sessions.onlyErrors'));
+  const goneNote = element('p', { className: 'hint strong' }, () => translate('sessions.gone'));
   const rows = element('ol', { className: 'sessions' });
-  const noMatch = element('p', { className: 'hint' }, translate('sessions.none'));
-  const moreButton = element('button', { type: 'button', className: 'ghost', onClick: onMore }, translate('sessions.more'));
+  const noMatch = element('p', { className: 'hint' }, () => translate('sessions.none'));
+  const moreButton = element('button', { type: 'button', className: 'ghost', onClick: onMore }, () => translate('sessions.more'));
   const clearBox = element('div', { className: 'usage-actions' });
   const list = createSessionList(rows, { translate, formatDate, onToggle });
 
   container.replaceChildren(
-    element('div', { className: 'usage-head' }, [element('h2', {}, translate('sessions.title')), status]),
+    element('div', { className: 'usage-head' }, [element('h2', {}, () => translate('sessions.title')), status]),
     element('div', { className: 'sessions-toolbar' }, [
       element('input', {
         type: 'search',
-        placeholder: translate('sessions.search'),
-        'aria-label': translate('sessions.search'),
+        placeholder: () => translate('sessions.search'),
+        'aria-label': () => translate('sessions.search'),
         onInput: (event) => onSearch(event.target.value),
       }),
       onlyErrorsButton,
@@ -28,7 +28,7 @@ export function createSessionsPanel(container, { translate, formatDate, maxRecor
     rows,
     noMatch,
     moreButton,
-    element('p', { className: 'hint' }, translate('sessions.notice', { count: countText(maxRecords) })),
+    element('p', { className: 'hint' }, () => translate('sessions.notice', { count: countText(maxRecords) })),
     clearBox,
   );
 

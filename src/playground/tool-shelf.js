@@ -9,6 +9,7 @@ import { createServerScreen } from './server-screen.js';
 const loadBundledInspector = () => import('./inspector.js');
 const SAMPLE_TOOLS_ID = 'sample';
 const PAGE_TOOLS_ID = 'page';
+const OUR_LABELS = { [SAMPLE_TOOLS_ID]: 'tools.sample', [PAGE_TOOLS_ID]: 'tools.page' };
 const BAD_ARGUMENTS = 'The arguments of this tool call were not a JSON object.';
 
 function readPageTools(candidates) {
@@ -52,6 +53,10 @@ export function createToolShelf({
 
   function sourceOf(sourceId) {
     return proxy.sources().find((source) => source.id === sourceId) ?? null;
+  }
+
+  function labelOf({ id, label }) {
+    return Object.hasOwn(OUR_LABELS, id) ? translate(OUR_LABELS[id]) : label;
   }
 
   function offered({ connectionMode }) {
@@ -143,7 +148,7 @@ export function createToolShelf({
       ...call,
       ...approvals.get(callId),
       isQuestionOpen: spoken.isOpen(callId),
-      sourceLabel: source?.label ?? '',
+      sourceLabel: source ? () => labelOf(source) : '',
       isServerTool: source?.kind === 'mcp',
     });
   }
@@ -186,15 +191,15 @@ export function createToolShelf({
   }
 
   const ownTools = readPageTools(pageTools);
-  if (ownTools.length) proxy.addTools(PAGE_TOOLS_ID, ownTools, { label: translate('tools.page') });
-  if (hasSampleTools) proxy.addTools(SAMPLE_TOOLS_ID, createSampleTools(), { label: translate('tools.sample'), approval: 'hint', enabled: false });
+  if (ownTools.length) proxy.addTools(PAGE_TOOLS_ID, ownTools);
+  if (hasSampleTools) proxy.addTools(SAMPLE_TOOLS_ID, createSampleTools(), { approval: 'hint', enabled: false });
   proxy.on('change', onChange);
   proxy.on('call', noteCall);
 
   return {
     servers,
     acceptsServers,
-    sources: proxy.sources,
+    sources: () => proxy.sources().map((source) => ({ ...source, label: labelOf(source) })),
     entries: proxy.entries,
     offered,
     changeSource: proxy.setSource,

@@ -74,6 +74,7 @@ test('the screen mounts quietly: no sharing, icons, history, page address, link 
     openFirst: false,
     clientInfo: { name: 'host', version: '1' },
     lang: 'ko',
+    ui: {},
   });
   assert.equal(element.stylesheets[0].href, 'https://cdn.example.test/mcp-inspector.css');
   assert.equal(element.attributes.get('data-mcpi-theme'), 'dark');

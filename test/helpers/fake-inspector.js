@@ -5,7 +5,7 @@ function createFakeServer(details) {
 export function createFakeInspector(serverDetails = []) {
   const servers = serverDetails.map(createFakeServer);
   const requests = [];
-  const mounted = { options: null, destroyed: false, opened: [], connected: [], traces: [] };
+  const mounted = { options: null, destroyed: false, opened: [], connected: [], traces: [], languages: [] };
   let root = null;
   let connectedState = 'connected';
   let answerRequest = async (toolName, args) => ({ content: [{ type: 'text', text: `${toolName} ${JSON.stringify(args)}` }] });
@@ -36,6 +36,7 @@ export function createFakeInspector(serverDetails = []) {
         requestOptions.onTrace?.({ events: [{ type: 'http', seq: requests.length }] });
         return answerRequest(params.name, params.arguments);
       },
+      setLang: (language) => mounted.languages.push([language, { ...options.ui }]),
       destroy: () => {
         mounted.destroyed = true;
       },
@@ -48,6 +49,7 @@ export function createFakeInspector(serverDetails = []) {
     return {
       el: `trace of ${trace.events.length}`,
       show: (seq) => view.shown.push(seq),
+      setLang: (language) => (view.options.lang = language),
       destroy: () => {
         view.destroyed = true;
       },

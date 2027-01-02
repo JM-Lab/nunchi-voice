@@ -54,7 +54,6 @@ function newFrame({ languages = ['en', 'ko'], hostTheme = null, aboutShown = tru
   const frame = createFrame({
     parts,
     translate,
-    language: 'en',
     languages,
     strings: {},
     preferences,
@@ -107,14 +106,10 @@ test('the about panel opens from its button and closes from inside', () => {
 });
 
 test('the language button asks for the next language, remembers it, and hides when there is only one', () => {
-  const { parts, frame, languageChanges, preferences } = newFrame();
+  const { parts, languageChanges, preferences } = newFrame();
   parts.languageToggle.dispatch('click');
   assert.deepEqual(languageChanges, ['ko']);
   assert.equal(preferences.read('language', ['en', 'ko']), 'ko');
-  frame.lockLanguage(true);
-  assert.equal(parts.languageToggle.disabled, true);
-  frame.lockLanguage(false);
-  assert.equal(parts.languageToggle.disabled, false);
   assert.equal(newFrame({ languages: ['en'] }).parts.languageToggle.hidden, true);
 });
 
@@ -448,8 +443,10 @@ test('the preset shelf lists built-in presets first, then the host presets it ca
 });
 
 test('choosing remembers the preset until it is forgotten or taken away', () => {
-  const shelf = createPresetShelf({ translate, hasPlatform: () => true, builtInShown: true, hostPresets: [hostPreset('mine')], carriedId: 'mine' });
-  assert.equal(shelf.chosenId(), 'mine', 'the choice is carried across a language switch');
+  const shelf = createPresetShelf({ translate, hasPlatform: () => true, builtInShown: true, hostPresets: [hostPreset('mine')] });
+  shelf.choose('mine');
+  shelf.respeak();
+  assert.equal(shelf.chosenId(), 'mine', 'the choice stays when the language changes');
   assert.equal(shelf.chosenIsSaved(), true);
   assert.equal(shelf.choose('nothing'), null);
   assert.equal(shelf.chosenId(), 'mine', 'an unknown preset changes nothing');
@@ -461,9 +458,9 @@ test('choosing remembers the preset until it is forgotten or taken away', () => 
   shelf.choose('mine');
   shelf.fill([]);
   assert.equal(shelf.chosenId(), null, 'a preset the host removed is no longer chosen');
-  assert.equal(shelf.isNaming(), false);
-  shelf.setNaming(true);
-  assert.equal(shelf.isNaming(), true);
+  assert.equal(shelf.typedName(), null);
+  shelf.typeName('Mi');
+  assert.equal(shelf.typedName(), 'Mi');
 });
 
 test('a preset the host has just saved becomes the chosen one, by its name', () => {

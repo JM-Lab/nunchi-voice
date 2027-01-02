@@ -4,7 +4,7 @@ import { createServerScreen } from '../src/playground/server-screen.js';
 
 function screenWith(sources) {
   const proxy = { mountServers: async () => ({}), sources: () => sources };
-  return createServerScreen({ proxy, element: {}, options: {}, theme: 'light' });
+  return createServerScreen({ proxy, element: {}, options: {}, speech: () => ({ lang: 'en', ui: {} }), theme: 'light' });
 }
 
 test('a sign-in that comes back finds its server, also one that is switched off for the voice', async () => {

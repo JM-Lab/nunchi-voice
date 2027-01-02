@@ -28,6 +28,7 @@ import { element, focusedIn } from '../ui/dom.js';
 import { createFold } from '../ui/fold.js';
 import { MIDDLE_DOT, messageText, secondsText } from '../ui/format.js';
 import { createSplitHandle, shareWithin } from '../ui/split-handle.js';
+import { onRewrite, rewrite, wordsOf } from '../ui/words.js';
 import { createComparisonLane } from './comparison-lane.js';
 import { createComparisonLibrary } from './comparison-library.js';
 import { createComparisonRunner } from './comparison-runner.js';
@@ -62,26 +63,26 @@ export function createComparisonScreen({
   now = Date.now,
   clock = systemClock,
 }) {
-  const view = { runId: null, ownRunId: null, noticeText: '', problemText: '' };
+  const view = { runId: null, ownRunId: null, notice: '', problem: '' };
   const debugs = new Map();
   const openByHand = { debug: null, report: null };
   const shares = keptShares();
-  let sampledFor = null;
+  let sample = { comparisonId: null, text: null };
   let audio = null;
   let wasBusy = false;
   let afterKey = null;
   let draftPhase = 'typing';
 
   const headPart = element('div', { className: 'compare-head' });
-  const keptNote = element('p', { className: 'compare-kept', role: 'status' }, translate('compare.notKept'));
-  const runNote = element('p', { className: 'compare-run-note', role: 'status' }, translate('compare.viewingRun'));
+  const keptNote = element('p', { className: 'compare-kept', role: 'status' }, () => translate('compare.notKept'));
+  const runNote = element('p', { className: 'compare-run-note', role: 'status' }, () => translate('compare.viewingRun'));
   const lanesPart = element('div', { className: 'compare-lanes-area' });
   const composerPart = element('div', { className: 'composer-area' });
   const reportBody = element('div', { className: 'compare-report-body' });
   const reportPart = createFold(
     {
       iconName: 'columns',
-      label: translate('compare.report'),
+      label: () => translate('compare.report'),
       className: 'compare-report',
       part: 'comparison-report',
       onToggle: (isOpen) => keepOpen('report', isOpen),
@@ -89,7 +90,7 @@ export function createComparisonScreen({
     [reportBody],
   );
   const reportHandle = createSplitHandle({
-    label: translate('compare.resizeReport'),
+    label: () => translate('compare.resizeReport'),
     resized: () => reportPart,
     onResize: (share) => resize('report', share),
     onSettled: keepShares,
@@ -104,7 +105,7 @@ export function createComparisonScreen({
     onResult: ({ turn, profile, result }) => change(recordResult(library.current(), view.ownRunId, { turnId: turn.id, profileId: profile.id, result })),
     onChange: showProgress,
     onIdleEnd: () => {
-      view.noticeText = translate('compare.idleEnded');
+      view.notice = () => translate('compare.idleEnded');
       render();
     },
     clock,
@@ -119,7 +120,7 @@ export function createComparisonScreen({
     onNew: () => switchTo(library.startNew),
     onCopy: async () => {
       await switchTo(library.copyCurrent);
-      view.noticeText = translate('compare.copied');
+      view.notice = () => translate('compare.copied');
       render();
     },
     onDelete: () => switchTo(library.removeCurrent),
@@ -131,7 +132,7 @@ export function createComparisonScreen({
   });
   const lanes = createComparisonLanes(lanesPart, {
     translate,
-    describeProfile: ({ name, settings }) => [adapterLabel(settings.adapterId), settings.model].filter((part) => part !== name).join(MIDDLE_DOT),
+    describeProfile: (profile) => () => engineLine(profile),
     debugOf,
     onAdd: () => editor.open({ settings: currentSettings(), others: library.current().profiles }),
     actions: {
@@ -151,14 +152,14 @@ export function createComparisonScreen({
     translate,
     onSend: send,
     onRecord: () => {
-      view.problemText = '';
+      view.problem = '';
       if (isSample()) draft.write('');
       draft.record();
     },
     onStopRecording: () => draft.finish(),
     onDropClip: () => draft.clear(),
     onDraft: (text) => {
-      view.problemText = '';
+      view.problem = '';
       draft.write(text);
     },
     onStop: () => asker.stop(),
@@ -208,19 +209,25 @@ export function createComparisonScreen({
 
   const hasRoom = () => container.clientWidth >= ONE_LANE_WIDTH;
   const isDemo = () => connectionMode() === 'mock';
-  const isSample = () => draft.current().text === translate('compare.demoQuestion');
+  const isSample = () => draft.current().text === sample.text;
+
+  function engineLine({ name, settings }) {
+    return [adapterLabel(settings.adapterId), settings.model].filter((part) => part !== name).join(MIDDLE_DOT);
+  }
+
+  function writeSample(comparisonId) {
+    sample = { comparisonId, text: translate('compare.demoQuestion') };
+    draft.write(sample.text);
+  }
 
   function offerSample() {
     const { id, turns } = library.current();
     const { text, clip, phase } = draft.current();
     const isWanted = isDemo() && !turns.length;
-    if (isWanted && sampledFor !== id && !text && !clip && phase === 'typing') {
-      sampledFor = id;
-      draft.write(translate('compare.demoQuestion'));
-    }
-    if (isDemo() || sampledFor !== id) return;
-    sampledFor = null;
+    if (isWanted && sample.comparisonId !== id && !text && !clip && phase === 'typing') writeSample(id);
+    if (isDemo() || sample.comparisonId !== id) return;
     if (isSample()) draft.write('');
+    sample = { comparisonId: null, text: null };
   }
 
   function isOpen(name) {
@@ -303,22 +310,22 @@ export function createComparisonScreen({
     return saved ? decodeClip(context, saved.bytes) : null;
   }
 
-  function refuse(text) {
-    view.problemText = text;
+  function refuse(words) {
+    view.problem = words;
     renderComposer();
     return null;
   }
 
   function readyProfiles(tryAgain) {
     const known = library.current().profiles.filter((profile) => !isMissing(profile));
-    if (!library.current().profiles.length) return refuse(translate('compare.needProfile'));
-    if (!known.length) return refuse(translate('compare.noneCanAnswer'));
+    if (!library.current().profiles.length) return refuse(() => translate('compare.needProfile'));
+    if (!known.length) return refuse(() => translate('compare.noneCanAnswer'));
     if (isDemo()) return known;
     for (const profile of known) {
       const { platform, adapter } = engineOf(profile);
-      if (credentials.needsServer(platform.id, adapter)) return refuse(translate('error.needsServer', { engine: translate(adapter.labelKey) }));
+      if (credentials.needsServer(platform.id, adapter)) return refuse(() => translate('error.needsServer', { engine: translate(adapter.labelKey) }));
       if (credentials.has(platform.id)) continue;
-      if (!credentials.keyState(platform.id).canEdit) return refuse(translate('error.noHostKey', { platform: translate(platform.labelKey) }));
+      if (!credentials.keyState(platform.id).canEdit) return refuse(() => translate('error.noHostKey', { platform: translate(platform.labelKey) }));
       afterKey = tryAgain;
       askForKey({ platform, returnFocus: composer.focus, isForQuestion: true });
       return null;
@@ -337,8 +344,8 @@ export function createComparisonScreen({
     answering = profiles;
     view.ownRunId = currentRun().id;
     view.runId = null;
-    view.noticeText = '';
-    view.problemText = '';
+    view.notice = '';
+    view.problem = '';
     await asker.ask({ turns, profiles });
     render();
   }
@@ -347,7 +354,7 @@ export function createComparisonScreen({
     const { text, clip, phase } = draft.current();
     if (asker.isBusy() || phase !== 'typing') return;
     if (!text.trim()) {
-      refuse(translate('compare.emptyQuestion'));
+      refuse(() => translate('compare.emptyQuestion'));
       return;
     }
     const profiles = readyProfiles(send);
@@ -378,7 +385,7 @@ export function createComparisonScreen({
     const isOnlyRenamed = profile !== null && hasSameSettings(profile.settings, settings);
     const saved = { id: isOnlyRenamed ? profile.id : newId(), name, settings };
     if (profile && !isOnlyRenamed) asker.retireLane(profile.id);
-    Object.assign(view, { runId: null, problemText: '' });
+    Object.assign(view, { runId: null, problem: '' });
     change(profile ? replaceProfile(library.current(), profile.id, saved) : addProfile(library.current(), saved));
     lanes.show(saved.id, { takesFocus: true });
   }
@@ -391,7 +398,7 @@ export function createComparisonScreen({
       presets().map((preset) => preset.name),
     );
     onSavePreset({ ...setup.snapshot(), name, keepsModel: true });
-    view.noticeText = translate('compare.presetSaved', { name });
+    view.notice = () => translate('compare.presetSaved', { name });
     renderComposer();
   }
 
@@ -399,7 +406,7 @@ export function createComparisonScreen({
     if (asker.isBusy()) return;
     asker.retireLanes();
     draft.clear();
-    Object.assign(view, { runId: null, noticeText: '', problemText: '' });
+    Object.assign(view, { runId: null, notice: '', problem: '' });
     await choose();
     render();
   }
@@ -441,7 +448,7 @@ export function createComparisonScreen({
 
   function statusText() {
     const current = asker.current();
-    if (!current) return view.noticeText;
+    if (!current) return wordsOf(view.notice);
     if (!current.profile) return translate('compare.starting');
     return translate('compare.progress', {
       turn: library.current().turns.findIndex(({ id }) => id === current.turn.id) + 1,
@@ -462,7 +469,7 @@ export function createComparisonScreen({
     const current = draft.current();
     const { text, clip, partial, phase, problemKey, canListen } = current;
     const hint = hintText(current);
-    const problem = view.problemText || (problemKey ? messageText(problemKey, translate) : '');
+    const problem = wordsOf(view.problem) || (problemKey ? messageText(problemKey, translate) : '');
     composer.update({
       draft: text,
       clipText: clip ? secondsText(clip.durationMs, translate, 1) : '',
@@ -541,6 +548,15 @@ export function createComparisonScreen({
     scrollPart.dataset.report = hasReport ? (reportPart.open ? 'open' : 'folded') : 'none';
   }
 
+  function respeak() {
+    if (!library.current()) return;
+    library.renameBlank();
+    if (isSample()) writeSample(sample.comparisonId);
+    for (const { parts } of debugs.values()) parts.forEach(rewrite);
+    render();
+    editor.render();
+  }
+
   function leave() {
     editor.close();
     draft.dropRecording();
@@ -551,6 +567,7 @@ export function createComparisonScreen({
   }
 
   showShares();
+  onRewrite(container, 'screen', respeak);
   return {
     open: async (comparisonId) => {
       await library.open(comparisonId);
@@ -562,7 +579,7 @@ export function createComparisonScreen({
     continueAfterKey: () => afterKey(),
     changeConnection: () => {
       asker.retireLanes();
-      view.problemText = '';
+      view.problem = '';
       render();
     },
     isBusy: asker.isBusy,

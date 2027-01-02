@@ -80,6 +80,9 @@ export function createComparisonLibrary({ store, translate, newId, now, onChange
     startNew: () => {
       current = blank();
     },
+    renameBlank: () => {
+      if (!find(current.id)) current = { ...current, name: defaultName() };
+    },
     current: () => current,
     find,
     list: () => (find(current.id) ? comparisons : [current, ...comparisons]),

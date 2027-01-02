@@ -1,5 +1,6 @@
-import { element } from './dom.js';
+import { element, setWords } from './dom.js';
 import { labelWithIcon } from './icons.js';
+import { say } from './words.js';
 
 function looksLikeAnotherKey(value, prefixes = []) {
   return Boolean(value) && prefixes.length > 0 && !prefixes.some((prefix) => value.startsWith(prefix));
@@ -11,7 +12,7 @@ export function createKeyDialog(dialog, { translate, idFor, onSave, onClear, onC
   const reasonId = idFor('key-reason');
   const title = element('h2', { id: titleId });
   const reasonLine = element('p', { id: reasonId, className: 'key-reason' });
-  const keyPageLink = element('a', { className: 'key-page', target: '_blank', rel: 'noopener noreferrer' }, translate('settings.getKey'));
+  const keyPageLink = element('a', { className: 'key-page', target: '_blank', rel: 'noopener noreferrer' }, () => translate('settings.getKey'));
   const destination = element('p', { className: 'hint key-destination' });
   const input = element('input', {
     id: inputId,
@@ -28,10 +29,14 @@ export function createKeyDialog(dialog, { translate, idFor, onSave, onClear, onC
   const clearButton = element(
     'button',
     { type: 'button', className: 'ghost key-clear', onClick: () => onClear() },
-    labelWithIcon('trash', translate('settings.clearKey')),
+    labelWithIcon('trash', () => translate('settings.clearKey')),
   );
-  const cancelButton = element('button', { type: 'button', className: 'ghost', onClick: () => onCancel() }, translate('control.cancel'));
-  const saveButton = element('button', { type: 'button', className: 'primary', onClick: save }, labelWithIcon('check', translate('key.save')));
+  const cancelButton = element('button', { type: 'button', className: 'ghost', onClick: () => onCancel() }, () => translate('control.cancel'));
+  const saveButton = element(
+    'button',
+    { type: 'button', className: 'primary', onClick: save },
+    labelWithIcon('check', () => translate('key.save')),
+  );
   let current = null;
   let closeEventsFromCode = 0;
 
@@ -41,7 +46,7 @@ export function createKeyDialog(dialog, { translate, idFor, onSave, onClear, onC
   dialog.replaceChildren(
     element('div', { className: 'key-head' }, [title, keyPageLink]),
     reasonLine,
-    element('label', { for: inputId, className: 'visually-hidden' }, translate('key.inputLabel')),
+    element('label', { for: inputId, className: 'visually-hidden' }, () => translate('key.inputLabel')),
     input,
     warning,
     destination,
@@ -66,31 +71,30 @@ export function createKeyDialog(dialog, { translate, idFor, onSave, onClear, onC
   });
 
   function showPrefixWarning() {
-    const value = input.value.trim();
-    warning.textContent = looksLikeAnotherKey(value, current.platform.keyPrefixes)
-      ? translate('key.prefixWarning', { platform: current.platformLabel, prefixes: current.platform.keyPrefixes.join(', ') })
-      : '';
+    const { platform } = current;
+    const warningText = () => translate('key.prefixWarning', { platform: translate(platform.labelKey), prefixes: platform.keyPrefixes.join(', ') });
+    say(warning, looksLikeAnotherKey(input.value.trim(), platform.keyPrefixes) ? warningText : '');
   }
 
   function save() {
     const value = input.value.trim();
     if (!value && !current.hasKey) {
-      warning.textContent = translate('key.empty');
+      say(warning, () => translate('key.empty'));
       input.focus?.();
       return;
     }
     onSave({ value });
   }
 
-  function open({ platform, platformLabel, hasKey, reason = '', returnFocus = null }) {
-    current = { platform, platformLabel, hasKey, returnFocus };
-    title.textContent = translate('settings.apiKey', { platform: platformLabel });
-    reasonLine.textContent = reason;
+  function open({ platform, hasKey, reason = '', returnFocus = null }) {
+    current = { platform, hasKey, returnFocus };
+    say(title, () => translate('settings.apiKey', { platform: translate(platform.labelKey) }));
+    say(reasonLine, reason);
     reasonLine.hidden = !reason;
     keyPageLink.setAttribute('href', platform.keyPageUrl);
-    destination.textContent = translate('key.destination', { platform: platformLabel });
+    say(destination, () => translate('key.destination', { platform: translate(platform.labelKey) }));
     input.value = '';
-    input.placeholder = hasKey ? translate('key.replacePlaceholder') : platform.keyPlaceholder;
+    setWords(input, 'placeholder', hasKey ? () => translate('key.replacePlaceholder') : platform.keyPlaceholder);
     warning.textContent = '';
     clearButton.hidden = !hasKey;
     if (!dialog.open) dialog.showModal();
@@ -108,8 +112,8 @@ export function createKeyDialog(dialog, { translate, idFor, onSave, onClear, onC
     (typeof returnFocus === 'function' ? returnFocus() : returnFocus)?.focus?.();
   }
 
-  function warn(text) {
-    warning.textContent = text;
+  function warn(words) {
+    say(warning, words);
   }
 
   return { open, close, warn, isOpen: () => dialog.open };

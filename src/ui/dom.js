@@ -1,9 +1,13 @@
+import { live, liveText, onRewrite } from './words.js';
+
 const ATTRIBUTE_ONLY = new Set(['list', 'for', 'role']);
 
 function applyProperty(node, name, value) {
   if (value === undefined || value === null || value === false) return;
   if (name.startsWith('on') && typeof value === 'function') {
     node.addEventListener(name.slice(2).toLowerCase(), value);
+  } else if (typeof value === 'function') {
+    live(node, name, () => applyProperty(node, name, value()));
   } else if (name === 'className') {
     node.className = value;
   } else if (name === 'dataset') {
@@ -15,12 +19,18 @@ function applyProperty(node, name, value) {
   }
 }
 
+export function setWords(node, name, words) {
+  onRewrite(node, name, null);
+  applyProperty(node, name, words);
+}
+
 export function element(tagName, properties = {}, children = []) {
   const node = document.createElement(tagName);
   for (const [name, value] of Object.entries(properties)) applyProperty(node, name, value);
   for (const child of [children].flat()) {
     if (child === null || child === undefined || child === false) continue;
-    node.append(child instanceof Node ? child : String(child));
+    if (typeof child === 'function') node.append(liveText(child));
+    else node.append(child instanceof Node ? child : String(child));
   }
   return node;
 }

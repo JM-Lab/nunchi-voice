@@ -51,7 +51,8 @@ export function createComparisonLaneCard({ translate, profile, detail, debug, ac
   const phaseBadge = element('span', { className: 'state' });
   const body = element('div', { className: 'compare-lane-body', tabIndex: 0, role: 'group', 'aria-label': name });
   const totals = element('span', { className: 'compare-totals' });
-  const action = (iconName, labelKey, onClick) => (onClick ? iconButton(iconName, translate(labelKey, { name }), { onClick: () => onClick(profile) }) : null);
+  const action = (iconName, labelKey, onClick) =>
+    onClick ? iconButton(iconName, () => translate(labelKey, { name }), { onClick: () => onClick(profile) }) : null;
   const editButton = action('pencil', 'compare.editProfile', actions.onEdit);
   const talkButton = action('chat', 'compare.openInTalk', actions.onOpenInTalk);
   const presetButton = action('save', 'compare.saveAsPreset', actions.onSaveAsPreset);
@@ -109,5 +110,9 @@ export function createComparisonLaneCard({ translate, profile, detail, debug, ac
 }
 
 export function addProfileButton(translate, onClick, className) {
-  return element('button', { type: 'button', className, onClick }, labelWithIcon('plus', translate('compare.addProfile')));
+  return element(
+    'button',
+    { type: 'button', className, onClick },
+    labelWithIcon('plus', () => translate('compare.addProfile')),
+  );
 }

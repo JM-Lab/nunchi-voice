@@ -4,8 +4,14 @@ import { iconButton, labelWithIcon } from './icons.js';
 export function createComparisonHead(container, { translate, idFor, onChoose, onRename, onNew, onCopy, onDelete, onDisconnect }) {
   const disconnectButton = element(
     'button',
-    { type: 'button', className: 'primary compare-disconnect', title: translate('compare.disconnect'), dataset: { active: 'true' }, onClick: onDisconnect },
-    labelWithIcon('plug', translate('compare.disconnect')),
+    {
+      type: 'button',
+      className: 'primary compare-disconnect',
+      title: () => translate('compare.disconnect'),
+      dataset: { active: 'true' },
+      onClick: onDisconnect,
+    },
+    labelWithIcon('plug', () => translate('compare.disconnect')),
   );
   let mode = 'choosing';
   let shown = null;
@@ -21,18 +27,18 @@ export function createComparisonHead(container, { translate, idFor, onChoose, on
     return [
       element(
         'select',
-        { id: idFor('comparison'), 'aria-label': translate('compare.test'), disabled: isLocked, onChange: (event) => onChoose(event.target.value) },
+        { id: idFor('comparison'), 'aria-label': () => translate('compare.test'), disabled: isLocked, onChange: (event) => onChoose(event.target.value) },
         comparisons.map(({ id, name }) => element('option', { value: id, selected: id === current.id }, name)),
       ),
-      iconButton('pencil', translate('compare.rename'), { onClick: () => setMode('naming') }),
-      iconButton('plus', translate('compare.new'), { disabled: isLocked, onClick: onNew }),
-      iconButton('copy', translate('compare.copy'), { disabled: isLocked, onClick: onCopy }),
-      iconButton('trash', translate('compare.delete'), { disabled: isLocked, onClick: () => setMode('deleting') }),
+      iconButton('pencil', () => translate('compare.rename'), { onClick: () => setMode('naming') }),
+      iconButton('plus', () => translate('compare.new'), { disabled: isLocked, onClick: onNew }),
+      iconButton('copy', () => translate('compare.copy'), { disabled: isLocked, onClick: onCopy }),
+      iconButton('trash', () => translate('compare.delete'), { disabled: isLocked, onClick: () => setMode('deleting') }),
     ];
   }
 
   function naming({ current }) {
-    const input = element('input', { type: 'text', maxLength: 80, value: current.name, 'aria-label': translate('compare.nameLabel') });
+    const input = element('input', { type: 'text', maxLength: 80, value: current.name, 'aria-label': () => translate('compare.nameLabel') });
     return element(
       'form',
       {
@@ -52,10 +58,10 @@ export function createComparisonHead(container, { translate, idFor, onChoose, on
         input,
         element(
           'button',
-          { type: 'submit', className: 'icon-button', title: translate('preset.saveNamed') },
-          labelWithIcon('check', translate('preset.saveNamed'), { textHidden: true }),
+          { type: 'submit', className: 'icon-button', title: () => translate('preset.saveNamed') },
+          labelWithIcon('check', () => translate('preset.saveNamed'), { textHidden: true }),
         ),
-        iconButton('close', translate('control.cancel'), { onClick: () => setMode('choosing') }),
+        iconButton('close', () => translate('control.cancel'), { onClick: () => setMode('choosing') }),
       ],
     );
   }
@@ -66,13 +72,13 @@ export function createComparisonHead(container, { translate, idFor, onChoose, on
       onDelete();
     };
     return element('div', { className: 'confirm-row', role: 'alert' }, [
-      element('span', {}, translate('compare.confirmDelete', { name: current.name })),
+      element('span', {}, () => translate('compare.confirmDelete', { name: current.name })),
       element(
         'button',
         { type: 'button', className: 'danger', disabled: isLocked, onClick: confirm },
-        labelWithIcon('trash', translate('compare.deleteConfirmed')),
+        labelWithIcon('trash', () => translate('compare.deleteConfirmed')),
       ),
-      element('button', { type: 'button', className: 'ghost', onClick: () => setMode('choosing') }, translate('control.cancel')),
+      element('button', { type: 'button', className: 'ghost', onClick: () => setMode('choosing') }, () => translate('control.cancel')),
     ]);
   }
 

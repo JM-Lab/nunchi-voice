@@ -40,6 +40,7 @@ export function readOptions(options, defaultAssetBaseUrl) {
     fields: options.fields ?? {},
     initial: options.initial ?? null,
     presets: options.presets ?? [],
+    onLanguageChange: options.onLanguageChange ?? null,
     onSettingsChange: options.onSettingsChange ?? null,
     onSavePreset: options.onSavePreset ?? null,
     onDeletePreset: options.onDeletePreset ?? null,

@@ -93,6 +93,7 @@ export interface PlaygroundOptions {
   mcpRegistryUrl?: string | null;
   mcpOAuth?: { clientName?: string; clientMetadataUrl?: string } | null;
   toolSetup?: ProxySetupInput | null;
+  onLanguageChange?: (language: string) => void;
   onToolSetupChange?: (toolSetup: ProxySetup) => void;
   onSettingsChange?: (snapshot: SettingsSnapshot) => void;
   onSavePreset?: (snapshot: SavedPreset) => void;
@@ -105,6 +106,7 @@ export interface Playground {
   getSettings(): SettingsSnapshot;
   applySettings(snapshot: SettingsInput): boolean;
   openRecord(recordId: string): Promise<boolean>;
+  setLanguage(language: string): boolean;
   setPresets(presets: Preset[]): void;
   setPrices(given: GivenPrices | null): string[];
   getToolSetup(): ProxySetup | null;

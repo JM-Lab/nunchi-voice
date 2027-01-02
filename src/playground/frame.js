@@ -2,15 +2,15 @@ import { createTranslator } from '../i18n/index.js';
 import { DARK_SCHEME_QUERY, THEMES } from '../lib/layout.js';
 import { LICENSE_NAME, REPOSITORY_URL } from '../lib/meta.js';
 import { renderAboutPanel } from '../ui/about-panel.js';
-import { element } from '../ui/dom.js';
+import { element, setWords } from '../ui/dom.js';
 import { labelWithIcon } from '../ui/icons.js';
+import { live, say } from '../ui/words.js';
 
 const TAB_ICONS = { settings: 'sliders', conversation: 'chat', debug: 'activity' };
 
 export function createFrame({
   parts,
   translate,
-  language,
   languages,
   strings,
   preferences,
@@ -21,19 +21,22 @@ export function createFrame({
   onThemeChange,
   listening,
 }) {
-  const nextLanguage = languages[(languages.indexOf(language) + 1) % languages.length];
   let theme = preferences.read('theme', THEMES) ?? (THEMES.includes(hostTheme) ? hostTheme : null);
 
   function shownTheme() {
     return theme ?? (globalThis.matchMedia?.(DARK_SCHEME_QUERY).matches ? 'dark' : 'light');
   }
 
+  function nextLanguage() {
+    return languages[(languages.indexOf(translate.language) + 1) % languages.length];
+  }
+
   function renderTheme() {
     const dark = shownTheme() === 'dark';
-    const label = translate(dark ? 'theme.toLight' : 'theme.toDark');
+    const label = () => translate(dark ? 'theme.toLight' : 'theme.toDark');
     if (theme) parts.scope.dataset.theme = theme;
     parts.themeToggle.replaceChildren(...labelWithIcon(dark ? 'sun' : 'moon', label, { textHidden: true }));
-    parts.themeToggle.title = label;
+    setWords(parts.themeToggle, 'title', label);
     onThemeChange(shownTheme());
   }
 
@@ -44,8 +47,9 @@ export function createFrame({
   }
 
   function switchLanguage() {
-    preferences.write('language', nextLanguage);
-    onLanguageChange(nextLanguage);
+    const language = nextLanguage();
+    preferences.write('language', language);
+    onLanguageChange(language);
   }
 
   function setAboutOpen(open) {
@@ -59,9 +63,9 @@ export function createFrame({
   }
 
   function renderLanguageToggle() {
-    const nextLanguageName = createTranslator(nextLanguage, strings)('language.name');
+    const nextLanguageName = () => createTranslator(nextLanguage(), strings)('language.name');
     parts.languageToggle.replaceChildren(...labelWithIcon('globe', nextLanguageName));
-    parts.languageToggle.title = nextLanguageName;
+    setWords(parts.languageToggle, 'title', nextLanguageName);
     parts.languageToggle.hidden = languages.length < 2;
   }
 
@@ -76,17 +80,19 @@ export function createFrame({
             dataset: { tab },
             onClick: () => selectTab(tab),
           },
-          labelWithIcon(iconName, translate(`tab.${tab}`)),
+          labelWithIcon(iconName, () => translate(`tab.${tab}`)),
         ),
       ),
     );
   }
 
   function render() {
-    parts.scope.lang = language;
-    parts.title.textContent = translate('app.title');
-    parts.aboutToggle.replaceChildren(...labelWithIcon('info', translate('about.toggle'), { textHidden: true }));
-    parts.aboutToggle.title = translate('about.toggle');
+    live(parts.scope, 'lang', () => {
+      parts.scope.lang = translate.language;
+    });
+    say(parts.title, () => translate('app.title'));
+    parts.aboutToggle.replaceChildren(...labelWithIcon('info', () => translate('about.toggle'), { textHidden: true }));
+    setWords(parts.aboutToggle, 'title', () => translate('about.toggle'));
     parts.aboutToggle.hidden = !aboutShown;
     renderLanguageToggle();
     renderTabs();
@@ -103,8 +109,5 @@ export function createFrame({
     render,
     selectTab,
     setAboutOpen,
-    lockLanguage: (locked) => {
-      parts.languageToggle.disabled = locked;
-    },
   };
 }

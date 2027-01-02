@@ -137,6 +137,7 @@ export interface ServerScreenOptions {
 export interface ServerScreen {
   open(sourceIdOrUrl: string, where?: { tab?: 'tools' | 'prompts' | 'resources' | 'debug'; item?: string; values?: Record<string, unknown> }): boolean;
   setTheme(theme?: 'light' | 'dark'): void;
+  setLanguage(language: string, words?: Record<string, string>): void;
   destroy(): void;
 }
 
@@ -154,7 +155,7 @@ export interface McpProxy {
   sources(): ToolSource[];
   entries(): ToolEntry[];
   calls(): ToolCall[];
-  showTrace(element: HTMLElement, trace: CallTrace, options?: { language?: string }): Promise<{ destroy(): void }>;
+  showTrace(element: HTMLElement, trace: CallTrace, options?: { language?: string }): Promise<{ setLanguage(language: string): void; destroy(): void }>;
   setSource(id: string, changes: { alias?: string; approval?: SourceApproval; enabled?: boolean }): boolean;
   setToolMode(sourceId: string, toolName: string, mode: ToolMode | null): boolean;
   setCallTimeout(callTimeoutMs: number | null): void;

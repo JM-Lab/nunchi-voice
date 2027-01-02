@@ -257,6 +257,7 @@ export function installFakeDom() {
     documentElement: new FakeElement('html'),
     title: '',
     createElement: (tagName) => new FakeElement(tagName),
+    createTextNode: (text) => new FakeText(text),
     createElementNS: (namespace, tagName) => new FakeElement(tagName),
     getElementById: (id) => body.querySelector(`#${id}`),
   };

@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { createTranslator } from '../src/i18n/index.js';
 import { readFileSync } from 'node:fs';
 import { createFakeIndexedDB, recordsIn } from './helpers/fake-indexed-db.js';
 import { findByText, installFakeDom, texts } from './helpers/fake-dom.js';
@@ -550,8 +551,7 @@ test('a host can apply settings while idle, and a language switch keeps them', (
   assert.equal(hosted.applySettings('not a snapshot'), false);
   findByText(inHost('settings'), 'button', 'Save these settings as a preset');
   inHost('languageToggle').dispatch('click');
-  hostMount += 1;
-  assert.equal(inHost('languageToggle').textContent, 'English', 'the remounted component is in korean');
+  assert.equal(inHost('languageToggle').textContent, 'English', 'the component is in korean');
   assert.equal(selectedValue(inHost('model')), 'gemini-3.9-live');
   assert.equal(selectedValue(inHost('field-voice')), 'Kore');
   assert.equal(hosted.getSettings().settings.voice, 'Kore');
@@ -658,7 +658,7 @@ test('a host credential function that fails shows a fixed message, and stopping 
   playground.destroy();
 });
 
-test('a running session locks the language button, and a language switch keeps the chosen preset', async () => {
+test('a running session goes on in another language, and the chosen preset stays', async () => {
   const { mountPlayground } = await import('../src/nunchi-voice.js');
   const host = dom.element('div');
   dom.body.append(host);
@@ -671,11 +671,9 @@ test('a running session locks the language button, and a language switch keeps t
   inHost('preset').dispatch('change', { target: { value: 'calm' } });
   inHost('connectionSwitch').querySelectorAll('button')[1].dispatch('click');
   inHost('sessionToggle').dispatch('click');
-  assert.equal(inHost('languageToggle').disabled, true, 'switching language would end the call');
-  inHost('sessionToggle').dispatch('click');
-  assert.equal(inHost('languageToggle').disabled, false);
   inHost('languageToggle').dispatch('click');
-  hostMount += 1;
+  assert.equal(inHost('sessionToggle').dataset.active, 'true');
+  assert.equal(inHost('sessionToggle').textContent, createTranslator('ko')('control.stop'));
   assert.equal(selectedValue(inHost('preset')), 'calm');
   playground.destroy();
 });

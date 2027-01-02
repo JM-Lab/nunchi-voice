@@ -14,11 +14,15 @@ export function pickLanguage(candidates, languages = SUPPORTED_LANGUAGES) {
   return candidates.find((candidate) => typeof candidate === 'string' && languages.includes(candidate)) ?? FALLBACK_LANGUAGE;
 }
 
-export function createTranslator(language, extraStrings = {}) {
+function layersOf(language, extraStrings) {
   const ownBuiltIn = Object.hasOwn(BUILT_IN, language) ? BUILT_IN[language].strings : null;
   const ownExtra = Object.hasOwn(extraStrings, language) ? extraStrings[language] : null;
   const fallbackExtra = Object.hasOwn(extraStrings, FALLBACK_LANGUAGE) ? extraStrings[FALLBACK_LANGUAGE] : null;
-  const layers = [ownExtra, ownBuiltIn, fallbackExtra, BUILT_IN[FALLBACK_LANGUAGE].strings].filter(Boolean);
+  return [ownExtra, ownBuiltIn, fallbackExtra, BUILT_IN[FALLBACK_LANGUAGE].strings].filter(Boolean);
+}
+
+export function createTranslator(firstLanguage, extraStrings = {}) {
+  let layers = [];
   const templateFor = (key) => layers.find((layer) => Object.hasOwn(layer, key) && typeof layer[key] === 'string')?.[key];
 
   function translate(key, params = {}) {
@@ -27,7 +31,11 @@ export function createTranslator(language, extraStrings = {}) {
   }
 
   translate.has = (key) => templateFor(key) !== undefined;
-  translate.language = language;
+  translate.speak = (language) => {
+    layers = layersOf(language, extraStrings);
+    translate.language = language;
+  };
+  translate.speak(firstLanguage);
   return translate;
 }
 

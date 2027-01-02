@@ -41,6 +41,18 @@ test('the lang query picks the language of the page', () => {
   assert.notEqual(sessionButton.textContent, 'Add key');
 });
 
+test('another language is written into an address that names one, and into no other', () => {
+  const toggle = host.descendants().find((node) => node.getAttribute('part') === 'language-toggle');
+  const addresses = [];
+  globalThis.history = { state: null, replaceState: (state, unused, address) => addresses.push(address) };
+  const { href } = location;
+  location.href = 'http://localhost/?lang=ko&demo=off';
+  toggle.dispatch('click');
+  location.href = href;
+  toggle.dispatch('click');
+  assert.deepEqual(addresses, ['http://localhost/?lang=en&demo=off']);
+});
+
 test('the page offers the demo, and its address can take it away', async () => {
   const shownSwitch = (root) => root.descendants().find((node) => node.getAttribute('part') === 'connection-switch');
   assert.equal(shownSwitch(host).hidden, false);

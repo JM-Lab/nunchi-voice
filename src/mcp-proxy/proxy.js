@@ -229,6 +229,7 @@ export function createMcpProxy({
     return {
       open: (sourceId, where) => mounted.open(sources.get(sourceId)?.key ?? sourceId, where),
       setTheme: mounted.setTheme,
+      setLanguage: mounted.setLanguage,
       destroy: () => inspector === mounted && leaveInspector(),
     };
   }

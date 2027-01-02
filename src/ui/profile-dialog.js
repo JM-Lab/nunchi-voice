@@ -1,4 +1,5 @@
 import { element } from './dom.js';
+import { say } from './words.js';
 
 export function createProfileDialog(dialog, { translate, idFor, onName, onConfirm, onClose }) {
   const titleId = idFor('profile-title');
@@ -27,11 +28,11 @@ export function createProfileDialog(dialog, { translate, idFor, onName, onConfir
     },
     [
       title,
-      element('div', { className: 'field' }, [element('label', { for: idFor('profile-name') }, translate('compare.profileName')), nameInput, error]),
+      element('div', { className: 'field' }, [element('label', { for: idFor('profile-name') }, () => translate('compare.profileName')), nameInput, error]),
       settings,
       element('div', { className: 'profile-actions' }, [
         note,
-        element('button', { type: 'button', className: 'ghost', onClick: close }, translate('control.cancel')),
+        element('button', { type: 'button', className: 'ghost', onClick: close }, () => translate('control.cancel')),
         confirmButton,
       ]),
     ],
@@ -50,8 +51,8 @@ export function createProfileDialog(dialog, { translate, idFor, onName, onConfir
     close,
     isOpen: () => dialog.open,
     open: ({ isNew, name }) => {
-      title.textContent = translate(isNew ? 'compare.addTitle' : 'compare.editTitle');
-      confirmButton.textContent = translate(isNew ? 'compare.addConfirmed' : 'preset.saveNamed');
+      say(title, () => translate(isNew ? 'compare.addTitle' : 'compare.editTitle'));
+      say(confirmButton, () => translate(isNew ? 'compare.addConfirmed' : 'preset.saveNamed'));
       nameInput.value = name;
       error.textContent = '';
       settings.scrollTop = 0;
@@ -60,12 +61,10 @@ export function createProfileDialog(dialog, { translate, idFor, onName, onConfir
     setName: (name) => {
       nameInput.value = name;
     },
-    showNote: (text) => {
-      note.textContent = text;
-    },
-    refuseName: (text) => {
-      error.textContent = text;
-      if (text) nameInput.focus?.();
+    showNote: (words) => say(note, words),
+    refuseName: (words) => {
+      say(error, words);
+      nameInput.focus?.();
     },
   };
 }

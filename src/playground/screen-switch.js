@@ -1,4 +1,4 @@
-import { element, focusedIn } from '../ui/dom.js';
+import { element, focusedIn, setWords } from '../ui/dom.js';
 import { labelWithIcon } from '../ui/icons.js';
 
 const SCREEN_ICONS = { conversation: 'chat', comparison: 'columns', usage: 'chart' };
@@ -10,7 +10,7 @@ export function createScreenSwitch({ parts, translate, loaders, isConversationBu
     element(
       'button',
       { type: 'button', dataset: { screen: name }, onClick: () => select(name) },
-      labelWithIcon(SCREEN_ICONS[name], translate(`screen.${name}`)),
+      labelWithIcon(SCREEN_ICONS[name], () => translate(`screen.${name}`)),
     ),
   );
   const loading = {};
@@ -29,7 +29,7 @@ export function createScreenSwitch({ parts, translate, loaders, isConversationBu
     parts.screenSwitch.hidden = names.length < 2;
     for (const button of buttons) {
       const name = button.dataset.screen;
-      button.title = translate(titleOf(name));
+      setWords(button, 'title', () => translate(titleOf(name)));
       button.disabled = isBlocked(name);
       button.dataset.live = String(isTalkingElsewhere(name));
       button.setAttribute('aria-pressed', String(name === screen));
@@ -38,7 +38,7 @@ export function createScreenSwitch({ parts, translate, loaders, isConversationBu
   }
 
   function showNote(name, key) {
-    areas[name][0].replaceChildren(element('p', { className: 'empty', role: 'status' }, translate(key)));
+    areas[name][0].replaceChildren(element('p', { className: 'empty', role: 'status' }, () => translate(key)));
   }
 
   async function load(name, target) {
@@ -66,7 +66,7 @@ export function createScreenSwitch({ parts, translate, loaders, isConversationBu
     if (name === screen) loaded[name]?.show(target);
   }
 
-  parts.screenSwitch.setAttribute('aria-label', translate('screen.label'));
+  setWords(parts.screenSwitch, 'aria-label', () => translate('screen.label'));
   parts.screenSwitch.replaceChildren(...buttons);
 
   return {

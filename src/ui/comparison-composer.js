@@ -4,25 +4,29 @@ import { createVoiceInputButton } from './voice-input-button.js';
 
 export function createComparisonComposer(container, { translate, onSend, onRecord, onStopRecording, onDropClip, onDraft, onStop, onSkip }) {
   const status = element('span', { className: 'compare-status-text', role: 'status' });
-  const skipButton = element('button', { type: 'button', className: 'ghost', onClick: onSkip }, labelWithIcon('skip', translate('compare.skip')));
+  const skipButton = element(
+    'button',
+    { type: 'button', className: 'ghost', onClick: onSkip },
+    labelWithIcon('skip', () => translate('compare.skip')),
+  );
   const clipBadge = element('span', { className: 'compare-clip' });
-  const dropButton = iconButton('trash', translate('compare.dropRecording'), { onClick: onDropClip });
+  const dropButton = iconButton('trash', () => translate('compare.dropRecording'), { onClick: onDropClip });
   const heardSoFar = element('span', { className: 'compare-heard', role: 'status' });
   const input = element('input', { type: 'text', onInput: () => onDraft(input.value) });
   const recordButton = createVoiceInputButton({
-    startLabel: translate('compare.record'),
-    stopLabel: translate('compare.stopRecording'),
+    startLabel: () => translate('compare.record'),
+    stopLabel: () => translate('compare.stopRecording'),
     part: 'compare-record',
     onStart: onRecord,
     onStop: onStopRecording,
   });
-  const sendLabel = translate('conversation.send');
+  const sendLabel = () => translate('conversation.send');
   const sendButton = element(
     'button',
     { type: 'submit', className: 'primary icon-button', title: sendLabel },
     labelWithIcon('send', sendLabel, { textHidden: true }),
   );
-  const stopButton = iconButton('stop', translate('compare.stop'), { className: 'primary icon-button', dataset: { active: 'true' }, onClick: onStop });
+  const stopButton = iconButton('stop', () => translate('compare.stop'), { className: 'primary icon-button', dataset: { active: 'true' }, onClick: onStop });
   const problem = element('p', { className: 'hint strong', role: 'alert' });
   const hint = element('p', { className: 'hint' });
   const form = element(

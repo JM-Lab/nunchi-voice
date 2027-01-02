@@ -9,7 +9,13 @@ const LOCAL_URL = 'http://localhost:3001/mcp';
 const LOCAL_ID = `mcp:${LOCAL_URL}`;
 const ECHO = { name: 'echo', inputSchema: { type: 'object', properties: {} }, annotations: { readOnlyHint: true } };
 
-function newShelf({ servers = [{ key: 'local', name: 'Local', url: LOCAL_URL, tools: [ECHO] }], toolSetup, loadInspector, ...talk } = {}) {
+function newShelf({
+  servers = [{ key: 'local', name: 'Local', url: LOCAL_URL, tools: [ECHO] }],
+  toolSetup,
+  loadInspector,
+  speech = () => ({ lang: 'ko', ui: {} }),
+  ...talk
+} = {}) {
   const inspector = createFakeInspector(servers);
   const element = createFakeElement();
   const calls = [];
@@ -18,7 +24,7 @@ function newShelf({ servers = [{ key: 'local', name: 'Local', url: LOCAL_URL, to
     translate: createTranslator('en'),
     toolSetup,
     clientInfo: { name: 'test', version: '1' },
-    screen: { element, options: { lang: 'ko', storagePrefix: 'test.mcp' }, theme: 'light' },
+    screen: { element, options: { storagePrefix: 'test.mcp' }, speech, theme: 'light' },
     loadInspector:
       loadInspector ??
       (async () => {
@@ -44,6 +50,17 @@ test('the server screen is loaded the first time it is needed, once, with the th
   assert.equal(element.attributes.get('data-mcpi-theme'), 'dark');
   await shelf.servers.setTheme('light');
   assert.equal(element.attributes.get('data-mcpi-theme'), 'light');
+});
+
+test('the server screen is told of another language only once it is there, and gets the new words', async () => {
+  let speech = { lang: 'en', ui: { ours: 'From this page', extra: 'Only in english' } };
+  const { shelf, inspector, loads } = newShelf({ speech: () => speech });
+  await shelf.servers.respeak();
+  assert.equal(loads.length, 0);
+  await shelf.servers.open();
+  speech = { lang: 'ko', ui: { ours: 'Other words' } };
+  await shelf.servers.respeak();
+  assert.deepEqual(inspector.mounted.languages, [['ko', { ours: 'Other words' }]]);
 });
 
 test('a server screen that did not load can be tried again', async () => {
@@ -89,7 +106,7 @@ test('a call of the model opens in the server screen on its tool, with the value
   await new Promise((resolve) => {
     shelf.handle({ type: 'tool.call', callId: 'c1', name: 'local__echo', args: { text: 'hi' } }, resolve);
   });
-  assert.deepEqual([calls.at(-1).state, calls.at(-1).isServerTool, calls.at(-1).sourceLabel], ['done', true, 'Local']);
+  assert.deepEqual([calls.at(-1).state, calls.at(-1).isServerTool, calls.at(-1).sourceLabel()], ['done', true, 'Local']);
   await shelf.openCall('c1');
   assert.deepEqual(inspector.mounted.opened, [['local', { tab: 'tools', item: 'echo', values: { text: 'hi' } }]]);
 });

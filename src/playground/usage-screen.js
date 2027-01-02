@@ -4,10 +4,12 @@ import { filterSessions, joinSessions } from '../lib/usage-sessions.js';
 import { USAGE_PERIODS, dateKey, isDateRange, latestSession, summarizeUsage } from '../lib/usage-summary.js';
 import { MAX_HISTORY_RECORDS } from '../storage/history-store.js';
 import { element, placeChildren } from '../ui/dom.js';
+import { createDateFormat } from '../ui/format.js';
 import { createSessionDetail } from '../ui/session-detail.js';
 import { createSessionsPanel } from '../ui/sessions-panel.js';
 import { rangeText } from '../ui/usage-chart.js';
 import { renderUsagePanel } from '../ui/usage-panel.js';
+import { onRewrite } from '../ui/words.js';
 
 const YEAR_FIRST_LANGUAGE = 'sv-SE';
 const DEFAULT_PERIOD = 'week';
@@ -55,8 +57,7 @@ export function createUsageScreen(
     shownCount: SESSIONS_AT_ONCE,
     isGone: false,
   };
-  const dateFormatter = new Intl.DateTimeFormat(translate.language, { dateStyle: 'medium', timeStyle: 'short' });
-  const formatDate = (isoDate) => dateFormatter.format(new Date(isoDate));
+  const formatDate = createDateFormat(translate);
   const summaryBox = element('div', { className: 'usage-summary' });
   const sessionsBox = element('section', { className: 'usage-sessions' });
   let detail = null;
@@ -261,11 +262,13 @@ export function createUsageScreen(
 
   const stopListening = [usageStore.onChange(refresh), historyStore.onChange(refresh)];
   document.addEventListener('visibilitychange', refresh);
+  onRewrite(container, 'screen', () => isLoaded && render());
   refresh();
 
   return {
     close() {
       isClosed = true;
+      onRewrite(container, 'screen', null);
       clearTimeout(searchTimer);
       for (const stop of stopListening) stop();
       document.removeEventListener('visibilitychange', refresh);

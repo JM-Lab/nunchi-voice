@@ -1,3 +1,4 @@
+import { setWords } from './dom.js';
 import { iconButton, labelWithIcon } from './icons.js';
 
 export function createVoiceInputButton({ startLabel, stopLabel, part, onStart, onStop }) {
@@ -11,7 +12,7 @@ export function createVoiceInputButton({ startLabel, stopLabel, part, onStart, o
     isListening = listening;
     const label = listening ? stopLabel : startLabel;
     root.replaceChildren(...labelWithIcon(listening ? 'stop' : 'mic', label, { textHidden: true }));
-    root.title = label;
+    setWords(root, 'title', label);
     root.dataset.muted = String(listening);
   }
 

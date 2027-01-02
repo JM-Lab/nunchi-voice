@@ -16,6 +16,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com). Versions foll
 
 ### Changed
 
+- **Another language changes only the words**: the conversation, the event log, what you typed, the open groups and the connected servers stay as they are, and you can switch during a session. Before, the page was built again and a session locked the button. A host can switch with the new `setLanguage` method and hears of a switch through `onLanguageChange`.
 - **The cost estimate counts every model a session is billed for**: on OpenAI Realtime also the one that writes down your speech, and on GPT-Live the one that takes over reasoning and tool calls. With more than one, each has a line of its own. Estimates can be higher than before for the same conversation. `gemini-3.8-live-extended-thinking`, which showed no cost before, has a price now, and what `gemini-live-1` reads from its cache counts at the lower price.
 - **What has no known price is named, not counted as nothing**: the total then says "or more". This happens on Gemini Live, which counts some tokens without saying what kind they are. When you give a model a price for audio but none for text, its text is now left out this way too.
 - **The latest 500 sessions are kept, each with its last 3,000 events**, instead of 30 with 300, and they are saved while they run. The history lists the latest 30, and the Usage screen all of them.
@@ -35,6 +36,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com). Versions foll
 - **The card and the saved session say how a tool was allowed**: with the button, for once or for the session, or by voice with your words, and the same for a no. Before, only a spoken yes showed, and the saved session had neither.
 - **No empty "You" bubble**: typing over an answer of Gemini Live left one behind, and so could a sound that nobody could write down.
 - **Gemini Live hears you from the first moment**: the microphone stream is made ready while the connection is, so what you say right after the start is no longer cut.
+- **A reload keeps the language you switched to**: an address with `?lang=` used to bring the old one back.
 
 ## 0.1.2 (2026-12-31)
 

@@ -12,6 +12,13 @@ function appendFullPageRoot() {
   return root;
 }
 
+function keepLanguageInAddress(language) {
+  const address = new URL(location.href);
+  if (!address.searchParams.has('lang')) return;
+  address.searchParams.set('lang', language);
+  history.replaceState(history.state, '', address.href);
+}
+
 function openPlayground(root, query) {
   const { presets: savedPresets, toolSetup: savedToolSetup, isDemoWanted } = openPageStorage();
   const demo = isDemoWanted(query);
@@ -23,6 +30,7 @@ function openPlayground(root, query) {
 
   const playground = mountPlayground(root, {
     language: query.get('lang'),
+    onLanguageChange: keepLanguageInAddress,
     features: { demo },
     presets: savedPresets.list(),
     onSavePreset: (preset) => playground.setPresets(savedPresets.save(preset)),
