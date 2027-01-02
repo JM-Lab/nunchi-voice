@@ -1,7 +1,7 @@
 import { ACCEPTED_KEY, FAKE_PROVIDERS_SCRIPT, ISSUED_SECRETS } from './browser-fake-providers.js';
 import { SCRIPTED_RECOGNITION, SPOKEN_WORDS } from './browser-fake-recognition.js';
 import { openPage, sleep } from './chrome.js';
-import { SAVED_RECORDS, SAVED_USAGE, click, setField } from './playground-page.js';
+import { SAVED_RECORDS, SAVED_USAGE, click, setField, withTables } from './playground-page.js';
 
 const DESKTOP = { width: 1440, height: 900 };
 const LAPTOP = { width: 1024, height: 768 };
@@ -21,19 +21,16 @@ const IS_IDLE = "inApp('.compare .composer button[type=submit]').checkVisibility
 const LANE_COUNT = "allInApp('.compare-lane').length";
 const ANSWERS = "allInApp('.compare-lane').map((lane) => lane.querySelectorAll('.bubble.bot:not(.partial)').length).join()";
 const DELAY_CELLS = "allInApp('.compare-table tbody tr').map((row) => row.querySelector('td').textContent)";
-const compareButton = (iconPosition) => `allInApp('[part="screen-switch"] button')[${iconPosition}].click()`;
-const KEPT_COMPARISONS = `(async () => {
-  const answerOf = (request) => new Promise((resolve) => { request.onsuccess = () => resolve(request.result); });
-  const database = await answerOf(indexedDB.open('nunchi-voice-comparisons'));
-  const readAll = (tableName) => answerOf(database.transaction(tableName).objectStore(tableName).getAll());
-  const [comparisons, clips] = [await readAll('comparisons'), await readAll('clips')];
-  database.close();
-  return { text: JSON.stringify([comparisons, { ...localStorage }]), clipSizes: clips.map(({ bytes }) => bytes.byteLength) };
-})()`;
+const switchScreen = (screenName) => `inApp('[part="screen-switch"] [data-screen="${screenName}"]').click()`;
+const KEPT_COMPARISONS = withTables(
+  'nunchi-voice-comparisons',
+  `const [comparisons, clips] = [await readAll('comparisons'), await readAll('clips')];
+    return { text: JSON.stringify([comparisons, { ...localStorage }]), clipSizes: clips.map(({ bytes }) => bytes.byteLength) };`,
+);
 
 async function openComparison(page, { baseUrl, language }) {
   await page.goto(`${baseUrl}?lang=${language}`);
-  await page.evaluate(compareButton(1));
+  await page.evaluate(switchScreen('comparison'));
   await page.waitFor("Boolean(inApp('.compare-head'))", { timeoutMs: SCREEN_LIMIT_MS });
 }
 
@@ -190,7 +187,7 @@ async function recordedQuestion({ page, expect, checkLayout, baseUrl }) {
   const kept = await page.evaluate(KEPT_COMPARISONS);
   expect(kept.clipSizes.length === 1 && kept.clipSizes[0] > 0, `the recording was not kept once: ${kept.clipSizes.join()}`);
   expect(![ACCEPTED_KEY, ...ISSUED_SECRETS].some((secret) => kept.text.includes(secret)), 'a key or token was kept with the comparison');
-  await page.evaluate(compareButton(0));
+  await page.evaluate(switchScreen('conversation'));
   expect(await page.evaluate('fakeProvider.sockets.every((socket) => socket.closed)'), 'leaving Compare left a connection open');
   await page.evaluate(click('history-toggle'));
   await page.waitFor('allInApp(\'[part="history"] .record\').length === 0');

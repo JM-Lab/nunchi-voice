@@ -12,7 +12,7 @@ import { USAGE_SCENARIO_COUNT, runUsageScenarios } from './browser-usage-check.j
 import { openPage, sleep } from './chrome.js';
 import { runLiveCheck } from './live-check.js';
 import { ORDER_TOOLS, createLocalMcpServer } from './local-mcp-server.js';
-import { asCode, savedRecordsOf, startWithKey, stateIs } from './playground-page.js';
+import { asCode, click, count, savedRecordsOf, startWithKey, stateIs, textOf } from './playground-page.js';
 import { SUB_PATH } from './serve.js';
 
 const DESKTOP = { width: 1440, height: 900 };
@@ -69,6 +69,17 @@ const OPEN_HELP_FITS = `(() => {
   return Boolean(box) && box.left >= 0 && box.top >= 0 && box.right <= window.innerWidth && box.bottom <= window.innerHeight;
 })()`;
 
+const EARLIER_RECORD_ID = '2026-01-01T00:00:00.000Z';
+const OPEN_NEWER_DATABASE = `new Promise((resolve, reject) => {
+  const request = indexedDB.open('nunchi-voice-sessions', 2);
+  request.onsuccess = () => {
+    request.result.close();
+    resolve();
+  };
+  request.onerror = () => reject(request.error);
+  request.onblocked = () => reject(new Error('the open page holds the database'));
+})`;
+
 const LOWEST_CONTRAST = 4.5;
 const contrastOf = (selector) => `(() => {
   const brightness = (color) => color.match(/[\\d.]+/g).slice(0, 3)
@@ -87,9 +98,6 @@ const helpTarget = (helpIndex) => `(async () => {
   const box = button.getBoundingClientRect();
   return { x: box.x + box.width / 2, y: box.y + box.height / 2, bubbleId: button.popoverTargetElement.id };
 })()`;
-const click = (part) => `inApp('[part="${part}"]').click()`;
-const count = (selector) => `allInApp(${JSON.stringify(selector)}).length`;
-const textOf = (selector) => `inApp(${JSON.stringify(selector)})?.textContent ?? null`;
 const displayOf = (selector) => `getComputedStyle(inApp(${JSON.stringify(selector)})).display`;
 
 function listenOnAnyPort(httpServer) {
@@ -819,16 +827,6 @@ const OPEN_SECOND_TAB = `(async () => {
     window.appRoot = () => tabs[index].getElementById('nunchi-voice')?.shadowRoot;
   };
 })()`;
-const EARLIER_RECORD_ID = '2026-01-01T00:00:00.000Z';
-const OPEN_NEWER_DATABASE = `new Promise((resolve, reject) => {
-  const request = indexedDB.open('nunchi-voice-sessions', 2);
-  request.onsuccess = () => {
-    request.result.close();
-    resolve();
-  };
-  request.onerror = () => reject(request.error);
-  request.onblocked = () => reject(new Error('the open page holds the database'));
-})`;
 const savePreset = (name) => `(() => {
   inApp('.preset-field .key-row button:last-of-type').click();
   const field = inApp('[id$="-preset-name"]');

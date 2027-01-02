@@ -1,4 +1,4 @@
-import { MODEL_PRICES } from '../src/data/engines.js';
+import { MODEL_PRICES, PRICE_TABLE_DATE } from '../src/data/engines.js';
 import { priceUsage } from '../src/lib/cost.js';
 import { asCode } from './playground-page.js';
 
@@ -29,7 +29,7 @@ export function sampleUsage({ now, days }) {
     part,
     model,
     pricesId: 'sample',
-    pricesDate: '2026-12-31',
+    pricesDate: PRICE_TABLE_DATE,
     since: 0,
     price: MODEL_PRICES[model],
     usage,

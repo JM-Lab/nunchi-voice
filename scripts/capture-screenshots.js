@@ -7,7 +7,7 @@ import { openPage, sleep } from './chrome.js';
 import { FAKE_PROVIDERS_SCRIPT } from './browser-fake-providers.js';
 import { captureHeroAnimation } from './hero-animation.js';
 import { ORDER_TOOLS, createLocalMcpServer } from './local-mcp-server.js';
-import { asCode, count, stateIs } from './playground-page.js';
+import { asCode, count, hasDatabase, stateIs, withTables } from './playground-page.js';
 import { sampleUsage, savedSession, writeUsage } from './sample-usage.js';
 import { SUB_PATH } from './serve.js';
 
@@ -193,15 +193,8 @@ async function captureCompare(theme, baseUrl) {
   await withPage(COMPARE_VIEW, theme, baseUrl, async (page) => {
     await page.evaluate(OPEN_COMPARE);
     await page.waitFor("Boolean(inApp('.compare-head'))");
-    await page.evaluate(`new Promise((resolve, reject) => {
-      const opening = indexedDB.open('nunchi-voice-comparisons');
-      opening.onsuccess = () => {
-        const writing = opening.result.transaction('comparisons', 'readwrite');
-        writing.objectStore('comparisons').put(${asCode(COMPARISON_SCENE)});
-        writing.oncomplete = () => resolve(true);
-        writing.onerror = () => reject(writing.error);
-      };
-    })`);
+    await page.waitFor(hasDatabase('nunchi-voice-comparisons'));
+    await page.evaluate(withTables('nunchi-voice-comparisons', `await putRow('comparisons', ${asCode(COMPARISON_SCENE)});`));
     await page.goto(`${baseUrl}?lang=en`);
     await page.evaluate(OPEN_COMPARE);
     await page.waitFor("allInApp('.compare-lane').length === 3");

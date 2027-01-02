@@ -125,7 +125,6 @@ async function checkUsagePage({ name, viewport, language }, baseUrl) {
   try {
     const address = `${baseUrl}?lang=${language}`;
     await page.goto(address);
-    await page.evaluate(SAVED_RECORDS);
     await openUsage(page, address);
     expect((await page.evaluate(count('.usage-empty button'))) === 1, 'an empty ledger does not lead to a conversation');
     expect(await page.evaluate(FITS_WIDTH), 'the empty screen is wider than the page');

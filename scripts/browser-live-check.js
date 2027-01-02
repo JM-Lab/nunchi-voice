@@ -32,13 +32,7 @@ const COST_IN_VIEW = `(() => {
   return box.width > 0 && box.left >= 0 && box.right <= window.innerWidth && box.top >= 0 && box.bottom <= window.innerHeight;
 })()`;
 const GOODBYES_HEARD = "fakeProvider.receivedTypes().filter((type) => type === 'session.close').length";
-
-async function checkNoSecretsKept(page, expect) {
-  const kept = await page.evaluate(EVERYTHING_KEPT);
-  const found = SECRETS.filter((secret) => kept.includes(secret));
-  expect(found.length === 0, `a key or token was kept in storage, the log or the conversation (${found.length})`);
-}
-
+const SESSION_TRACK_IS_ON = 'openedStreams[0].getAudioTracks()[0].enabled';
 const USAGE_NOTICES = 'window.usageNotices';
 const LISTEN_FROM_ANOTHER_DOCUMENT = `(async () => {
   const frame = document.createElement('iframe');
@@ -48,6 +42,12 @@ const LISTEN_FROM_ANOTHER_DOCUMENT = `(async () => {
   window.usageChannel = new frame.contentWindow.BroadcastChannel('nunchi-voice-usage');
   window.usageChannel.onmessage = () => { ${USAGE_NOTICES} += 1; };
 })()`;
+
+async function checkNoSecretsKept(page, expect) {
+  const kept = await page.evaluate(EVERYTHING_KEPT);
+  const found = SECRETS.filter((secret) => kept.includes(secret));
+  expect(found.length === 0, `a key or token was kept in storage, the log or the conversation (${found.length})`);
+}
 
 async function checkUsageKept(page, expect) {
   await page.waitFor(`${USAGE_NOTICES} > 0`, { timeoutMs: 3000 }).catch(() => expect(false, 'another document was not told that the usage changed'));
@@ -257,8 +257,6 @@ async function failuresAreReadable(page, expect) {
   expect(await page.evaluate(SESSION_IDLE), 'a refused microphone left the stop button on');
   await checkNoSecretsKept(page, expect);
 }
-
-const SESSION_TRACK_IS_ON = 'openedStreams[0].getAudioTracks()[0].enabled';
 
 async function speakingIntoTheMessageBox(page, expect) {
   await page.evaluate(`(() => {
