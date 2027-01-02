@@ -22,6 +22,14 @@ const LANE_COUNT = "allInApp('.compare-lane').length";
 const ANSWERS = "allInApp('.compare-lane').map((lane) => lane.querySelectorAll('.bubble.bot:not(.partial)').length).join()";
 const DELAY_CELLS = "allInApp('.compare-table tbody tr').map((row) => row.querySelector('td').textContent)";
 const switchScreen = (screenName) => `inApp('[part="screen-switch"] [data-screen="${screenName}"]').click()`;
+const WATCH_QUESTIONS = `(() => {
+  const { connect } = AudioBufferSourceNode.prototype;
+  window.hasPlayedQuestion = false;
+  AudioBufferSourceNode.prototype.connect = function (target, ...ports) {
+    if (target instanceof MediaStreamAudioDestinationNode) this.addEventListener('ended', () => (window.hasPlayedQuestion = true));
+    return connect.call(this, target, ...ports);
+  };
+})()`;
 const KEPT_COMPARISONS = withTables(
   'nunchi-voice-comparisons',
   `const [comparisons, clips] = [await readAll('comparisons'), await readAll('clips')];
@@ -151,13 +159,15 @@ async function enterKeyFor(page, platformName) {
 async function answerSpokenQuestion(page, position) {
   await page.waitFor(`allInApp('.compare-lane')[${position}].dataset.phase === 'answering'`, { timeoutMs: ANSWER_LIMIT_MS });
   await page.waitFor(position === 0 ? `fakeProvider.socket()?.loudestMicSample > ${AUDIBLE_SAMPLE}` : 'fakeProvider.microphoneArrived');
-  await sleep(RECORDING_MS);
+  await page.waitFor('window.hasPlayedQuestion');
+  await page.evaluate('window.hasPlayedQuestion = false');
   await page.evaluate("fakeProvider.lines.hear('Are you open at the weekend?')");
   await page.evaluate("fakeProvider.lines.answer('Yes, on Saturday.')");
 }
 
 async function recordedQuestion({ page, expect, checkLayout, baseUrl }) {
   await openComparison(page, { baseUrl, language: 'en' });
+  await page.evaluate(WATCH_QUESTIONS);
   await addProfiles(page, TWO_PROFILES);
   await page.evaluate('inApp(\'[part="compare-record"]\').click()');
   await page.waitFor("inApp('.compare-heard').checkVisibility()");
@@ -172,9 +182,10 @@ async function recordedQuestion({ page, expect, checkLayout, baseUrl }) {
   await answerSpokenQuestion(page, 1);
   await page.waitFor(IS_IDLE, { timeoutMs: ANSWER_LIMIT_MS });
   expect((await page.evaluate(ANSWERS)) === '1,1', 'not every profile answered the recording');
+  const delays = await page.evaluate(DELAY_CELLS);
   expect(
-    (await page.evaluate(DELAY_CELLS)).every((text) => Number.parseFloat(text) > 0),
-    'the delay after a recording was not measured',
+    delays.every((text) => Number.parseFloat(text) > 0),
+    `the delay after a recording was not measured: ${delays.join()}`,
   );
   expect(await page.evaluate("inApp('.compare-lane').textContent.includes('Heard: Are you open at the weekend?')"), 'what the model heard is not shown');
   await checkLayout(page, expect, 'answers to a recording');
